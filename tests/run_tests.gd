@@ -1571,13 +1571,16 @@ func _run_suite(m: Node) -> void:
 	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
 	await process_frame
 	var card_r27: Rect2 = m.missions.mission_card.get_global_rect()
-	var click_ichi_pt: Vector2 = card_r27.position + Vector2(card_r27.size.x * 0.5, card_r27.size.y - 16.0)
+	var ml_r27: Rect2 = m.missions.mission_label.get_global_rect()
+	var click_ichi_pt: Vector2 = ml_r27.position + Vector2(ml_r27.size.x * 0.5, ml_r27.size.y - 8.0)
 	var click_top_pt: Vector2 = card_r27.position + Vector2(card_r27.size.x * 0.5, 24.0)
 	var rpos27: Vector3 = m.missions.minimap_ramen_pos
 	send_ui_left_click.call(click_ichi_pt)
 	await process_frame
 	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(rpos27.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(rpos27.z, -bnd, bnd)) < 0.05, "E2E Left-Click on Ichiraku region must place Waypoint at minimap_ramen_pos"): return
 	if not Helpers.check(self, m.action_lock == 0.0 and m.combo_step == 0, "E2E Ichiraku card click must consume event without triggering melee"): return
+	ml_r27 = m.missions.mission_label.get_global_rect()
+	click_ichi_pt = ml_r27.position + Vector2(ml_r27.size.x * 0.5, ml_r27.size.y - 8.0)
 	send_ui_left_click.call(click_ichi_pt)
 	await process_frame
 	if not Helpers.check(self, not m.missions.has_waypoint and m.action_lock == 0.0 and m.combo_step == 0, "E2E Second Left-Click on Ichiraku region must toggle-clear Waypoint"): return
@@ -1866,12 +1869,13 @@ func _run_suite(m: Node) -> void:
 	var drone_dist_before34: float = m.drone_dist
 	var mc34_win_pt: Vector2 = root.get_final_transform() * (mc30_e.get_global_rect().position + mc30_e.size * 0.5)
 	var send_minimap_wheel := func(btn: MouseButton) -> void:
-		var wb := InputEventMouseButton.new()
-		wb.button_index = btn
-		wb.pressed = true
-		wb.position = mc34_win_pt
-		wb.global_position = mc34_win_pt
-		root.push_input(wb)
+		for is_down in [true, false]:
+			var wb := InputEventMouseButton.new()
+			wb.button_index = btn
+			wb.pressed = is_down
+			wb.position = mc34_win_pt
+			wb.global_position = mc34_win_pt
+			root.push_input(wb)
 	send_minimap_wheel.call(MOUSE_BUTTON_WHEEL_DOWN)
 	await process_frame
 	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and is_equal_approx(m.cam_zoom, cam_zoom_before34) and is_equal_approx(m.cam_dist_smooth, cam_dist_before34) and is_equal_approx(m.drone_dist, drone_dist_before34), "E2E WHEEL_DOWN on MinimapCanvas must zoom minimap to 420m without changing cam_dist/drone_dist"): return
@@ -1903,6 +1907,33 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, not mc30_e.zoom_badge_hovered and not bool(mc30_e.get_zoom_badge_hint_info()["active"]), "E2E KEY_F5 must clear zoom badge micro-hint"): return
+
+	# 30. Sprint 35: Minimap Legend Focus Filter [V] / LMB Click + F5 Reset + VI/EN E2E
+	m.cam_mode = 0
+	m.action_lock = 0.0
+	m.missions.reset_radar_filter()
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "scroll" and "[V] Focus: Scrolls" in m.missions.minimap_legend.get_parsed_text() and m.missions.toast_label.text == "Radar Focus: Scrolls", "E2E KEY_V #1 must select 'scroll'"): return
+	var legend_pt35: Vector2 = m.missions.minimap_legend.get_global_rect().position + Vector2(24.0, 12.0)
+	send_ui_left_click.call(legend_pt35)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "boss" and is_equal_approx(m.action_lock, 0.0) and is_equal_approx(mc30_e.get_marker_alpha("boss"), 1.0) and is_equal_approx(mc30_e.get_marker_alpha("scroll"), 0.28), "E2E LMB on minimap_legend must cycle to 'boss' without melee action_lock"): return
+	send_ui_left_click.call(legend_pt35)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "ramen" and is_equal_approx(m.action_lock, 0.0) and "[V] Focus: Ichiraku" in m.missions.minimap_legend.get_parsed_text(), "E2E LMB on minimap_legend must cycle to 'ramen'"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[V] Lọc: Ichiraku" in m.missions.minimap_legend.get_parsed_text(), "E2E VI minimap_legend must show [V] Lọc: Ichiraku"): return
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and "[V] Lọc: Tất cả" in m.missions.minimap_legend.get_parsed_text() and m.missions.toast_label.text == "Lọc Radar: Tất cả", "E2E KEY_V must wrap back to 'all'"): return
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "scroll", "E2E KEY_V must select 'scroll' before F5 reset"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all", "E2E KEY_F5 must reset radar filter to 'all'"): return
 
 	m.pause_menu.set_language("vi")
 	m._save_records()

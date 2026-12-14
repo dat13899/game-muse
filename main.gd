@@ -1152,8 +1152,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					pause_menu.show_screen("pause", format_records_summary("pause"))
 					if save_tamper_detected:
 						_show_tamper_notice()
-		elif event.keycode == KEY_V:
-			_set_mouse_look(not mouse_look)
+		elif event.keycode == KEY_V and missions and not get_tree().paused:
+			missions.cycle_radar_filter(true)
 		elif event.keycode == KEY_F1 and rpg_hud:
 			rpg_hud.toggle_help()
 			if rpg_hud.help_visible and mouse_look:
@@ -1194,6 +1194,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				missions.clear_waypoint()
 				missions.clear_card_hover()
 				missions.clear_minimap_hover()
+				missions.reset_radar_filter()
 			if sfx:
 				sfx.bgm_duck_t = 0.0
 				sfx.bgm_duck_db = 0.0
@@ -2787,6 +2788,39 @@ func _capture() -> void:
 			await get_tree().process_frame
 			if mc34 and mc34.zoom_badge_hovered and is_equal_approx(missions.get_minimap_radius(), 420.0):
 				break
+	elif pose_env == "sprint35_legend_filter":
+		cam_mode = 0
+		cam_yaw = 0.0
+		cam_yaw_smooth = 0.0
+		cam_pitch = 0.42
+		cam_dist_smooth = 18.0
+		if city and hero:
+			var target_xz := Vector2(20.0, -20.0)
+			if missions and not missions.scrolls.is_empty():
+				var sp: Vector3 = missions.scrolls[0]["pos"]
+				target_xz = Vector2(sp.x - 45.0, sp.z + 45.0)
+			var p_xz35 := city.find_clear_ground(target_xz, 0.0, 18.0)
+			var p_fy35 := city.get_floor_height(p_xz35.x, p_xz35.y, 0.25)
+			char_pos = Vector3(p_xz35.x, p_fy35, p_xz35.y)
+			hero.position = char_pos
+		if missions:
+			missions.set_minimap_zoom(210.0, false)
+			missions.clear_waypoint()
+			missions.reset_radar_filter()
+			missions.update_missions(0.016, char_pos, Vector2(0, -1), enemies.get_minimap_markers() if enemies else [])
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		if missions:
+			missions.set_radar_filter("scroll", true)
+			if missions.minimap_widget:
+				(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
+		for _w2 in 12:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame

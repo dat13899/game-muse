@@ -158,21 +158,21 @@ func set_language(code: String) -> void:
 func _apply_static_texts() -> void:
 	var en := lang_code == "en"
 	if help_hint and _last_stats.is_empty():
-		help_hint.text = ("%s  •  [V/Mid Mouse] Free Mouse Look  |  [F1] Controls  |  [Tab] Fly" if en else "%s  •  [V/Chuột giữa] Xoay chuột tự do  |  [F1] Phím tắt  |  [Tab] Bay") % _place_init
+		help_hint.text = ("%s  •  [Mid Mouse] Free Mouse Look  |  [F1] Controls  |  [Tab] Fly" if en else "%s  •  [Chuột giữa] Xoay chuột tự do  |  [F1] Phím tắt  |  [Tab] Bay") % _place_init
 	if help_label:
 		if en:
 			help_label.text = (
 				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
 				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Block)\n" +
-				"CAMERA: Drag Right Mouse or V / Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)\n" +
-				"MAP: N (Minimap 210/420m)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone to WP)"
+				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)\n" +
+				"MAP: N (Minimap 210/420m)  |  V (Radar Focus)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone)"
 			)
 		else:
 			help_label.text = (
 				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
 				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Đỡ)\n" +
-				"CAMERA: Kéo Chuột phải hoặc V / Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)\n" +
-				"BẢN ĐỒ: N (Minimap 210/420m)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới Hẹn)"
+				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)\n" +
+				"BẢN ĐỒ: N (Minimap 210/420m)  |  V (Lọc Radar)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới)"
 			)
 	if score_label and _last_stats.is_empty():
 		score_label.text = "Score: 0  |  Best: 0 (-)" if en else "Điểm: 0  |  Kỷ lục: 0 (-)"
@@ -195,7 +195,7 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
 		var mode_tag := "Hokage" if cam_mode == 0 else (("F4Map Fly %.1f km²" if en else "Bay F4Map %.1f km²") % area_km2)
-		help_hint.text = ("%s (%s)  •  [V/Mid Mouse] Mouse Look  |  [F1] Controls  |  [M] Audio: %s" if en else "%s (%s)  •  [V/Chuột giữa] Xoay chuột  |  [F1] Phím tắt  |  [M] Tiếng: %s") % [place, mode_tag, m_str]
+		help_hint.text = ("%s (%s)  •  [Mid Mouse] Mouse Look  |  [F1] Controls  |  [M] Audio: %s" if en else "%s (%s)  •  [Chuột giữa] Xoay chuột  |  [F1] Phím tắt  |  [M] Tiếng: %s") % [place, mode_tag, m_str]
 	if lv_label:
 		var seal_tag := (" [Hokage Seal]" if en else " [Ấn Ký Hokage]") if lv >= 3 else ""
 		lv_label.text = "HOKAGE LV.%d%s  |  EXP: %d / %d" % [lv, seal_tag, exp_cur, exp_next]

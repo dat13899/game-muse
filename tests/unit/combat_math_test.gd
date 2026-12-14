@@ -1294,6 +1294,25 @@ func _test_unit(m: Node) -> void:
 	mc30.clear_hover()
 	if not Helpers.check(self, not bool(mc30.get_zoom_badge_hint_info()["active"]), "clear_hover() must hide zoom badge micro-hint"): return
 
+	# Sprint 35: Minimap Radar Focus Filter [V] / Legend Click
+	m.missions.reset_radar_filter()
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and mc30.get_marker_alpha("scroll") == 1.0 and not mc30.is_marker_highlighted("scroll"), "Initial radar filter must be 'all' with full alpha"): return
+	if not Helpers.check(self, m.missions.minimap_legend.mouse_filter == Control.MOUSE_FILTER_STOP and m.missions.minimap_legend.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "minimap_legend must use MOUSE_FILTER_STOP and CURSOR_POINTING_HAND"): return
+	if not Helpers.check(self, m.missions.cycle_radar_filter(false) == "scroll", "cycle 1 must be 'scroll'"): return
+	if not Helpers.check(self, is_equal_approx(mc30.get_marker_alpha("scroll"), 1.0) and mc30.is_marker_highlighted("scroll"), "scroll must be alpha 1.0 & highlighted under 'scroll' filter"): return
+	if not Helpers.check(self, is_equal_approx(mc30.get_marker_alpha("boss"), 0.28) and is_equal_approx(mc30.get_marker_alpha("ramen"), 0.28) and is_equal_approx(mc30.get_marker_alpha("landmark"), 0.28) and is_equal_approx(mc30.get_marker_alpha("enemy"), 0.28), "Non-matching markers must dim to 0.28"): return
+	if not Helpers.check(self, m.missions.cycle_radar_filter(false) == "boss" and is_equal_approx(mc30.get_marker_alpha("boss"), 1.0) and mc30.is_marker_highlighted("boss") and is_equal_approx(mc30.get_marker_alpha("scroll"), 0.28), "cycle 2 must be 'boss'"): return
+	if not Helpers.check(self, m.missions.cycle_radar_filter(false) == "ramen" and is_equal_approx(mc30.get_marker_alpha("ramen"), 1.0) and mc30.is_marker_highlighted("ramen") and is_equal_approx(mc30.get_marker_alpha("boss"), 0.28), "cycle 3 must be 'ramen'"): return
+	if not Helpers.check(self, m.missions.cycle_radar_filter(false) == "all" and is_equal_approx(mc30.get_marker_alpha("scroll"), 1.0), "cycle 4 must wrap back to 'all'"): return
+	m.pause_menu.set_language("en")
+	m.missions.set_radar_filter("scroll", true)
+	if not Helpers.check(self, "[V] Focus: Scrolls" in m.missions.minimap_legend.get_parsed_text() and m.missions.toast_label.text == "Radar Focus: Scrolls", "EN legend & toast must show Scrolls filter"): return
+	m.pause_menu.set_language("vi")
+	m.missions.set_radar_filter("boss", true)
+	if not Helpers.check(self, "[V] Lọc: Thủ Lĩnh" in m.missions.minimap_legend.get_parsed_text() and m.missions.toast_label.text == "Lọc Radar: Thủ Lĩnh", "VI legend & toast must show Boss filter"): return
+	m.missions.reset_radar_filter()
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all", "reset_radar_filter() must return to 'all'"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

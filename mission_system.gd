@@ -38,11 +38,13 @@ var enemies_ref: Node = null
 
 const MINIMAP_ZOOM_TACTICAL := 210.0
 const MINIMAP_ZOOM_DISTRICT := 420.0
+const RADAR_FILTERS: Array[String] = ["all", "scroll", "boss", "ramen"]
 const WAYPOINT_CLEAR_DIST := 12.0
 const WAYPOINT_ARRIVE_DIST := 8.0
 const WAYPOINT_ARM_DIST := 10.0
 const WAYPOINT_GRACE_SEC := 1.5
 const ELEVATION_Y_THRESHOLD := 3.5
+var radar_filter := "all"
 
 var player_xz := Vector2.ZERO
 var player_y := 0.0
@@ -133,9 +135,11 @@ class MinimapCanvas extends Control:
 	var zoom_badge_hovered := false
 	var lang_code := "vi"
 	var loc_menu: Node = null
+	var radar_filter := "all"
 	const MAX_RADAR_PINGS := 8
 	const HOVER_SNAP_RADIUS_PX := 12.0
 	const ROOF_Y_THRESHOLD := 3.5
+	const RADAR_DIM_ALPHA := 0.28
 	const ZOOM_BADGE_RECT := Rect2(5.0, 5.0, 38.0, 16.0)
 
 	func _ready() -> void:
@@ -157,6 +161,14 @@ class MinimapCanvas extends Control:
 		if loc_menu and is_instance_valid(loc_menu) and loc_menu.has_method("tr_loc"):
 			return str(loc_menu.tr_loc(key, fb, lang_code))
 		return fb
+
+	func get_marker_alpha(cat: String) -> float:
+		if radar_filter == "all" or cat == radar_filter:
+			return 1.0
+		return RADAR_DIM_ALPHA
+
+	func is_marker_highlighted(cat: String) -> bool:
+		return radar_filter != "all" and cat == radar_filter
 
 	func _str_w(txt: String, font: Font) -> float:
 		return font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x if font else float(txt.length()) * 6.5
@@ -553,6 +565,8 @@ class MinimapCanvas extends Control:
 		var best_col := Color(0.20, 0.85, 1.0)
 		var half_box := get_half_box()
 
+		var sa := get_marker_alpha("scroll")
+		var s_hi := is_marker_highlighted("scroll")
 		for s in scrolls_ref:
 			if s["done"]:
 				continue
@@ -562,10 +576,13 @@ class MinimapCanvas extends Control:
 				best_dist = d_m; best_rel = proj["rel"]; best_col = Color(1.0, 0.82, 0.18)
 			if proj["inside"]:
 				var pt: Vector2 = proj["pos"]
-				draw_circle(pt, 4.8, Color(0.15, 0.10, 0.04))
-				draw_circle(pt, 3.4, Color(1.0, 0.84, 0.20))
-				_draw_elev_triangle(pt, get_marker_elev_badge(s["pos"].y, true), Color(1.0, 0.84, 0.20))
+				if s_hi:
+					draw_arc(pt, 7.2, 0.0, TAU, 24, Color(1.0, 0.96, 0.48, 0.96), 1.6, true)
+				draw_circle(pt, 4.8, Color(0.15, 0.10, 0.04, sa))
+				draw_circle(pt, 3.4, Color(1.0, 0.84, 0.20, sa))
+				_draw_elev_triangle(pt, get_marker_elev_badge(s["pos"].y, true), Color(1.0, 0.84, 0.20, sa))
 
+		var la := get_marker_alpha("landmark")
 		for lm in landmarks_ref:
 			if lm["done"]:
 				continue
@@ -575,9 +592,9 @@ class MinimapCanvas extends Control:
 				best_dist = d_m; best_rel = proj["rel"]; best_col = Color(0.18, 0.88, 1.0)
 			if proj["inside"]:
 				var pt: Vector2 = proj["pos"]
-				draw_circle(pt, 6.2, Color(0.05, 0.25, 0.35, 0.75))
-				draw_circle(pt, 4.2, Color(0.22, 0.92, 1.0))
-				_draw_elev_triangle(pt, get_marker_elev_badge(lm["pos"].y, true), Color(0.22, 0.92, 1.0))
+				draw_circle(pt, 6.2, Color(0.05, 0.25, 0.35, 0.75 * la))
+				draw_circle(pt, 4.2, Color(0.22, 0.92, 1.0, la))
+				_draw_elev_triangle(pt, get_marker_elev_badge(lm["pos"].y, true), Color(0.22, 0.92, 1.0, la))
 
 		var e_items: Array[Dictionary] = enemy_markers_ref
 		if e_items.is_empty() and not enemies_ref.is_empty():
@@ -588,6 +605,9 @@ class MinimapCanvas extends Control:
 		var all_goals_done := scrolls_ref.all(func(x): return x["done"]) and landmarks_ref.all(func(x): return x["done"])
 		var best_boss_dist := 1e9
 		var boss_draws: Array[Dictionary] = []
+		var ea := get_marker_alpha("enemy")
+		var ba := get_marker_alpha("boss")
+		var b_hi := is_marker_highlighted("boss")
 		for item in e_items:
 			var ep: Vector2 = item.get("pos", Vector2.ZERO)
 			var is_b := bool(item.get("is_boss", false))
@@ -606,25 +626,27 @@ class MinimapCanvas extends Control:
 				if is_b:
 					boss_draws.append({"pt": pt, "phase2": p2, "y": float(item.get("y", 0.3))})
 				else:
-					draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05))
-					draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22))
+					draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05, ea))
+					draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22, ea))
 		if not boss_draws.is_empty():
 			var t_ms := Time.get_ticks_msec()
 			for bd in boss_draws:
 				var pt: Vector2 = bd["pt"]
 				var p2: bool = bd["phase2"]
 				var pulse := 0.5 + 0.5 * sin(float(t_ms) * (0.009 if p2 else 0.006))
+				if b_hi:
+					draw_arc(pt, 12.8, 0.0, TAU, 28, Color(1.0, 0.92, 0.35, 0.95), 1.8, true)
 				if p2:
-					draw_arc(pt, lerpf(8.5, 11.4, pulse), 0.0, TAU, 28, Color(1.0, 0.56, 0.06, lerpf(0.96, 0.64, pulse)), 2.4, true)
-					draw_arc(pt, 6.2, 0.0, TAU, 24, Color(1.0, 0.94, 0.28, 0.98), 1.8, true)
-					draw_circle(pt, 4.8, Color(0.24, 0.04, 0.02))
-					draw_circle(pt, 3.5, Color(1.0, 0.22, 0.14))
+					draw_arc(pt, lerpf(8.5, 11.4, pulse), 0.0, TAU, 28, Color(1.0, 0.56, 0.06, lerpf(0.96, 0.64, pulse) * ba), 2.4, true)
+					draw_arc(pt, 6.2, 0.0, TAU, 24, Color(1.0, 0.94, 0.28, 0.98 * ba), 1.8, true)
+					draw_circle(pt, 4.8, Color(0.24, 0.04, 0.02, ba))
+					draw_circle(pt, 3.5, Color(1.0, 0.22, 0.14, ba))
 				else:
-					draw_arc(pt, lerpf(7.5, 10.4, pulse), 0.0, TAU, 24, Color(1.0, 0.24, 0.24, lerpf(0.92, 0.56, pulse)), 2.0, true)
-					draw_arc(pt, 5.6, 0.0, TAU, 24, Color(1.0, 0.96, 0.94, 0.94), 1.4, true)
-					draw_circle(pt, 4.6, Color(0.20, 0.03, 0.04))
-					draw_circle(pt, 3.3, Color(0.98, 0.20, 0.22))
-				_draw_elev_triangle(pt, get_marker_elev_badge(float(bd["y"]), true), Color(1.0, 0.68, 0.14) if p2 else Color(1.0, 0.26, 0.26))
+					draw_arc(pt, lerpf(7.5, 10.4, pulse), 0.0, TAU, 24, Color(1.0, 0.24, 0.24, lerpf(0.92, 0.56, pulse) * ba), 2.0, true)
+					draw_arc(pt, 5.6, 0.0, TAU, 24, Color(1.0, 0.96, 0.94, 0.94 * ba), 1.4, true)
+					draw_circle(pt, 4.6, Color(0.20, 0.03, 0.04, ba))
+					draw_circle(pt, 3.3, Color(0.98, 0.20, 0.22, ba))
+				_draw_elev_triangle(pt, get_marker_elev_badge(float(bd["y"]), true), Color(1.0, 0.68, 0.14, ba) if p2 else Color(1.0, 0.26, 0.26, ba))
 
 		for rp in radar_pings:
 			var dur := maxf(0.001, float(rp["duration"]))
@@ -644,13 +666,16 @@ class MinimapCanvas extends Control:
 			font = ThemeDB.fallback_font
 
 		if has_ramen:
+			var ra := get_marker_alpha("ramen")
 			var r_proj := world_to_minimap(Vector2(ramen_pos.x, ramen_pos.z))
 			var r_pt: Vector2 = r_proj["pos"] if r_proj["inside"] else r_proj["clamped"]
-			draw_rect(Rect2(r_pt - Vector2(6.5, 6.5), Vector2(13.0, 13.0)), Color(0.16, 0.07, 0.02, 0.96), true)
-			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(0.96, 0.48, 0.10, 1.0), true)
-			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(1.0, 0.90, 0.36, 0.95), false, 1.0)
+			if is_marker_highlighted("ramen"):
+				draw_arc(r_pt, 9.6, 0.0, TAU, 24, Color(1.0, 0.86, 0.32, 0.96), 1.8, true)
+			draw_rect(Rect2(r_pt - Vector2(6.5, 6.5), Vector2(13.0, 13.0)), Color(0.16, 0.07, 0.02, 0.96 * ra), true)
+			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(0.96, 0.48, 0.10, ra), true)
+			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(1.0, 0.90, 0.36, 0.95 * ra), false, 1.0)
 			if font:
-				draw_string(font, r_pt + Vector2(-5.5, 3.8), "R", HORIZONTAL_ALIGNMENT_CENTER, 11.0, 10, Color(1.0, 0.98, 0.90))
+				draw_string(font, r_pt + Vector2(-5.5, 3.8), "R", HORIZONTAL_ALIGNMENT_CENTER, 11.0, 10, Color(1.0, 0.98, 0.90, ra))
 
 		if has_waypoint:
 			var wp_proj := world_to_minimap(Vector2(waypoint_pos.x, waypoint_pos.z))
@@ -920,7 +945,7 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	wrap.anchor_left = 1.0; wrap.anchor_right = 1.0
 	wrap.anchor_top = 0.0; wrap.anchor_bottom = 0.0
 	wrap.offset_left = -224.0; wrap.offset_right = -12.0
-	wrap.offset_top = 62.0; wrap.offset_bottom = 470.0
+	wrap.offset_top = 62.0; wrap.offset_bottom = 680.0
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(wrap)
 
@@ -985,7 +1010,9 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	minimap_legend.fit_content = true
 	minimap_legend.scroll_active = false
 	minimap_legend.add_theme_font_size_override("normal_font_size", 10)
-	minimap_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap_legend.mouse_filter = Control.MOUSE_FILTER_STOP
+	minimap_legend.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	minimap_legend.gui_input.connect(_on_minimap_legend_gui_input)
 	card_vb.add_child(minimap_legend)
 
 	# Center-top Toast notification when picking up a scroll or clearing an objective
@@ -1072,6 +1099,57 @@ func set_minimap_zoom(range_m: float, with_toast := true) -> float:
 func toggle_minimap_zoom() -> float:
 	var next_r := MINIMAP_ZOOM_DISTRICT if get_minimap_radius() < 300.0 else MINIMAP_ZOOM_TACTICAL
 	return set_minimap_zoom(next_r, true)
+
+func get_radar_filter() -> String:
+	return radar_filter
+
+func get_radar_filter_label(mode: String = "") -> String:
+	var m := radar_filter if mode == "" else mode
+	var en := lang_code == "en"
+	match m:
+		"scroll":
+			return "Scrolls" if en else "Bí Kíp"
+		"boss":
+			return "Boss" if en else "Thủ Lĩnh"
+		"ramen":
+			return "Ichiraku"
+		_:
+			return "All" if en else "Tất cả"
+
+func set_radar_filter(mode: String, with_toast: bool = true) -> String:
+	var target := mode if mode in RADAR_FILTERS else "all"
+	if radar_filter != target:
+		radar_filter = target
+		if minimap_widget:
+			var mc := minimap_widget as MinimapCanvas
+			mc.radar_filter = radar_filter
+			mc.queue_redraw()
+		_refresh_tracker()
+		if with_toast:
+			var lbl := get_radar_filter_label(radar_filter)
+			var fb := "Radar Focus: %s" if lang_code == "en" else "Lọc Radar: %s"
+			var fmt: String = loc_menu.tr_loc("TOAST_RADAR_FILTER", fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
+			show_toast(fmt % lbl, Color(1.0, 0.88, 0.36) if radar_filter != "all" else Color(0.75, 0.90, 1.0))
+	return radar_filter
+
+func cycle_radar_filter(with_toast: bool = true) -> String:
+	var idx := RADAR_FILTERS.find(radar_filter)
+	var next_mode := RADAR_FILTERS[(idx + 1) % RADAR_FILTERS.size()]
+	return set_radar_filter(next_mode, with_toast)
+
+func reset_radar_filter() -> void:
+	set_radar_filter("all", false)
+
+func _on_minimap_legend_gui_input(event: InputEvent) -> void:
+	if not is_instance_valid(minimap_legend) or not minimap_legend.is_visible_in_tree():
+		return
+	if is_inside_tree() and get_tree().paused:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			cycle_radar_filter(true)
+			minimap_legend.accept_event()
 
 func _create_waypoint_beacon() -> Node3D:
 	var root := Node3D.new()
@@ -1703,6 +1781,9 @@ func _refresh_tracker() -> void:
 		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]"
 		var lg_txt: String = str(loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code)) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
 		lg_txt = lg_txt.replace("\\n", "\n")
+		var flt_fmt := _tr_msg("HUD_RADAR_FILTER", "[lb]V[rb] Focus: %s" if en else "[lb]V[rb] Lọc: %s")
+		var flt_col := "#ffe066" if radar_filter != "all" else "#9cb4cf"
+		lg_txt += "\n[color=%s][b]%s[/b][/color]" % [flt_col, flt_fmt % get_radar_filter_label()]
 		if card_hovered:
 			var near_hint := _tr_msg("HUD_CARD_PING_NEAREST", "[lb]LMB: Ping Nearest[rb]" if en else "[lb]Click: Hẹn Gần[rb]")
 			var clr_hint := _tr_msg("HUD_CARD_RMB_CLEAR", "[lb]RMB: Clear[rb]" if en else "[lb]P: Xóa[rb]") if has_waypoint else ""
