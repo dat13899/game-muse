@@ -35,6 +35,7 @@ var toast_label: Label
 var toast_timer := 0.0
 var shutter_flash: ColorRect = null
 var _shutter_flash_t := 0.0
+var vignette_overlay: ColorRect = null
 var letterbox_overlay: LetterboxOverlay = null
 var photo_overlay: PhotoOverlay = null
 var tracker_cd := 0.0
@@ -1037,6 +1038,17 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	toast_label.visible = false
 	hud.add_child(toast_label)
 
+	vignette_overlay = ColorRect.new()
+	vignette_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette_overlay.visible = false
+	var vig_shader := Shader.new()
+	vig_shader.code = "shader_type canvas_item;\nvoid fragment() {\n\tfloat d = length((UV - vec2(0.5)) * vec2(1.15, 1.0));\n\tfloat a = smoothstep(0.38, 0.92, d) * 0.62;\n\tCOLOR = vec4(0.0, 0.0, 0.0, a);\n}\n"
+	var vig_mat := ShaderMaterial.new()
+	vig_mat.shader = vig_shader
+	vignette_overlay.material = vig_mat
+	hud.add_child(vignette_overlay)
+
 	letterbox_overlay = LetterboxOverlay.new()
 	letterbox_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	letterbox_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1116,6 +1128,10 @@ func set_photo_grid_visible(on: bool) -> void:
 		if on:
 			photo_overlay.queue_redraw()
 
+func set_photo_vignette(on: bool) -> void:
+	if is_instance_valid(vignette_overlay):
+		vignette_overlay.visible = on
+
 static func compute_letterbox_bars(view_size: Vector2, mode: String) -> Array[Rect2]:
 	return LetterboxOverlay.compute_bars(view_size, mode)
 
@@ -1132,7 +1148,7 @@ func set_letterbox_mode(mode: String) -> void:
 			if photo_overlay.visible:
 				photo_overlay.queue_redraw()
 
-func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0, letterbox_mode: String = "off") -> void:
+func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0, letterbox_mode: String = "off", vignette_on: bool = false) -> void:
 	if not is_instance_valid(photo_overlay):
 		return
 	var roll_i := int(roundf(roll_deg))
@@ -1150,6 +1166,8 @@ func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: b
 	var lb := letterbox_mode if (letterbox_mode == "2.39:1" or letterbox_mode == "1:1") else "off"
 	if lb != "off":
 		txt += " · " + lb
+	if vignette_on:
+		txt += " · Vignette"
 	if photo_overlay.lens_text != txt or photo_overlay.letterbox_mode != lb:
 		photo_overlay.lens_text = txt
 		photo_overlay.letterbox_mode = lb
@@ -1775,6 +1793,9 @@ func _exit_tree() -> void:
 	_card_style = null
 	shutter_flash = null
 	_shutter_flash_t = 0.0
+	if is_instance_valid(vignette_overlay):
+		vignette_overlay.material = null
+	vignette_overlay = null
 	letterbox_overlay = null
 	photo_overlay = null
 	card_hovered = false

@@ -2581,5 +2581,41 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "E2E Sprint 53 KEY_F5 must restore HUD and reset letterbox to off"): return
 
+	# 49. Sprint 54: Photo Mode Cinematic Vignette [V] E2E
+	m.set_hud_visible(true)
+	m.missions.set_radar_filter("ramen", false)
+	var rf_before: String = m.missions.get_radar_filter()
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_vignette and not m.missions.vignette_overlay.visible and m.missions.get_radar_filter() != rf_before, "E2E Sprint 54 KEY_V while HUD visible must cycle radar_filter and keep vignette off"): return
+	var rf_photo: String = m.missions.get_radar_filter()
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_vignette and m.missions.vignette_overlay.visible and m.missions.get_radar_filter() == rf_photo and "· Vignette" in m.missions.photo_overlay.lens_text, "E2E Sprint 54 KEY_V in Photo Mode must enable vignette without changing radar_filter"): return
+	var s54_shot := "user://screenshots/test_s54_vignette.png"
+	m.take_user_screenshot(s54_shot)
+	if not Helpers.check(self, m.missions.vignette_overlay.visible and m.missions.photo_overlay.visible, "E2E Sprint 54 vignette_overlay must stay visible with take_user_screenshot"): return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(s54_shot))
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_vignette and not m.missions.vignette_overlay.visible and not ("Vignette" in m.missions.photo_overlay.lens_text), "E2E Sprint 54 KEY_C in Photo Mode must reset vignette to off"): return
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_vignette and m.missions.vignette_overlay.visible, "E2E Sprint 54 KEY_V must re-enable vignette before KEY_H test"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_vignette and not m.missions.vignette_overlay.visible, "E2E Sprint 54 KEY_H restoring HUD must reset vignette to off"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_V, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_vignette and not m.missions.vignette_overlay.visible, "E2E Sprint 54 KEY_F5 must restore HUD and reset vignette to off"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

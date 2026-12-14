@@ -1798,6 +1798,25 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "Sprint 53 set_hud_visible(true) must reset letterbox to off"): return
 
+	# Sprint 54: Photo Mode Cinematic Vignette [V]
+	if not Helpers.check(self, not m.photo_vignette and m.missions.vignette_overlay != null and not m.missions.vignette_overlay.visible, "Sprint 54 vignette must start off and hidden"): return
+	if not Helpers.check(self, m.missions.vignette_overlay.material is ShaderMaterial, "Sprint 54 vignette_overlay must use ShaderMaterial"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[V] Vignette" in m.rpg_hud.help_label.text, "Sprint 54 [F1] EN help must include [V] Vignette"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[V] Tối góc" in m.rpg_hud.help_label.text, "Sprint 54 [F1] VI help must include [V] Tối góc"): return
+	m.set_photo_vignette(true)
+	if not Helpers.check(self, not m.photo_vignette and not m.missions.vignette_overlay.visible, "Sprint 54 set_photo_vignette(true) must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.set_photo_vignette(true)
+	if not Helpers.check(self, m.photo_vignette and m.missions.vignette_overlay.visible and "· Vignette" in m.missions.photo_overlay.lens_text, "Sprint 54 set_photo_vignette(true) must show vignette_overlay and append lens tag"): return
+	m.set_photo_vignette(false)
+	if not Helpers.check(self, not m.photo_vignette and not m.missions.vignette_overlay.visible and not ("Vignette" in m.missions.photo_overlay.lens_text), "Sprint 54 set_photo_vignette(false) must hide vignette_overlay and remove lens tag"): return
+	m.set_photo_vignette(true)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, not m.photo_vignette and not m.missions.vignette_overlay.visible, "Sprint 54 set_hud_visible(true) must reset photo_vignette to false"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

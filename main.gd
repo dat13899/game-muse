@@ -165,6 +165,7 @@ var photo_dof: bool = false
 var photo_filter_idx: int = 0
 var photo_ev_stops: int = 0
 var photo_letterbox_idx: int = 0
+var photo_vignette: bool = false
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -259,6 +260,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_vignette(false)
 		set_photo_letterbox(0)
 		set_photo_ev(0)
 		set_photo_filter(0)
@@ -309,7 +311,16 @@ func _sync_photo_lens() -> void:
 	if not missions:
 		return
 	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops, get_photo_letterbox_name())
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops, get_photo_letterbox_name(), photo_vignette)
+
+func set_photo_vignette(on: bool) -> void:
+	if on and hud_visible:
+		return
+	photo_vignette = on
+	if missions:
+		missions.set_photo_vignette(on)
+	if photo_grid:
+		_sync_photo_lens()
 
 func get_photo_letterbox_name() -> String:
 	return PHOTO_LETTERBOXES[photo_letterbox_idx]
@@ -997,6 +1008,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_vignette(false)
 		set_photo_letterbox(0)
 		set_photo_ev(0)
 		set_photo_filter(0)
@@ -1453,11 +1465,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					pause_menu.show_screen("pause", format_records_summary("pause"))
 					if save_tamper_detected:
 						_show_tamper_notice()
-		elif event.keycode == KEY_V and missions and not get_tree().paused:
-			if event.shift_pressed:
-				missions.reset_radar_filter(true)
-			else:
-				missions.cycle_radar_filter(true)
+		elif event.keycode == KEY_V and not get_tree().paused:
+			if not hud_visible:
+				set_photo_vignette(not photo_vignette)
+			elif missions:
+				if event.shift_pressed:
+					missions.reset_radar_filter(true)
+				else:
+					missions.cycle_radar_filter(true)
 		elif event.keycode == KEY_F1 and rpg_hud:
 			rpg_hud.toggle_help()
 			if rpg_hud.help_visible and mouse_look:
@@ -1484,6 +1499,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
+			set_photo_vignette(false)
 			set_photo_letterbox(0)
 			set_photo_ev(0)
 			set_photo_filter(0)
@@ -3510,7 +3526,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3548,6 +3564,10 @@ func _capture() -> void:
 		elif pose_env == "sprint53_photo_letterbox":
 			set_photo_filter(1)
 			set_photo_letterbox(1)
+		elif pose_env == "sprint54_photo_vignette":
+			set_photo_filter(2)
+			set_photo_letterbox(1)
+			set_photo_vignette(true)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
