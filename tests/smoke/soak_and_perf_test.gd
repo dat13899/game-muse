@@ -25,6 +25,7 @@ func _soak(m: Node) -> void:
 	var dt_s := float(Time.get_ticks_usec() - t0) / 1e6
 	var mem1 := OS.get_static_memory_usage()
 	var delta_mb := float(mem1 - mem0) / (1024.0 * 1024.0)
-	if not Helpers.check(self, delta_mb < 16.0, "Memory grew too much during soak: %.2f MB" % delta_mb): return
-	print("SOAK_PASSED frames=300 dur=%.2fs mem_delta_mb=%.2f" % [dt_s, delta_mb])
+	var draw_calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	if not Helpers.check(self, delta_mb <= 1.0, "Memory grew too much during soak: %.2f MB" % delta_mb): return
+	print("SOAK_PASSED frames=300 dur=%.2fs mem_delta_mb=%.2f draw_calls=%d" % [dt_s, delta_mb, draw_calls])
 	await Helpers.quit_clean(self, m, 0)

@@ -7,6 +7,7 @@ const HeroController = preload("res://hero_controller.gd")
 signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
 signal boss_stance_broken(pos: Vector3, boss_title: String)
+signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal player_hit(dmg: float, knock_dir: Vector2)
 signal orb_collected(pos: Vector3)
 
@@ -227,6 +228,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"broken_t": 0.0,
 		"stance_grace_t": 0.0,
 		"is_boss": is_boss,
+		"phase2": false,
 		"state": "idle",       # idle, chase, windup, kunai_windup, aoe_windup, dash_charge, recover, stagger, stance_broken, dead
 		"state_t": 0.0,
 		"atk_cd": 0.6,
@@ -374,6 +376,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		var d_p := to_p.length()
 		var move_dir := Vector2.ZERO
 		var spd_norm := 0.0
+		var p2 := bool(e["is_boss"]) and bool(e.get("phase2", false))
 
 		if e["state"] == "stance_broken":
 			e["vel"] = Vector3.ZERO
@@ -387,21 +390,25 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		elif e["state"] == "aoe_windup":
 			boss_aoe_active = true
 			e["state_t"] -= dt
-			var prog := clampf(1.0 - e["state_t"] / 0.85, 0.15, 1.0)
+			var dur := 0.90 if p2 else 0.85
+			var prog := clampf(1.0 - e["state_t"] / dur, 0.15, 1.0)
 			if boss_ring:
 				boss_ring.visible = true
 				boss_ring.position = Vector3(pos.x, pos.y + 0.06, pos.z)
-				boss_ring.scale = Vector3(prog, 1.0, prog)
+				var r_sc := prog * (1.22 if p2 else 1.0)
+				boss_ring.scale = Vector3(r_sc, 1.0, r_sc)
 			if e["hit_pending"] and e["state_t"] <= 0.10:
 				e["hit_pending"] = false
 				hc.trigger_action("Attack_3")
 				hc.trigger_smoke_burst()
-				if d_p < 3.35 and absf(pos.y - player_pos.y) < 2.6:
-					_emit_player_hit(24.0, to_p.normalized() if d_p > 0.01 else e["facing"], e)
+				if d_p < (3.95 if p2 else 3.35) and absf(pos.y - player_pos.y) < 2.6:
+					_emit_player_hit(26.0 if p2 else 24.0, to_p.normalized() if d_p > 0.01 else e["facing"], e)
+				if p2:
+					_spawn_shuriken_fan(pos, e["facing"], [0.0, PI * 0.5, PI, PI * 1.5], e)
 			if e["state_t"] <= 0.0:
 				if boss_ring: boss_ring.visible = false
 				e["state"] = "recover"
-				e["state_t"] = 0.55
+				e["state_t"] = 0.50 if p2 else 0.55
 		elif e["state"] == "dash_charge":
 			e["state_t"] -= dt
 			if e["state_t"] > 0.35:
@@ -453,11 +460,11 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				if e["is_boss"] and d_p <= 6.2 and e["special_cd"] <= 0.0 and absf(pos.y - player_pos.y) < 2.5:
 					e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
 					e["pattern_i"] = (int(e["pattern_i"]) + 1) % 2
-					e["special_cd"] = 6.0
+					e["special_cd"] = 4.6 if p2 else 6.0
 					e["hit_pending"] = true
 					if e["pattern_i"] == 0 or d_p <= 3.5:
 						e["state"] = "aoe_windup"
-						e["state_t"] = 0.85
+						e["state_t"] = 0.90 if p2 else 0.85
 						hc.trigger_action("Rasengan_Charge")
 					else:
 						e["state"] = "dash_charge"
@@ -465,7 +472,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 						hc.trigger_action("Rasengan_Dash")
 				elif e["is_boss"] and d_p >= 6.0 and d_p <= 16.5 and e["shuriken_cd"] <= 0.0:
 					e["facing"] = to_p.normalized()
-					e["shuriken_cd"] = 4.4
+					e["shuriken_cd"] = 3.2 if p2 else 4.4
 					e["state"] = "recover"
 					e["state_t"] = 0.35
 					hc.trigger_action("Throw")
@@ -498,7 +505,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 						e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
 				elif d_p > 1.75:
 					move_dir = to_p.normalized()
-					var chase_spd := (5.8 if e["is_boss"] else 4.9) * spd_mult
+					var chase_spd := ((6.6 if p2 else 5.8) if e["is_boss"] else 4.9) * spd_mult
 					var step := move_dir * chase_spd * dt
 					if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y):
 						pos.x += step.x
@@ -511,7 +518,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					e["state"] = "windup"
 					e["state_t"] = 0.42
 					e["hit_pending"] = true
-					e["atk_cd"] = 1.25 if e["is_boss"] else 1.55
+					e["atk_cd"] = (1.00 if p2 else 1.25) if e["is_boss"] else 1.55
 					hc.trigger_action("Attack_2" if e["is_boss"] else "Attack_1")
 			else:
 				e["state"] = "patrol"
@@ -605,9 +612,13 @@ func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, own
 		"is_kunai": is_kunai, "owner": owner_e,
 	})
 
-func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2, owner_e: Dictionary = {}) -> void:
-	for ang_off in [-0.22, 0.0, 0.22]:
+func _spawn_shuriken_fan(origin: Vector3, dir2: Vector2, angles: Array, owner_e: Dictionary = {}) -> void:
+	for ang_off in angles:
 		_spawn_enemy_projectile(origin, dir2.rotated(float(ang_off)), false, owner_e)
+
+func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2, owner_e: Dictionary = {}) -> void:
+	var angles := [-0.44, -0.22, 0.0, 0.22, 0.44] if bool(owner_e.get("phase2", false)) else [-0.22, 0.0, 0.22]
+	_spawn_shuriken_fan(origin, dir2, angles, owner_e)
 
 func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 	for i in range(enemy_shurikens.size() - 1, -1, -1):
@@ -650,6 +661,9 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 		var lbl := ("STANCE BROKEN %.1fs" if lang_code == "en" else "PHÁ THẾ %.1fs") % bt
 		tag.text = "%s [%s]" % [e["boss_title"], lbl]
 		tag.modulate = Color(1.0, 0.88, 0.24)
+	elif e["is_boss"] and bool(e.get("phase2", false)):
+		tag.text = "%s [%s]" % [e["boss_title"], "PHASE 2" if lang_code == "en" else "PHA 2"]
+		tag.modulate = Color(1.0, 0.42, 0.22)
 	else:
 		tag.text = e["boss_title"]
 		tag.modulate = e.get("tag_col", Color.WHITE)
@@ -670,6 +684,7 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 					"hp": e["hp"], "max_hp": e["max_hp"],
 					"stance": e.get("stance", 0.0), "max_stance": e.get("max_stance", BOSS_MAX_STANCE),
 					"broken_t": e.get("broken_t", 0.0),
+					"phase2": bool(e.get("phase2", false)),
 				}
 	return {}
 
@@ -729,6 +744,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 
 	if e["hp"] <= 0.0:
 		e["dead"] = true
+		e["phase2"] = false
 		e["state"] = "dead"
 		e["state_t"] = 0.0
 		e["broken_t"] = 0.0
@@ -739,6 +755,14 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		spawn_orb(e["pos"])
 		enemy_defeated.emit(defeated_count, total_enemies, e["pos"], e["is_boss"])
 		return
+
+	if e["is_boss"] and not bool(e.get("phase2", false)) and e["hp"] < e["max_hp"] * 0.5:
+		e["phase2"] = true
+		e["special_cd"] = minf(float(e["special_cd"]), 0.6)
+		e["shuriken_cd"] = minf(float(e["shuriken_cd"]), 0.8)
+		_refresh_boss_tag(e)
+		hc.trigger_action("Rasengan_Charge")
+		boss_phase2_entered.emit(e["pos"], e["boss_title"])
 
 	if e["is_boss"] and not was_broken and float(e.get("stance_grace_t", 0.0)) <= 0.0:
 		var s_dmg := stance_dmg if stance_dmg >= 0.0 else (30.0 if heavy else 10.0)

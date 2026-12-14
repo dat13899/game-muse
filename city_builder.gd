@@ -549,7 +549,7 @@ func _build_buildings(parent: Node3D, buildings: Array) -> void:
 	mat_tank.albedo_color = Color(0.82, 0.86, 0.90); mat_tank.metallic = 0.65; mat_tank.roughness = 0.28
 	var mi_t := MeshInstance3D.new(); mi_t.mesh = st_tanks.commit(); mi_t.material_override = mat_tank
 	mi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi_t.visibility_range_end = 420.0
+	mi_t.visibility_range_end = 260.0
 	parent.add_child(mi_t)
 
 func _build_trees(parent: Node3D, trees: Array) -> void:
@@ -621,9 +621,10 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 			mm_c.set_instance_transform(j, Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs, cs, cs)), Vector3(tx, trunk_h, tz)))
 		var mmi_t := MultiMeshInstance3D.new(); mmi_t.multimesh = mm_t
 		mmi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_t.visibility_range_end = 420.0
+		mmi_t.visibility_range_end = 260.0
 		parent.add_child(mmi_t)
 		var mmi_c := MultiMeshInstance3D.new(); mmi_c.multimesh = mm_c
+		mmi_c.visibility_range_end = 620.0
 		parent.add_child(mmi_c)
 
 func _build_street_props(parent: Node3D, roads: Array) -> void:
@@ -695,11 +696,11 @@ func _build_street_props(parent: Node3D, roads: Array) -> void:
 			mm_b.set_instance_transform(i, lamp_xforms[i] * Transform3D(Basis(), Vector3(0.0, 4.5, 0.88)))
 		var mmi_p := MultiMeshInstance3D.new(); mmi_p.multimesh = mm_p
 		mmi_p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_p.visibility_range_end = 360.0
+		mmi_p.visibility_range_end = 220.0
 		parent.add_child(mmi_p)
 		var mmi_b := MultiMeshInstance3D.new(); mmi_b.multimesh = mm_b
 		mmi_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_b.visibility_range_end = 360.0
+		mmi_b.visibility_range_end = 200.0
 		parent.add_child(mmi_b)
 
 	if not car_xforms.is_empty():
@@ -715,7 +716,7 @@ func _build_street_props(parent: Node3D, roads: Array) -> void:
 			mm_car.set_instance_color(i, car_cols[i])
 		var mmi_car := MultiMeshInstance3D.new(); mmi_car.multimesh = mm_car
 		mmi_car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_car.visibility_range_end = 420.0
+		mmi_car.visibility_range_end = 300.0
 		parent.add_child(mmi_car)
 
 		if not traffic_cars.is_empty():
@@ -731,7 +732,7 @@ func _build_street_props(parent: Node3D, roads: Array) -> void:
 				traffic_mm.set_instance_color(ti, tc["col"])
 			var mmi_tr := MultiMeshInstance3D.new(); mmi_tr.multimesh = traffic_mm
 			mmi_tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi_tr.visibility_range_end = 460.0
+			mmi_tr.visibility_range_end = 360.0
 			parent.add_child(mmi_tr)
 
 func update_traffic(dt: float) -> void:
@@ -760,6 +761,7 @@ func _build_ichiraku_ramen(parent: Node3D) -> void:
 	var mesh := st.commit(); mesh.surface_set_material(0, mat)
 
 	var stall := MeshInstance3D.new(); stall.mesh = mesh; stall.position = ramen_pos
+	stall.visibility_range_end = 240.0
 	parent.add_child(stall)
 
 	var ring := MeshInstance3D.new()
@@ -767,6 +769,8 @@ func _build_ichiraku_ramen(parent: Node3D) -> void:
 	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.35, 0.95, 0.55)
 	rmat.emission_enabled = true; rmat.emission = Color(0.30, 0.92, 0.48); rmat.emission_energy_multiplier = 1.3
 	tm.material = rmat; ring.mesh = tm; ring.position = Vector3(0.0, 0.08, 0.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visibility_range_end = 150.0
 	stall.add_child(ring)
 
 	ramen_label = Label3D.new()
@@ -794,7 +798,10 @@ func _build_steles(parent: Node3D, steles: Array) -> void:
 	for i in steles.size():
 		var item: Array = steles[i]
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(item[2])), Vector3(float(item[0]), 0.05, float(item[1]))))
-	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; parent.add_child(mmi)
+	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 180.0
+	parent.add_child(mmi)
 
 func _build_street_labels(parent: Node3D, roads: Array) -> void:
 	# Clean flat F4Map-style street name labels along major streets (one label per unique road name)

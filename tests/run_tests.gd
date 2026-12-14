@@ -321,5 +321,48 @@ func _run_suite(m: Node) -> void:
 	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, false, 10.0)
 	if not Helpers.check_near(self, hp_pre_x15 - float(b7["hp"]), 30.0, 0.01, "Broken boss should take 1.5x melee damage"): return
 
+	# 15. Sprint 8: Boss Phase 2 (<50% HP), Cross Wave, Save Checksum & VFX Pool
+	m.enemies.respawn_wave(1)
+	var b8: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"])[0]
+	b8["hp"] = b8["max_hp"] * 0.55
+	m.pause_menu.set_language("en")
+	m.char_pos = b8["pos"] + Vector3(0.0, 0.0, 2.0)
+	m.enemies.apply_aoe_hit(b8["pos"], 3.0, b8["max_hp"] * 0.20, 0.0, true, 10.0)
+	if not Helpers.check(self, bool(b8.get("phase2", false)), "Boss should enter Phase 2 below 50% HP"): return
+	if not Helpers.check(self, "BOSS PHASE 2: HOKAGE FURY!" in m.missions.toast_label.text, "EN Boss Phase 2 toast missing"): return
+	m._update_hud()
+	if not Helpers.check(self, "[PHASE 2]" in m.rpg_hud.boss_name.text, "EN Boss HUD [PHASE 2] missing"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "[PHA 2]" in m.rpg_hud.boss_name.text, "VI Boss HUD [PHA 2] missing"): return
+
+	m.enemies.clear_projectiles()
+	b8["state"] = "aoe_windup"; b8["state_t"] = 0.08; b8["hit_pending"] = true
+	m.enemies.update_enemies(0.02, m.char_pos + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() >= 4, "Phase 2 Boss AoE should fire 4-way Cross Wave"): return
+	m._start_wave(1)
+	var b8_new: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"])[0]
+	if not Helpers.check(self, not bool(b8_new.get("phase2", false)) and m.enemies.enemy_shurikens.is_empty(), "Wave reset should clear Phase 2 & projectiles"): return
+
+	# Save integrity tamper rejection + capture guard
+	m.is_capture_mode = false
+	m.best_score = 3100; m.best_combo = 14; m.best_streak = 4; m.best_wave = 2; m.best_rank = "S"
+	m._save_records()
+	var tam: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam["best_score"] = 888888
+	var tf := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	tf.store_string(JSON.stringify(tam))
+	tf.close()
+	m._load_records()
+	if not Helpers.check(self, m.best_score == 0 and m.best_wave == 0, "Tampered save must reset to 0"): return
+	m.best_score = 2200; m.best_combo = 11; m.best_streak = 4; m.best_wave = 1; m.best_rank = "S"
+	m._save_records()
+
+	m.vfx.spawn_shockwave(m.char_pos, Color.RED, 3.0, 0.2)
+	m.vfx._process(0.5)
+	if not Helpers.check(self, m.vfx._mesh_pool.size() >= 1, "VFX pool should retain recycled mesh"): return
+	m.vfx.cleanup()
+	if not Helpers.check(self, m.vfx._mesh_pool.is_empty() and m.vfx.fx_items.is_empty(), "VFX cleanup should empty pools"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

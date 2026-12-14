@@ -84,5 +84,80 @@ func _test_unit(m: Node) -> void:
 	m._update_hud()
 	if not Helpers.check(self, "Phản đòn x3" in m.rpg_hud.parry_label.text, "HUD VI Parry Streak badge mismatch"): return
 
+	# Sprint 8: Boss Phase 2 (< 50% HP), 5-shuriken fan, HUD [PHASE 2]/[PHA 2], Save Integrity & VFX Pool
+	m.enemies.respawn_wave(1)
+	var b_list8: Array = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+	if not Helpers.check(self, not b_list8.is_empty(), "Boss missing for Phase 2 unit test"): return
+	var b8: Dictionary = b_list8[0]
+	b8["hp"] = 200.0; b8["max_hp"] = 200.0
+	m.enemies.clear_projectiles()
+	m.enemies._spawn_boss_shurikens(b8["pos"], Vector2(0, -1), b8)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 3, "Phase 1 boss should fire 3 shurikens"): return
+	m.enemies.clear_projectiles()
+
+	m.enemies._damage_enemy(b8, 80.0, Vector2(0, -1), 0.0, false, 10.0) # 120 / 200 = 60% -> Phase 1
+	if not Helpers.check(self, not bool(b8.get("phase2", false)), "Boss should stay Phase 1 above 50% HP"): return
+	m.enemies._damage_enemy(b8, 30.0, Vector2(0, -1), 0.0, false, 10.0) # 90 / 200 = 45% -> Phase 2!
+	if not Helpers.check(self, bool(b8.get("phase2", false)), "Boss should enter Phase 2 below 50% HP"): return
+	m.enemies._spawn_boss_shurikens(b8["pos"], Vector2(0, -1), b8)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 5, "Phase 2 boss should fire 5 shurikens"): return
+
+	m.char_pos = b8["pos"] + Vector3(0.0, 0.0, 4.0)
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "[PHA 2]" in m.rpg_hud.boss_name.text, "Boss HUD VI [PHA 2] tag missing"): return
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, "[PHASE 2]" in m.rpg_hud.boss_name.text, "Boss HUD EN [PHASE 2] tag missing"): return
+	m.enemies.respawn_wave(1)
+	var b8_reset: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"])[0]
+	if not Helpers.check(self, not bool(b8_reset.get("phase2", false)), "respawn_wave should reset Boss Phase 2"): return
+
+	# Save Integrity: valid save -> tamper reject -> legacy 1-time migration
+	m.is_capture_mode = false
+	m.best_score = 1234; m.best_rank = "A"; m.best_streak = 3; m.best_combo = 12; m.best_wave = 2; m.lang_code = "en"
+	m._save_records()
+	m.best_score = 0; m.best_wave = 0
+	m._load_records()
+	if not Helpers.check(self, m.best_score == 1234 and m.best_wave == 2 and m.best_combo == 12, "Signed save roundtrip failed"): return
+
+	var raw_txt := FileAccess.get_file_as_string(m.SAVE_PATH)
+	var tampered: Dictionary = JSON.parse_string(raw_txt)
+	tampered["best_score"] = 999999 # keep old sig -> must reject!
+	var fw := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(tampered))
+	fw.close()
+	m._load_records()
+	if not Helpers.check(self, m.best_score == 0 and m.best_combo == 0 and m.best_streak == 0 and m.best_wave == 0 and m.best_rank == "-", "Tampered save should reset records to 0"): return
+
+	# Out-of-bounds save without sig -> must reject
+	var fw_oob := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw_oob.store_string(JSON.stringify({"best_score": -50, "best_rank": "S", "best_streak": 1, "best_combo": 2, "lang": "vi"}))
+	fw_oob.close()
+	m.best_score = 500
+	m._load_records()
+	if not Helpers.check(self, m.best_score == 0, "Negative out-of-bounds save should be rejected to 0"): return
+
+	# Legacy save without sig -> 1-time migrate & add sig
+	var fw_leg := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw_leg.store_string(JSON.stringify({"best_score": 777, "best_rank": "B", "best_streak": 2, "best_combo": 5, "lang": "vi"}))
+	fw_leg.close()
+	m._load_records()
+	if not Helpers.check(self, m.best_score == 777 and m.best_rank == "B", "Legacy save migration load failed"): return
+	var migrated: Variant = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	if not Helpers.check(self, migrated is Dictionary and migrated.has("sig"), "Legacy save should be migrated with sig"): return
+
+	# VFX Pool & Cleanup
+	m.vfx.cleanup()
+	m.vfx.spawn_slash(m.char_pos, Vector2(0, -1), 0)
+	m.vfx.spawn_shockwave(m.char_pos, Color.ORANGE, 2.5, 0.25)
+	m.vfx.spawn_damage_num(m.char_pos, "42", Color.WHITE)
+	m.vfx._process(1.0)
+	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.size() == 2 and m.vfx._label_pool.size() == 1, "VFX pool recycle failed"): return
+	m.vfx.spawn_slash(m.char_pos, Vector2(0, -1), 1)
+	if not Helpers.check(self, m.vfx._mesh_pool.size() == 1, "VFX pool reuse failed"): return
+	m.vfx.cleanup()
+	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.is_empty() and m.vfx._label_pool.is_empty(), "VFX cleanup failed"): return
+
 	print("UNIT_TESTS_PASSED")
 	await Helpers.quit_clean(self, m, 0)

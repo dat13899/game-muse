@@ -70,7 +70,14 @@ var best_score := 0
 var best_rank := "-"
 var best_streak := 0
 var best_combo := 0
+var best_wave := 0
 var last_wave_rank := "-"
+const SAVE_PATH := "user://hokage_records.json"
+const SAVE_SALT := "MillbrookHokage3D_v1.7_RecordSalt"
+const MAX_BEST_SCORE := 9999999
+const MAX_BEST_COMBO := 9999
+const MAX_BEST_STREAK := 9999
+const MAX_BEST_WAVE := 999
 var lang_code := "vi"
 var skill_cds: Dictionary = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
 var hitstop_t := 0.0
@@ -189,32 +196,98 @@ func _apply_language(code: String) -> void:
 	if enemies:
 		enemies.set_language(lang_code)
 
+func _reset_records() -> void:
+	best_score = 0
+	best_rank = "-"
+	best_streak = 0
+	best_combo = 0
+	best_wave = 0
+
+static func _compute_record_sig(rec: Dictionary) -> String:
+	var payload := "%s|%d|%s|%d|%d|%d|%s" % [
+		SAVE_SALT,
+		int(rec.get("best_score", 0)),
+		str(rec.get("best_rank", "-")),
+		int(rec.get("best_streak", 0)),
+		int(rec.get("best_combo", 0)),
+		int(rec.get("best_wave", 0)),
+		str(rec.get("lang", "vi")),
+	]
+	return payload.sha256_text()
+
+static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
+	if not (v is int or v is float):
+		return false
+	var f := float(v)
+	return f >= 0.0 and f <= float(max_v) and floorf(f) == f
+
 func _load_records() -> void:
-	if not FileAccess.file_exists("user://hokage_records.json"):
+	if not FileAccess.file_exists(SAVE_PATH):
 		return
-	var txt := FileAccess.get_file_as_string("user://hokage_records.json")
+	var txt := FileAccess.get_file_as_string(SAVE_PATH)
 	var parsed: Variant = JSON.parse_string(txt)
-	if parsed is Dictionary:
-		best_score = clampi(int(parsed.get("best_score", 0)), 0, 9999999)
-		var r := str(parsed.get("best_rank", "-"))
-		best_rank = r if r in ["S", "A", "B", "C", "-"] else "-"
-		best_streak = clampi(int(parsed.get("best_streak", 0)), 0, 9999)
-		best_combo = clampi(int(parsed.get("best_combo", 0)), 0, 9999)
-		var lc := str(parsed.get("lang", "vi"))
-		lang_code = "en" if lc == "en" else "vi"
+	if not (parsed is Dictionary):
+		push_warning("Save integrity: invalid hokage_records.json format, resetting records to 0.")
+		_reset_records()
+		return
+	var d: Dictionary = parsed
+	var r := str(d.get("best_rank", "-"))
+	var lc := str(d.get("lang", "vi"))
+	var bounds_ok := (
+		_is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
+		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
+		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
+		and _is_valid_bound_int(d.get("best_wave", 0), MAX_BEST_WAVE)
+		and r in ["S", "A", "B", "C", "-"]
+		and lc in ["vi", "en"]
+	)
+	if not bounds_ok:
+		push_warning("Save integrity: out-of-bounds or invalid values in hokage_records.json, resetting records to 0.")
+		_reset_records()
+		return
+	var canonical := {
+		"best_score": int(d.get("best_score", 0)),
+		"best_rank": r,
+		"best_streak": int(d.get("best_streak", 0)),
+		"best_combo": int(d.get("best_combo", 0)),
+		"best_wave": int(d.get("best_wave", 0)),
+		"lang": lc,
+	}
+	var legacy_no_sig := not d.has("sig")
+	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical):
+		push_warning("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
+		_reset_records()
+		return
+	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
+	best_rank = canonical["best_rank"]
+	best_streak = clampi(int(canonical["best_streak"]), 0, MAX_BEST_STREAK)
+	best_combo = clampi(int(canonical["best_combo"]), 0, MAX_BEST_COMBO)
+	best_wave = clampi(int(canonical["best_wave"]), 0, MAX_BEST_WAVE)
+	lang_code = canonical["lang"]
+	if legacy_no_sig:
+		_save_records()
 
 func _save_records() -> void:
 	if is_capture_mode:
 		return
-	var f := FileAccess.open("user://hokage_records.json", FileAccess.WRITE)
+	best_score = clampi(best_score, 0, MAX_BEST_SCORE)
+	best_combo = clampi(best_combo, 0, MAX_BEST_COMBO)
+	best_streak = clampi(best_streak, 0, MAX_BEST_STREAK)
+	best_wave = clampi(best_wave, 0, MAX_BEST_WAVE)
+	best_rank = best_rank if best_rank in ["S", "A", "B", "C", "-"] else "-"
+	lang_code = "en" if lang_code == "en" else "vi"
+	var rec := {
+		"best_score": best_score,
+		"best_rank": best_rank,
+		"best_streak": best_streak,
+		"best_combo": best_combo,
+		"best_wave": best_wave,
+		"lang": lang_code,
+	}
+	rec["sig"] = _compute_record_sig(rec)
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({
-			"best_score": best_score,
-			"best_rank": best_rank,
-			"best_streak": best_streak,
-			"best_combo": best_combo,
-			"lang": lang_code,
-		}))
+		f.store_string(JSON.stringify(rec))
 
 func has_hokage_seal() -> bool:
 	return lv >= 3
@@ -298,13 +371,19 @@ func _show_wave_mod_toast() -> void:
 	var msg := (pause_menu.tr_loc("TOAST_WAVE_MOD", fb) % [enemies.wave_level, m_name, m_desc]) if pause_menu else fb
 	missions.show_toast(msg, Color.from_string(str(mod.get("hex", "#ffaa3b")), Color(1.0, 0.68, 0.25)))
 
-func _connect_gameplay_signals() -> void:
-	pause_menu.new_wave_requested.connect(func():
-		enemies.respawn_wave()
-		wave_start_ms = Time.get_ticks_msec()
-		wave_dmg_taken = 0.0
+func _start_wave(next_wave: int = -1) -> void:
+	if not enemies:
+		return
+	enemies.respawn_wave(next_wave)
+	wave_start_ms = Time.get_ticks_msec()
+	wave_dmg_taken = 0.0
+	if missions:
 		missions.set_enemy_counts(0, enemies.total_enemies)
 		missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
+
+func _connect_gameplay_signals() -> void:
+	pause_menu.new_wave_requested.connect(func():
+		_start_wave(-1)
 		_show_wave_mod_toast()
 	)
 	pause_menu.mute_toggled.connect(func(m: bool):
@@ -359,9 +438,11 @@ func _connect_gameplay_signals() -> void:
 			var rnk := _compute_wave_rank(sec, wave_dmg_taken, max_combo)
 			last_wave_rank = rnk
 			score += 400 if rnk == "S" else (250 if rnk == "A" else 120)
-			var rec_dirty := max_combo > best_combo or parry_streak > best_streak
+			var w_lv := enemies.wave_level if enemies else 1
+			var rec_dirty := max_combo > best_combo or parry_streak > best_streak or w_lv > best_wave
 			best_combo = maxi(best_combo, max_combo)
 			best_streak = maxi(best_streak, parry_streak)
+			best_wave = maxi(best_wave, w_lv)
 			if score > best_score:
 				best_score = score; best_rank = rnk
 				rec_dirty = true
@@ -387,6 +468,19 @@ func _connect_gameplay_signals() -> void:
 			missions.show_toast(sb_msg, Color(1.0, 0.86, 0.20))
 		if sfx:
 			sfx.play("rasengan_burst", 0.04, -3.5)
+	)
+	enemies.boss_phase2_entered.connect(func(pos: Vector3, _boss_title: String):
+		hitstop_t = 0.06
+		cam_shake = maxf(cam_shake, 0.32)
+		var p2_fb := "BOSS PHASE 2: HOKAGE FURY!" if lang_code == "en" else "BOSS PHA 2: CUỒNG NỘ!"
+		var p2_msg := pause_menu.tr_loc("TOAST_BOSS_PHASE2", p2_fb) if pause_menu else p2_fb
+		if vfx:
+			vfx.spawn_shockwave(pos, Color(1.0, 0.24, 0.14), 5.2, 0.58)
+			vfx.spawn_shockwave(pos + Vector3(0.0, 0.2, 0.0), Color(1.0, 0.84, 0.20), 3.8, 0.48)
+		if missions:
+			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
+		if sfx:
+			sfx.play("rasengan_burst", 0.02, -3.0)
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
@@ -724,9 +818,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
 			_clear_clones()
-			if enemies:
-				enemies.clear_orbs()
-				enemies.clear_projectiles()
+			_start_wave(1)
 			_ensure_clear_spawn()
 		elif event.keycode == KEY_SPACE and cam_mode == 0:
 			if is_grounded or is_climbing:
@@ -794,7 +886,7 @@ func _process(delta: float) -> void:
 			if OS.get_environment("HERO_SHOW_HUD") != "":
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -1351,6 +1443,39 @@ func _capture() -> void:
 		if enemies and not boss_cap.is_empty():
 			enemies._damage_enemy(boss_cap, 48.0, boss_cap["facing"], 0.0, true, 48.0)
 		for i in 8:
+			await get_tree().process_frame
+	elif pose_env == "sprint8_boss_phase2":
+		cam_zoom = 0.72
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 80; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 110.0; ck = 88.0; score = 2460; combo_hits = 10; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 2460; best_rank = "S"; best_streak = 3; best_combo = 12
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap8: Dictionary = {}
+		if enemies:
+			var b_list8: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list8.is_empty():
+				boss_cap8 = b_list8[0]
+				var b_xz8: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 1.8, char_pos.z - 5.2), 0.0, 8.0)
+				var b_fy8: float = city.get_floor_height(b_xz8.x, b_xz8.y, char_pos.y)
+				boss_cap8["pos"] = Vector3(b_xz8.x, b_fy8, b_xz8.y)
+				boss_cap8["node"].position = boss_cap8["pos"]
+				boss_cap8["facing"] = Vector2(char_pos.x - b_xz8.x, char_pos.z - b_xz8.y).normalized()
+				facing_dir = -boss_cap8["facing"]
+				boss_cap8["hp"] = float(boss_cap8["max_hp"]) * 0.60
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not boss_cap8.is_empty():
+			enemies._damage_enemy(boss_cap8, float(boss_cap8["max_hp"]) * 0.25, boss_cap8["facing"], 0.0, true, 30.0)
+			boss_cap8["state"] = "aoe_windup"
+			boss_cap8["state_t"] = 0.55
+			boss_cap8["hit_pending"] = false
+			enemies._spawn_boss_shurikens(boss_cap8["pos"], boss_cap8["facing"], boss_cap8)
+			for pr in enemies.enemy_shurikens:
+				var pn: MeshInstance3D = pr["node"]
+				var pd: Vector2 = pr["dir"]
+				pn.position += Vector3(pd.x, 0.0, pd.y) * 1.1
+		for i in 5:
 			await get_tree().process_frame
 	else:
 		for i in 25:

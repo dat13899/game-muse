@@ -203,7 +203,10 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			boss_panel.visible = false
 		else:
 			boss_panel.visible = true
-			boss_name.text = str(boss_info["name"])
+			var is_p2 := bool(boss_info.get("phase2", false))
+			var p2_tag := (" [PHASE 2]" if en else " [PHA 2]") if is_p2 else ""
+			boss_name.text = "%s%s" % [str(boss_info["name"]), p2_tag]
+			boss_name.add_theme_color_override("font_color", Color(1.0, 0.56, 0.26) if is_p2 else Color(1.0, 0.72, 0.90))
 			boss_bar.max_value = float(boss_info["max_hp"])
 			boss_bar.value = float(boss_info["hp"])
 			var st_val := float(boss_info.get("stance", 0.0))
@@ -217,7 +220,7 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 				boss_stance_label.text = ("STANCE BROKEN! x1.5 DMG (%.1fs)" if en else "PHÁ THẾ! x1.5 ST (%.1fs)") % broken_t
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
 			else:
-				bp_style.border_color = Color(0.94, 0.26, 0.36, 0.85)
+				bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
 				boss_stance_label.text = ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.48))
 	if hp_bar:

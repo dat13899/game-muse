@@ -1,27 +1,100 @@
 extends Node
-## Lightweight combat VFX: Taijutsu slash arcs, Rasengan shockwaves, water ripples, and floating damage numbers.
+## Lightweight combat VFX: pooled Taijutsu slash arcs, Rasengan shockwaves, and floating damage numbers.
 
-var fx_items: Array = []   # { "node": Node3D, "life": float, "max_life": float, "type": String, "vel": Vector3, "end_scale": float, "spin": float }
+const MAX_POOL := 24
+
+var fx_items: Array = []   # { "node": Node3D, "mat": StandardMaterial3D, "life": float, "max_life": float, "type": String, "vel": Vector3, "end_scale": float, "spin": float }
+var _mesh_pool: Array[MeshInstance3D] = []
+var _label_pool: Array[Label3D] = []
+var _slash_mesh: TorusMesh
+var _ring_mesh: TorusMesh
+var _base_fx_mat: StandardMaterial3D
+
+func _exit_tree() -> void:
+	cleanup()
+
+func cleanup() -> void:
+	for it in fx_items:
+		var n: Node3D = it.get("node")
+		if is_instance_valid(n):
+			n.queue_free()
+	fx_items.clear()
+	for m in _mesh_pool:
+		if is_instance_valid(m):
+			m.queue_free()
+	_mesh_pool.clear()
+	for lbl in _label_pool:
+		if is_instance_valid(lbl):
+			lbl.queue_free()
+	_label_pool.clear()
+	_slash_mesh = null
+	_ring_mesh = null
+	_base_fx_mat = null
+
+func _ensure_shared_resources() -> void:
+	if _slash_mesh == null:
+		_slash_mesh = TorusMesh.new()
+		_slash_mesh.inner_radius = 0.95; _slash_mesh.outer_radius = 1.22; _slash_mesh.rings = 16; _slash_mesh.ring_segments = 6
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.82; _ring_mesh.outer_radius = 1.02; _ring_mesh.rings = 24; _ring_mesh.ring_segments = 6
+	if _base_fx_mat == null:
+		_base_fx_mat = StandardMaterial3D.new()
+		_base_fx_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_base_fx_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+func _acquire_fx_mesh() -> MeshInstance3D:
+	_ensure_shared_resources()
+	while not _mesh_pool.is_empty():
+		var pooled: MeshInstance3D = _mesh_pool.pop_back()
+		if is_instance_valid(pooled):
+			pooled.visible = true
+			return pooled
+	var m := MeshInstance3D.new()
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.material_override = _base_fx_mat.duplicate() as StandardMaterial3D
+	get_parent().add_child(m)
+	return m
+
+func _acquire_label() -> Label3D:
+	while not _label_pool.is_empty():
+		var pooled: Label3D = _label_pool.pop_back()
+		if is_instance_valid(pooled):
+			pooled.visible = true
+			return pooled
+	var lbl := Label3D.new()
+	lbl.pixel_size = 0.015
+	lbl.outline_size = 8
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	get_parent().add_child(lbl)
+	return lbl
+
+func _recycle_node(n: Node3D, fx_type: String) -> void:
+	if not is_instance_valid(n):
+		return
+	if fx_type == "text" and _label_pool.size() < MAX_POOL:
+		n.visible = false
+		_label_pool.append(n as Label3D)
+	elif fx_type != "text" and _mesh_pool.size() < MAX_POOL:
+		n.visible = false
+		_mesh_pool.append(n as MeshInstance3D)
+	else:
+		n.queue_free()
 
 func spawn_slash(origin: Vector3, facing: Vector2, step_idx: int) -> void:
-	var m := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.95; tm.outer_radius = 1.22; tm.rings = 16; tm.ring_segments = 6
-	var mat := StandardMaterial3D.new()
+	if not get_parent():
+		return
+	var m := _acquire_fx_mesh()
+	m.mesh = _slash_mesh
+	var mat := m.material_override as StandardMaterial3D
 	var col := Color(1.0, 0.72, 0.22, 0.85) if step_idx != 2 else Color(1.0, 0.38, 0.16, 0.92)
 	mat.albedo_color = col
 	mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 2.0
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tm.material = mat
-	m.mesh = tm
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var yaw := atan2(-facing.x, -facing.y)
 	m.position = origin + Vector3(facing.x * 0.65, 1.05, facing.y * 0.65)
 	var tilt := -0.35 if step_idx == 0 else (0.35 if step_idx == 1 else 0.0)
 	m.rotation = Vector3(tilt, yaw, 0.25 if step_idx == 0 else (-0.25 if step_idx == 1 else 0.0))
 	m.scale = Vector3(0.75, 0.32, 0.85)
-	get_parent().add_child(m)
 	fx_items.append({
 		"node": m, "mat": mat, "life": 0.20, "max_life": 0.20,
 		"type": "slash", "vel": Vector3(facing.x * 1.8, 0.0, facing.y * 1.8),
@@ -29,36 +102,30 @@ func spawn_slash(origin: Vector3, facing: Vector2, step_idx: int) -> void:
 	})
 
 func spawn_shockwave(pos: Vector3, col: Color, end_scale: float = 3.4, dur: float = 0.42) -> void:
-	var m := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.82; tm.outer_radius = 1.02; tm.rings = 24; tm.ring_segments = 6
-	var mat := StandardMaterial3D.new()
+	if not get_parent():
+		return
+	var m := _acquire_fx_mesh()
+	m.mesh = _ring_mesh
+	var mat := m.material_override as StandardMaterial3D
 	mat.albedo_color = Color(col.r, col.g, col.b, 0.85)
 	mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 2.2
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tm.material = mat
-	m.mesh = tm
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position = Vector3(pos.x, pos.y + 0.10, pos.z)
+	m.rotation = Vector3.ZERO
 	m.scale = Vector3(0.3, 0.3, 0.3)
-	get_parent().add_child(m)
 	fx_items.append({
 		"node": m, "mat": mat, "life": dur, "max_life": dur,
 		"type": "ring", "vel": Vector3.ZERO, "end_scale": end_scale, "spin": 0.0
 	})
 
 func spawn_damage_num(pos: Vector3, text_str: String, col: Color, scale_mult: float = 1.0) -> void:
-	var lbl := Label3D.new()
+	if not get_parent():
+		return
+	var lbl := _acquire_label()
 	lbl.text = text_str
 	lbl.font_size = int(34 * scale_mult)
-	lbl.pixel_size = 0.015
 	lbl.modulate = col
-	lbl.outline_modulate = Color(0.08, 0.05, 0.10)
-	lbl.outline_size = 8
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.outline_modulate = Color(0.08, 0.05, 0.10, 1.0)
 	lbl.position = pos + Vector3(randf_range(-0.35, 0.35), 1.65, randf_range(-0.25, 0.25))
-	get_parent().add_child(lbl)
 	fx_items.append({
 		"node": lbl, "mat": null, "life": 0.72, "max_life": 0.72,
 		"type": "text", "vel": Vector3(0.0, 1.85, 0.0), "end_scale": 1.0, "spin": 0.0
@@ -68,9 +135,12 @@ func _process(delta: float) -> void:
 	for i in range(fx_items.size() - 1, -1, -1):
 		var it: Dictionary = fx_items[i]
 		var n: Node3D = it["node"]
+		if not is_instance_valid(n):
+			fx_items.remove_at(i)
+			continue
 		it["life"] -= delta
 		if it["life"] <= 0.0:
-			n.queue_free()
+			_recycle_node(n, str(it["type"]))
 			fx_items.remove_at(i)
 			continue
 		var u: float = 1.0 - (float(it["life"]) / float(it["max_life"]))
