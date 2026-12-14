@@ -478,16 +478,16 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				elif float(e.get("stance_flash_t", 0.0)) > 0.0:
 					e["stance_flash_t"] = maxf(0.0, float(e.get("stance_flash_t", 0.0)) - dt)
 					_refresh_boss_tag(e)
-				else:
-					var smat_chk: Variant = e.get("stance_mat")
-					if smat_chk is StandardMaterial3D and not (smat_chk as StandardMaterial3D).albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)):
-						_refresh_boss_tag(e)
 				if float(e.get("stance_regen_delay", 0.0)) > 0.0:
 					e["stance_regen_delay"] = maxf(0.0, float(e.get("stance_regen_delay", 0.0)) - dt)
 				if e["state"] != "stagger" and float(e["stance"]) < float(e["max_stance"]):
 					var regen_mult := BOSS_STANCE_REGEN_P2_MULT if (bool(e.get("phase2", false)) and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) <= 0.0) else 1.0
 					e["stance"] = minf(float(e["max_stance"]), float(e["stance"]) + BOSS_STANCE_REGEN_RATE * regen_mult * dt)
 					_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
+				if float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_flash_t", 0.0)) <= 0.0:
+					var smat_chk: Variant = e.get("stance_mat")
+					if is_p2_stance_regen_active(e) or (smat_chk is StandardMaterial3D and not (smat_chk as StandardMaterial3D).albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18))):
+						_refresh_boss_tag(e)
 
 		var pos: Vector3 = e["pos"]
 		var exz := Vector2(pos.x, pos.z)
@@ -972,6 +972,9 @@ func _set_quad_bar(bar: Variant, ratio: float) -> void:
 		(bar as MeshInstance3D).scale.x = maxf(0.001, r)
 		(bar as MeshInstance3D).position.x = -(1.0 - r) * 0.445
 
+static func is_p2_stance_regen_active(e: Dictionary) -> bool:
+	return bool(e.get("is_boss", false)) and not bool(e.get("dead", false)) and bool(e.get("phase2", false)) and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) <= 0.0 and float(e.get("stance", 0.0)) < float(e.get("max_stance", BOSS_MAX_STANCE)) and str(e.get("state", "")) != "stagger"
+
 static func compute_grace_bar_color(grace_t: float, flash_t: float = 0.0) -> Color:
 	const SILVER := Color(0.75, 0.80, 0.88)
 	const GOLD := Color(1.0, 0.82, 0.18)
@@ -995,9 +998,17 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 	var gt := float(e.get("stance_grace_t", 0.0))
 	var ft := float(e.get("stance_flash_t", 0.0))
 	var in_grace: bool = bool(e["is_boss"]) and bt <= 0.0 and gt > 0.0
+	var regen_active: bool = is_p2_stance_regen_active(e)
 	var smat: Variant = e.get("stance_mat")
 	if smat is StandardMaterial3D:
-		(smat as StandardMaterial3D).albedo_color = compute_grace_bar_color(gt, ft) if (bool(e["is_boss"]) and bt <= 0.0) else Color(1.0, 0.82, 0.18)
+		var bar_col := Color(1.0, 0.82, 0.18)
+		if bool(e["is_boss"]) and bt <= 0.0:
+			if gt > 0.0 or ft > 0.0:
+				bar_col = compute_grace_bar_color(gt, ft)
+			elif regen_active:
+				var regen_pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.008)
+				bar_col = Color(1.0, 0.66, 0.12).lerp(Color(1.0, 0.76, 0.20), regen_pulse)
+		(smat as StandardMaterial3D).albedo_color = bar_col
 	var sbar: Variant = e.get("stance_bar")
 	if sbar is MeshInstance3D and is_instance_valid(sbar):
 		var pulse_y := (1.0 + 0.55 * clampf(ft / BOSS_STANCE_VULN_FLASH_DUR, 0.0, 1.0)) if (bool(e["is_boss"]) and bt <= 0.0 and ft > 0.0) else 1.0
@@ -1025,8 +1036,14 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 			tag.text = "%s [%s]" % [e["boss_title"], vuln_lbl]
 		tag.modulate = Color(1.0, 0.96, 0.45)
 	elif e["is_boss"] and bool(e.get("phase2", false)):
-		tag.text = "%s [%s]" % [e["boss_title"], "PHASE 2" if lang_code == "en" else "PHA 2"]
-		tag.modulate = Color(1.0, 0.42, 0.22)
+		var p2_lbl := "PHASE 2" if lang_code == "en" else "PHA 2"
+		if regen_active:
+			var regen_lbl := "REGEN" if lang_code == "en" else "HỒI THẾ"
+			tag.text = "%s [%s · %s]" % [e["boss_title"], p2_lbl, regen_lbl]
+			tag.modulate = Color(1.0, 0.78, 0.26)
+		else:
+			tag.text = "%s [%s]" % [e["boss_title"], p2_lbl]
+			tag.modulate = Color(1.0, 0.42, 0.22)
 	else:
 		tag.text = e["boss_title"]
 		tag.modulate = e.get("tag_col", Color.WHITE)
@@ -1042,7 +1059,7 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 	for e in enemies:
 		if not e["dead"] and e["is_boss"]:
 			if player_pos.distance_to(e["pos"]) <= 30.0:
-				var p2_regen_active: bool = bool(e.get("phase2", false)) and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) <= 0.0 and float(e.get("stance", 0.0)) < float(e.get("max_stance", BOSS_MAX_STANCE)) and str(e.get("state", "")) != "stagger"
+				var p2_regen_active: bool = is_p2_stance_regen_active(e)
 				return {
 					"name": "%s (Lv.%d)" % [e["boss_title"], wave_level],
 					"hp": e["hp"], "max_hp": e["max_hp"],

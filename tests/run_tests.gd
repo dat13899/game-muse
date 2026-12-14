@@ -3443,5 +3443,30 @@ func _run_suite(m: Node) -> void:
 	var b76_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b76_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b76_after_f5.get("phase2", false)), "E2E Sprint 76 KEY_F5 must reset stance_regen_delay and phase2"): return
 
+	# 80. Sprint 77: Boss Phase 2 Stance Regen 3D Cue E2E & KEY_F5 cleanup
+	var b77_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b77_e2e["hp"] = 180.0; b77_e2e["max_hp"] = 500.0; b77_e2e["phase2"] = true
+	b77_e2e["stance"] = 40.0; b77_e2e["broken_t"] = 0.0; b77_e2e["stance_grace_t"] = 0.0; b77_e2e["stance_flash_t"] = 0.0; b77_e2e["stance_regen_delay"] = 0.0; b77_e2e["state"] = "chase"
+	m.pause_menu.set_language("en")
+	for _f77 in 2:
+		await process_frame
+	var tag77_e2e := b77_e2e.get("tag") as Label3D
+	var smat77_e2e := b77_e2e.get("stance_mat") as StandardMaterial3D
+	if not Helpers.check(self, tag77_e2e != null and "[PHASE 2 · REGEN]" in tag77_e2e.text and smat77_e2e != null and smat77_e2e.albedo_color.g < 0.78, "E2E Sprint 77 EN must show 3D [PHASE 2 · REGEN] and warm amber stance_mat"): return
+	m.pause_menu.set_language("vi")
+	await process_frame
+	if not Helpers.check(self, "[PHA 2 · HỒI THẾ]" in tag77_e2e.text, "E2E Sprint 77 VI must show 3D [PHA 2 · HỒI THẾ]"): return
+	m.enemies._damage_enemy(b77_e2e, 5.0, Vector2(0, -1), 0.0, false, 5.0)
+	await process_frame
+	if not Helpers.check(self, "[PHA 2]" in tag77_e2e.text and not ("HỒI THẾ" in tag77_e2e.text) and smat77_e2e.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 77 hit must restore [PHA 2] tag and normal gold stance_mat"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b77_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var tag77_f5 := b77_after_f5.get("tag") as Label3D
+	var smat77_f5 := b77_after_f5.get("stance_mat") as StandardMaterial3D
+	if not Helpers.check(self, tag77_f5 != null and not ("HỒI THẾ" in tag77_f5.text) and not ("REGEN" in tag77_f5.text) and smat77_f5 != null and smat77_f5.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 77 KEY_F5 must restore normal gold stance_mat and clean 3D tag"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

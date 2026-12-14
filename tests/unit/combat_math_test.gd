@@ -2374,6 +2374,25 @@ func _test_unit(m: Node) -> void:
 	var b76_reset: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b76_reset.get("stance_regen_delay", 0.0)) == 0.0, "Sprint 76 respawn_wave must reset stance_regen_delay"): return
 
+	# Sprint 77: Boss Phase 2 Stance Regen 3D Cue ([PHASE 2 · REGEN] / [PHA 2 · HỒI THẾ] + warm amber stance_mat + reset on hit/full)
+	var b77: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b77["hp"] = 180.0; b77["max_hp"] = 500.0; b77["phase2"] = true
+	b77["broken_t"] = 0.0; b77["stance_grace_t"] = 0.0; b77["stance_flash_t"] = 0.0; b77["stance_regen_delay"] = 0.0
+	b77["stance"] = 35.0; b77["state"] = "chase"
+	m.enemies.set_language("en")
+	m.enemies._refresh_boss_tag(b77)
+	var tag77 := b77.get("tag") as Label3D
+	var smat77 := b77.get("stance_mat") as StandardMaterial3D
+	if not Helpers.check(self, tag77 != null and "[PHASE 2 · REGEN]" in tag77.text and smat77 != null and smat77.albedo_color.r > 0.98 and smat77.albedo_color.g < 0.78, "Sprint 77 EN 3D tag must show [PHASE 2 · REGEN] and warm amber stance_mat"): return
+	m.enemies.set_language("vi")
+	if not Helpers.check(self, "[PHA 2 · HỒI THẾ]" in tag77.text, "Sprint 77 VI 3D tag must show [PHA 2 · HỒI THẾ]"): return
+	m.enemies._damage_enemy(b77, 5.0, Vector2(0, -1), 0.0, false, 5.0)
+	if not Helpers.check(self, "[PHA 2]" in tag77.text and not ("HỒI THẾ" in tag77.text) and smat77.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "Sprint 77 hit must restore [PHA 2] tag and normal gold stance_mat"): return
+	b77["stance_regen_delay"] = 0.0; b77["stance"] = b77["max_stance"]; b77["state"] = "chase"
+	m.enemies.update_enemies(0.05, b77["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, "[PHA 2]" in tag77.text and not ("HỒI THẾ" in tag77.text) and smat77.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "Sprint 77 full stance must restore [PHA 2] tag and normal gold stance_mat"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
