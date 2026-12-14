@@ -1724,6 +1724,42 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.missions.has_waypoint and not m.rmb_held and "Đã xóa Điểm hẹn" in m.missions.toast_label.text, "E2E VI Right-Click mission_card must clear Waypoint & show VI TOAST_WAYPOINT_CLEARED"): return
 
+	# 26. Sprint 31: Minimap Scroll/Boss ▲/▼ at 210m (hidden at 420m), Middle-Click mission_card zoom toggle & [RMB: Clear] / [P: Xóa] hint
+	m.missions.set_minimap_zoom(210.0)
+	m.missions.set_waypoint(Vector3(m.char_pos.x + 50.0, m.char_pos.y + 12.0, m.char_pos.z - 40.0))
+	if m.missions.waypoint_pos.y - m.char_pos.y < 3.5:
+		m.missions.waypoint_pos.y = m.char_pos.y + 12.0
+		mc30_e.waypoint_pos.y = m.missions.waypoint_pos.y
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	if not Helpers.check(self, mc30_e.get_marker_elev_badge(m.char_pos.y + 12.0, true) == "▲" and mc30_e.get_marker_elev_badge(m.char_pos.y - 6.0, true) == "▼", "E2E MinimapCanvas Scroll/Boss must show ▲/▼ at 210m"): return
+	m.pause_menu.set_language("en")
+	m.missions.set_card_hovered(true)
+	if not Helpers.check(self, "[RMB: Clear]" in m.missions.minimap_legend.get_parsed_text(), "E2E EN hovered mission_card with WP must show [RMB: Clear]"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[P: Xóa]" in m.missions.minimap_legend.get_parsed_text(), "E2E VI hovered mission_card with WP must show [P: Xóa]"): return
+	m.action_lock = 0.0
+	for is_down in [true, false]:
+		var mmb := InputEventMouseButton.new()
+		mmb.button_index = MOUSE_BUTTON_MIDDLE
+		mmb.pressed = is_down
+		mmb.position = win_pt29
+		mmb.global_position = win_pt29
+		root.push_input(mmb)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and is_equal_approx(m.action_lock, 0.0), "E2E Middle-Click mission_card must toggle Minimap zoom 210 -> 420 without action_lock"): return
+	if not Helpers.check(self, mc30_e.get_marker_elev_badge(m.char_pos.y + 12.0, true) == "" and mc30_e.get_waypoint_minimap_badge() == "▲", "E2E 420m zoom must hide Scroll/Boss elev badge while keeping Cyan Waypoint ▲"): return
+	for is_down in [true, false]:
+		var mmb2 := InputEventMouseButton.new()
+		mmb2.button_index = MOUSE_BUTTON_MIDDLE
+		mmb2.pressed = is_down
+		mmb2.position = win_pt29
+		mmb2.global_position = win_pt29
+		root.push_input(mmb2)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and is_equal_approx(m.action_lock, 0.0), "E2E Second Middle-Click mission_card must toggle Minimap zoom 420 -> 210"): return
+	m.missions.clear_card_hover()
+	m.missions.clear_waypoint()
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)

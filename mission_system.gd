@@ -189,17 +189,34 @@ class MinimapCanvas extends Control:
 			"is_roof": is_roof or world_pos.y >= ROOF_Y_THRESHOLD,
 		}
 
-	func get_waypoint_minimap_badge() -> String:
-		if not has_waypoint:
+	func get_marker_elev_badge(target_y: float, tactical_only: bool = true) -> String:
+		if tactical_only and view_radius_m > 300.0:
 			return ""
 		if owner_ms and owner_ms.has_method("get_elevation_suffix"):
-			return str(owner_ms.get_elevation_suffix(waypoint_pos.y, p_y)).strip_edges()
-		var dy := waypoint_pos.y - p_y
+			return str(owner_ms.get_elevation_suffix(target_y, p_y)).strip_edges()
+		var dy := target_y - p_y
 		if dy >= ROOF_Y_THRESHOLD:
 			return "▲"
 		if dy <= -ROOF_Y_THRESHOLD:
 			return "▼"
 		return ""
+
+	func get_waypoint_minimap_badge() -> String:
+		if not has_waypoint:
+			return ""
+		return get_marker_elev_badge(waypoint_pos.y, false)
+
+	func _draw_elev_triangle(p_pos: Vector2, badge: String, col: Color) -> void:
+		if badge == "":
+			return
+		var ep := get_waypoint_elev_pos(p_pos)
+		var s_dir := -1.0 if badge == "▲" else 1.0
+		draw_colored_polygon(PackedVector2Array([
+			ep + Vector2(0.0, 4.5 * s_dir), ep + Vector2(4.5, -3.5 * s_dir), ep + Vector2(-4.5, -3.5 * s_dir)
+		]), Color(0.03, 0.16, 0.24, 0.96))
+		draw_colored_polygon(PackedVector2Array([
+			ep + Vector2(0.0, 2.8 * s_dir), ep + Vector2(3.0, -2.3 * s_dir), ep + Vector2(-3.0, -2.3 * s_dir)
+		]), col)
 
 	func get_waypoint_elev_pos(wp_pt: Vector2) -> Vector2:
 		var sz := size
@@ -500,6 +517,7 @@ class MinimapCanvas extends Control:
 				var pt: Vector2 = proj["pos"]
 				draw_circle(pt, 4.8, Color(0.15, 0.10, 0.04))
 				draw_circle(pt, 3.4, Color(1.0, 0.84, 0.20))
+				_draw_elev_triangle(pt, get_marker_elev_badge(s["pos"].y, true), Color(1.0, 0.84, 0.20))
 
 		for lm in landmarks_ref:
 			if lm["done"]:
@@ -538,7 +556,7 @@ class MinimapCanvas extends Control:
 			if proj["inside"]:
 				var pt: Vector2 = proj["pos"]
 				if is_b:
-					boss_draws.append({"pt": pt, "phase2": p2})
+					boss_draws.append({"pt": pt, "phase2": p2, "y": float(item.get("y", 0.3))})
 				else:
 					draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05))
 					draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22))
@@ -558,6 +576,7 @@ class MinimapCanvas extends Control:
 					draw_arc(pt, 5.6, 0.0, TAU, 24, Color(1.0, 0.96, 0.94, 0.94), 1.4, true)
 					draw_circle(pt, 4.6, Color(0.20, 0.03, 0.04))
 					draw_circle(pt, 3.3, Color(0.98, 0.20, 0.22))
+				_draw_elev_triangle(pt, get_marker_elev_badge(float(bd["y"]), true), Color(1.0, 0.68, 0.14) if p2 else Color(1.0, 0.26, 0.26))
 
 		for rp in radar_pings:
 			var dur := maxf(0.001, float(rp["duration"]))
@@ -596,16 +615,7 @@ class MinimapCanvas extends Control:
 				wp_pt + Vector2(0.0, -5.2), wp_pt + Vector2(5.2, 0.0),
 				wp_pt + Vector2(0.0, 5.2), wp_pt + Vector2(-5.2, 0.0)
 			]), Color(0.14, 0.96, 1.0))
-			var wp_elev := get_waypoint_minimap_badge()
-			if wp_elev != "":
-				var ep := get_waypoint_elev_pos(wp_pt)
-				var s_dir := -1.0 if wp_elev == "▲" else 1.0
-				draw_colored_polygon(PackedVector2Array([
-					ep + Vector2(0.0, 4.5 * s_dir), ep + Vector2(4.5, -3.5 * s_dir), ep + Vector2(-4.5, -3.5 * s_dir)
-				]), Color(0.03, 0.16, 0.24, 0.96))
-				draw_colored_polygon(PackedVector2Array([
-					ep + Vector2(0.0, 2.8 * s_dir), ep + Vector2(3.0, -2.3 * s_dir), ep + Vector2(-3.0, -2.3 * s_dir)
-				]), Color(0.14, 0.96, 1.0))
+			_draw_elev_triangle(wp_pt, get_waypoint_minimap_badge(), Color(0.14, 0.96, 1.0))
 
 		# Edge compass arrow if nearest active objective is outside minimap box
 		if best_dist < 1e8 and (absf(best_rel.x) > half_box or absf(best_rel.y) > half_box):
@@ -1338,6 +1348,10 @@ func _on_mission_card_gui_input(event: InputEvent) -> void:
 				toggle_or_set_waypoint(Vector3.ZERO, true)
 			mission_card.accept_event()
 			return
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
+			toggle_minimap_zoom()
+			mission_card.accept_event()
+			return
 
 func _on_minimap_ping(local_pos: Vector2) -> void:
 	if not minimap_widget or not minimap_widget.is_visible_in_tree() or get_tree().paused:
@@ -1631,12 +1645,16 @@ func _refresh_tracker() -> void:
 		lg_txt = lg_txt.replace("\\n", "\n")
 		if card_hovered:
 			var near_hint := _tr_msg("HUD_CARD_PING_NEAREST", "[lb]LMB: Ping Nearest[rb]" if en else "[lb]Click: Hẹn Gần[rb]")
+			var clr_hint := _tr_msg("HUD_CARD_RMB_CLEAR", "[lb]RMB: Clear[rb]" if en else "[lb]P: Xóa[rb]") if has_waypoint else ""
 			if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
 				var ichi_hint := _tr_msg("HUD_CARD_PING_ICHIRAKU", "[lb]Click Ichiraku[rb]")
-				lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#ff9e38]%s[/color][/font_size]" % [near_hint, ichi_hint]
+				if clr_hint != "":
+					lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#ff9e38]%s[/color]\n[color=#ff8a8a]%s[/color][/font_size]" % [near_hint, ichi_hint, clr_hint]
+				else:
+					lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#ff9e38]%s[/color][/font_size]" % [near_hint, ichi_hint]
 			elif has_waypoint:
 				var drone_hint := _tr_msg("HUD_CARD_ALT_DRONE", "[lb]Alt+Click: Drone[rb]")
-				lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#2ef2ff]%s[/color][/font_size]" % [near_hint, drone_hint]
+				lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#ff8a8a]%s[/color]\n[color=#2ef2ff]%s[/color][/font_size]" % [near_hint, clr_hint, drone_hint]
 			else:
 				lg_txt += "\n[color=#5ee6ff]%s[/color]" % near_hint
 		minimap_legend.text = lg_txt

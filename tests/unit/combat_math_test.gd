@@ -1180,6 +1180,30 @@ func _test_unit(m: Node) -> void:
 	m.missions.clear_waypoint()
 	m.missions.player_y = 0.0
 
+	# Sprint 31: Minimap Scroll/Boss ▲/▼ Elevation at 210m (hidden at 420m) & Footer [RMB: Clear] / [P: Xóa]
+	m.missions.set_minimap_zoom(210.0)
+	m.missions.player_y = 0.0
+	mc30.p_y = 0.0
+	if not Helpers.check(self, mc30.get_marker_elev_badge(12.0, true) == "▲", "MinimapCanvas Scroll/Boss >= 3.5m must show ▲ at 210m"): return
+	if not Helpers.check(self, mc30.get_marker_elev_badge(-6.0, true) == "▼", "MinimapCanvas Scroll/Boss <= -3.5m must show ▼ at 210m"): return
+	if not Helpers.check(self, mc30.get_marker_elev_badge(2.0, true) == "", "MinimapCanvas Scroll/Boss within +-3.5m must be empty at 210m"): return
+	m.missions.set_waypoint(Vector3(40.0, 12.0, -40.0))
+	if m.missions.waypoint_pos.y < 3.5:
+		m.missions.waypoint_pos.y = 12.0
+		mc30.waypoint_pos.y = 12.0
+	m.missions.set_minimap_zoom(420.0)
+	if not Helpers.check(self, mc30.get_marker_elev_badge(12.0, true) == "", "MinimapCanvas Scroll/Boss elev badge must hide at 420m"): return
+	if not Helpers.check(self, mc30.get_waypoint_minimap_badge() == "▲", "MinimapCanvas Cyan Waypoint must keep ▲ at 420m"): return
+	m.missions.set_minimap_zoom(210.0)
+	m.pause_menu.set_language("en")
+	m.missions.set_card_hovered(true)
+	if not Helpers.check(self, "[RMB: Clear]" in m.missions.minimap_legend.get_parsed_text(), "EN hovered mission_card with WP must show [RMB: Clear]"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[P: Xóa]" in m.missions.minimap_legend.get_parsed_text(), "VI hovered mission_card with WP must show [P: Xóa]"): return
+	m.missions.clear_card_hover()
+	m.missions.clear_waypoint()
+	m.missions.player_y = 0.0
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

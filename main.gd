@@ -2596,6 +2596,54 @@ func _capture() -> void:
 		cam.look_at(cam_look_pos, Vector3.UP)
 		for _w in 12:
 			await get_tree().process_frame
+	elif pose_env == "sprint31_radar_obj_elev":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 164; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 114.0; ramen_cd = 0.0; score = 7120; combo_hits = 14; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 7120; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var roof_sc31 := Vector3(0.0, 12.0, 0.0)
+		if missions:
+			var best_sy31 := -1.0
+			for sc in missions.scrolls:
+				var sp: Vector3 = sc.get("pos", Vector3.ZERO)
+				if not bool(sc.get("done", false)) and sp.y > best_sy31:
+					best_sy31 = sp.y
+					roof_sc31 = sp
+			if best_sy31 < 3.5:
+				roof_sc31 = Vector3(65.0, 14.0, -45.0)
+				if not missions.scrolls.is_empty():
+					missions.scrolls[0]["pos"] = roof_sc31
+					missions.scrolls[0]["done"] = false
+			if city:
+				var p_xz31 := city.find_clear_ground(Vector2(roof_sc31.x - 75.0, roof_sc31.z + 55.0), 0.0, 14.0)
+				var p_fy31 := city.get_floor_height(p_xz31.x, p_xz31.y, 0.25)
+				char_pos = Vector3(p_xz31.x, p_fy31, p_xz31.y)
+				hero.position = char_pos
+			if enemies:
+				for e in enemies.enemies:
+					if bool(e.get("is_boss", false)) and not bool(e.get("dead", false)):
+						var b_pos31 := Vector3(char_pos.x + 70.0, char_pos.y + 12.0, char_pos.z - 55.0)
+						e["pos"] = b_pos31
+						if is_instance_valid(e.get("root")):
+							e["root"].position = b_pos31
+						break
+			missions.set_minimap_zoom(210.0)
+			missions.set_waypoint(Vector3(char_pos.x - 65.0, char_pos.y + 14.0, char_pos.z - 50.0))
+			missions.set_card_hovered(true)
+			missions.update_missions(0.016, char_pos, Vector2(0, -1), enemies.get_minimap_markers() if enemies else [])
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 12:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
