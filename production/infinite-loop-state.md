@@ -2,8 +2,8 @@
 
 - **Version**: v1.25.0
 - **Stage**: Release / Live Evolution
-- **Current Sprint**: Sprint 26 -> COMPLETE | Next: Sprint 27 (PENDING)
-- **Status**: READY_FOR_SPRINT_27
+- **Current Sprint**: Sprint 26 -> COMPLETE (commit `0adacb3`) | Sprint 27 (STOPPED_BEFORE_CODE_EDIT)
+- **Status**: STOPPED_BY_USER
 - **Last Verified Checks (by Sprint 26 dev)**:
   - `export-pack build/MillbrookHokage.pck` PASS (`EXPORT_EXIT=0`, 102 steps)
   - Vulkan Capture `_quit_capture()`: `EXIT=0`, `0 ObjectDB leaks` (`sprint26_roof_snap_hint.png`)
