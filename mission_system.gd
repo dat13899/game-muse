@@ -1036,7 +1036,6 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	toast_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.12))
 	toast_label.add_theme_constant_override("outline_size", 5)
 	toast_label.visible = false
-	hud.add_child(toast_label)
 
 	vignette_overlay = ColorRect.new()
 	vignette_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1060,6 +1059,8 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	photo_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	photo_overlay.visible = false
 	hud.add_child(photo_overlay)
+
+	hud.add_child(toast_label)
 
 	shutter_flash = ColorRect.new()
 	shutter_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1147,6 +1148,10 @@ func set_letterbox_mode(mode: String) -> void:
 			photo_overlay.letterbox_mode = lb
 			if photo_overlay.visible:
 				photo_overlay.queue_redraw()
+	if is_instance_valid(toast_label):
+		var ty := 104.0 if lb == "2.39:1" else 52.0
+		toast_label.offset_top = ty
+		toast_label.offset_bottom = ty + 40.0
 
 func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0, letterbox_mode: String = "off", vignette_on: bool = false) -> void:
 	if not is_instance_valid(photo_overlay):

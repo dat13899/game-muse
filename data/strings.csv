@@ -97,3 +97,7 @@ TOAST_PHOTO_LOOK,Ảnh mẫu: %s,Photo Look: %s
 PHOTO_LOOK_HOKAGE_CINEMA,Điện ảnh Hokage,Hokage Cinema
 PHOTO_LOOK_ANIME_POSTER,Áp phích Anime,Anime Poster
 PHOTO_LOOK_CLEAR,Mặc định,Clear
+TOAST_PHOTO_ANGLE,Góc máy: %s,Photo Angle: %s
+PHOTO_ANGLE_PORTRAIT,Chân dung,Portrait
+PHOTO_ANGLE_HEROIC_DUTCH,Nghiêng anh hùng,Heroic Dutch
+PHOTO_ANGLE_CITY_WIDE,Toàn cảnh làng,City Wide

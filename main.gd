@@ -141,6 +141,11 @@ const PHOTO_LOOKS: Array[Dictionary] = [
 	{"id": "anime_poster", "filter": 1, "letterbox": 2, "dof": true, "vignette": true, "ev": 1, "key": "PHOTO_LOOK_ANIME_POSTER", "en": "Anime Poster", "vi": "Áp phích Anime"},
 	{"id": "clear", "filter": 0, "letterbox": 0, "dof": false, "vignette": false, "ev": 0, "key": "PHOTO_LOOK_CLEAR", "en": "Clear", "vi": "Mặc định"},
 ]
+const PHOTO_ANGLES: Array[Dictionary] = [
+	{"id": "portrait", "zoom_m": 3.5, "fov": 38.0, "roll": 0.0, "key": "PHOTO_ANGLE_PORTRAIT", "en": "Portrait", "vi": "Chân dung"},
+	{"id": "heroic_dutch", "zoom_m": 5.2, "fov": 46.0, "roll": 12.0, "key": "PHOTO_ANGLE_HEROIC_DUTCH", "en": "Heroic Dutch", "vi": "Nghiêng anh hùng"},
+	{"id": "city_wide", "zoom_m": 14.0, "fov": 68.0, "roll": 0.0, "key": "PHOTO_ANGLE_CITY_WIDE", "en": "City Wide", "vi": "Toàn cảnh làng"},
+]
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -353,6 +358,15 @@ func get_photo_look_name() -> String:
 		return "none"
 	return str(PHOTO_LOOKS[photo_look_idx]["id"])
 
+func _show_photo_toast(toast_key: String, en_tpl: String, vi_tpl: String, item: Dictionary) -> void:
+	if not missions:
+		return
+	var label_fb := str(item["en"]) if lang_code == "en" else str(item["vi"])
+	var label := pause_menu.tr_loc(str(item["key"]), label_fb) if pause_menu else label_fb
+	var tpl_fb := en_tpl if lang_code == "en" else vi_tpl
+	var tpl := pause_menu.tr_loc(toast_key, tpl_fb) if pause_menu else tpl_fb
+	missions.show_toast(tpl % label, Color(0.75, 0.92, 1.0))
+
 func set_photo_look(idx: int, with_toast := true) -> void:
 	if idx < 0:
 		photo_look_idx = -1
@@ -368,17 +382,29 @@ func set_photo_look(idx: int, with_toast := true) -> void:
 	set_photo_dof(bool(p["dof"]))
 	set_photo_vignette(bool(p["vignette"]))
 	set_photo_ev(int(p["ev"]))
-	if with_toast and missions:
-		var look_fb := str(p["en"]) if lang_code == "en" else str(p["vi"])
-		var look_label := pause_menu.tr_loc(str(p["key"]), look_fb) if pause_menu else look_fb
-		var tpl_fb := "Photo Look: %s" if lang_code == "en" else "Ảnh mẫu: %s"
-		var tpl := pause_menu.tr_loc("TOAST_PHOTO_LOOK", tpl_fb) if pause_menu else tpl_fb
-		missions.show_toast(tpl % look_label, Color(0.75, 0.92, 1.0))
+	if with_toast:
+		_show_photo_toast("TOAST_PHOTO_LOOK", "Photo Look: %s", "Ảnh mẫu: %s", p)
 
 func cycle_photo_look() -> void:
 	if hud_visible:
 		return
 	set_photo_look(photo_look_idx + 1, true)
+
+func apply_photo_angle(idx: int, with_toast := true) -> void:
+	if hud_visible or idx < 0 or idx >= PHOTO_ANGLES.size():
+		return
+	var p: Dictionary = PHOTO_ANGLES[idx]
+	var zoom_m := float(p["zoom_m"])
+	cam_zoom = zoom_m / 24.0
+	cam_dist_smooth = zoom_m
+	cam_fov_deg = float(p["fov"])
+	if cam:
+		cam.fov = cam_fov_deg
+	cam_roll_deg = float(p["roll"])
+	_sync_photo_dof()
+	_sync_photo_lens()
+	if with_toast:
+		_show_photo_toast("TOAST_PHOTO_ANGLE", "Photo Angle: %s", "Góc máy: %s", p)
 
 func get_photo_filter_name() -> String:
 	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
@@ -1536,6 +1562,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_photo_letterbox()
 		elif event.keycode == KEY_J and not hud_visible and not get_tree().paused:
 			cycle_photo_look()
+		elif (event.keycode == KEY_1 or event.keycode == KEY_2 or event.keycode == KEY_3) and not hud_visible and not get_tree().paused:
+			apply_photo_angle(event.keycode - KEY_1)
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
@@ -3570,7 +3598,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3614,6 +3642,10 @@ func _capture() -> void:
 			set_photo_vignette(true)
 		elif pose_env == "sprint55_photo_preset":
 			set_photo_look(1, false)
+		elif pose_env == "sprint56_photo_angles":
+			set_photo_look(0, false)
+			apply_photo_angle(1, true)
+			_update_camera(0.016)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

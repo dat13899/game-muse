@@ -2655,5 +2655,53 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "E2E Sprint 55 KEY_F5 must restore HUD and reset photo_look_idx and all flags"): return
 
+	# E2E Sprint 56: Photo Mode Framing Angle Presets [1]/[2]/[3]
+	m.ck = m.max_ck
+	m.action_lock = 0.0
+	m.skill_cds["rasengan"] = 0.0
+	m.skill_cds["kunai"] = 0.0
+	m.skill_cds["clones"] = 0.0
+	send_key_state.call(KEY_1, true)
+	await process_frame
+	if not Helpers.check(self, (m.action_lock > 0.0 or m.ck < m.max_ck) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 56 KEY_1 while HUD visible must trigger Rasengan and keep FOV/Roll unchanged"): return
+	m.action_lock = 0.0
+	m.rasengan_state = 0
+	m.ck = m.max_ck
+	m.skill_cds["rasengan"] = 0.0
+	if m.hero:
+		m.hero.set_rasengan_visible(false)
+	m.pause_menu.set_language("vi")
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_1, true)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, 3.5 / 24.0) and is_equal_approx(m.cam_fov_deg, 38.0) and is_equal_approx(m.cam.fov, 38.0) and is_equal_approx(m.cam_roll_deg, 0.0) and "3.5m" in m.missions.photo_overlay.lens_text and "FOV 38°" in m.missions.photo_overlay.lens_text and m.missions.toast_label.text == "Góc máy: Chân dung" and is_equal_approx(m.action_lock, 0.0) and is_equal_approx(m.ck, m.max_ck), "E2E Sprint 56 KEY_1 in Photo Mode must apply Portrait without consuming CK or triggering combat"): return
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_2, true)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, 5.2 / 24.0) and is_equal_approx(m.cam_fov_deg, 46.0) and is_equal_approx(m.cam.fov, 46.0) and is_equal_approx(m.cam_roll_deg, 12.0) and "5.2m" in m.missions.photo_overlay.lens_text and "FOV 46°" in m.missions.photo_overlay.lens_text and "Roll +12°" in m.missions.photo_overlay.lens_text and m.missions.toast_label.text == "Photo Angle: Heroic Dutch" and is_equal_approx(m.action_lock, 0.0) and is_equal_approx(m.ck, m.max_ck), "E2E Sprint 56 KEY_2 in Photo Mode must apply Heroic Dutch without consuming CK or triggering combat"): return
+	send_key_state.call(KEY_3, true)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, 14.0 / 24.0) and is_equal_approx(m.cam_fov_deg, 68.0) and is_equal_approx(m.cam.fov, 68.0) and is_equal_approx(m.cam_roll_deg, 0.0) and "14.0m" in m.missions.photo_overlay.lens_text and "FOV 68°" in m.missions.photo_overlay.lens_text and m.missions.toast_label.text == "Photo Angle: City Wide" and is_equal_approx(m.action_lock, 0.0) and is_equal_approx(m.ck, m.max_ck), "E2E Sprint 56 KEY_3 in Photo Mode must apply City Wide without consuming CK or triggering combat"): return
+	send_key_state.call(KEY_2, true)
+	await process_frame
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV) and m.cam_zoom >= m.PHOTO_ZOOM_MIN, "E2E Sprint 56 KEY_C in Photo Mode must reset roll and FOV"): return
+	send_key_state.call(KEY_1, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_roll_deg, 0.0) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and m.cam_zoom >= m.PLAY_ZOOM_MIN, "E2E Sprint 56 KEY_H restoring HUD must reset roll, FOV, and clamp cam_zoom"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_2, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_roll_deg, 0.0) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam_zoom, 1.0), "E2E Sprint 56 KEY_F5 must restore HUD and reset roll, FOV, and cam_zoom"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

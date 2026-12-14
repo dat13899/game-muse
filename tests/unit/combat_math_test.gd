@@ -1838,6 +1838,28 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "Sprint 55 set_hud_visible(true) must reset photo_look_idx and flags"): return
 
+	# Sprint 56: Photo Mode Framing Angle Presets [1]/[2]/[3]
+	if not Helpers.check(self, m.PHOTO_ANGLES.size() == 3, "Sprint 56 PHOTO_ANGLES must have 3 presets"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[1-3] Angle" in m.rpg_hud.help_label.text, "Sprint 56 [F1] EN help must include [1-3] Angle"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[1-3] Góc" in m.rpg_hud.help_label.text, "Sprint 56 [F1] VI help must include [1-3] Góc"): return
+	m.apply_photo_angle(0)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 56 apply_photo_angle must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.set_photo_dof(true)
+	m.apply_photo_angle(0)
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, 3.5 / 24.0) and is_equal_approx(m.cam_dist_smooth, 3.5) and is_equal_approx(m.cam_fov_deg, 38.0) and is_equal_approx(m.cam.fov, 38.0) and is_equal_approx(m.cam_roll_deg, 0.0) and "FOV 38°" in m.missions.photo_overlay.lens_text and "3.5m" in m.missions.photo_overlay.lens_text and m.missions.toast_label.text == "Góc máy: Chân dung", "Sprint 56 angle 0 (Portrait) mismatch"): return
+	m.pause_menu.set_language("en")
+	m.apply_photo_angle(1)
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, 5.2 / 24.0) and is_equal_approx(m.cam_dist_smooth, 5.2) and is_equal_approx(m.cam_fov_deg, 46.0) and is_equal_approx(m.cam.fov, 46.0) and is_equal_approx(m.cam_roll_deg, 12.0) and "FOV 46°" in m.missions.photo_overlay.lens_text and "Roll +12°" in m.missions.photo_overlay.lens_text and "5.2m" in m.missions.photo_overlay.lens_text and m.missions.toast_label.text == "Photo Angle: Heroic Dutch", "Sprint 56 angle 1 (Heroic Dutch) mismatch"): return
+	m.apply_photo_angle(2)
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, 14.0 / 24.0) and is_equal_approx(m.cam_dist_smooth, 14.0) and is_equal_approx(m.cam_fov_deg, 68.0) and is_equal_approx(m.cam.fov, 68.0) and is_equal_approx(m.cam_roll_deg, 0.0) and "FOV 68°" in m.missions.photo_overlay.lens_text and "14.0m" in m.missions.photo_overlay.lens_text and m.missions.toast_label.text == "Photo Angle: City Wide", "Sprint 56 angle 2 (City Wide) mismatch"): return
+	m.apply_photo_angle(0)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and m.cam_zoom >= m.PLAY_ZOOM_MIN, "Sprint 56 set_hud_visible(true) must reset roll, FOV, and clamp cam_zoom"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
