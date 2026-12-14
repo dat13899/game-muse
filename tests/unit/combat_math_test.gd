@@ -988,6 +988,88 @@ func _test_unit(m: Node) -> void:
 	mc21.p_xz = saved_pxz25
 	mc21.clear_hover()
 
+	# Sprint 26: Minimap Roof Tag (Roof)/(Nóc), [RMB] WP Micro-Hint & Nearest Tracker Quick-Ping
+	m.pause_menu.set_language("en")
+	mc21.p_xz = Vector2.ZERO
+	mc21.has_ramen = false
+	var empty_em26: Array[Dictionary] = []
+	mc21.enemy_markers_ref = empty_em26
+	mc21.scrolls_ref = [
+		{"pos": Vector3(0.0, 8.5, -50.0), "done": false, "rooftop": true},
+		{"pos": Vector3(45.0, 4.0, 0.0), "done": false},
+		{"pos": Vector3(0.0, 0.85, 65.0), "done": false, "rooftop": false},
+	]
+	mc21.landmarks_ref = [
+		{"pos": Vector3(-55.0, 4.2, 10.0), "done": false, "name": "Khu Di Tích Hoàng Thành Thăng Long Trên Nóc Cao"},
+		{"pos": Vector3(-55.0, 0.3, -45.0), "done": false, "name": "Quảng Trường Ground"},
+	]
+
+	var r_sc_pt: Vector2 = mc21.world_to_minimap(Vector2(0.0, -50.0))["pos"]
+	mc21.hover_local = r_sc_pt + Vector2(3.0, -3.0)
+	mc21.hover_active = true
+	var h26_rs_en: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, bool(h26_rs_en["snap_active"]) and bool(h26_rs_en["is_roof"]) and str(h26_rs_en["label"]) == "Scroll (Roof) ~50m", "EN rooftop scroll snap must display Scroll (Roof) ~50m"): return
+	m.pause_menu.set_language("vi")
+	var h26_rs_vi: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, str(h26_rs_vi["label"]) == "Bí Kíp (Nóc) ~50m", "VI rooftop scroll snap must display Bí Kíp (Nóc) ~50m"): return
+
+	# Elevation >= 3.5m without explicit rooftop flag also triggers Roof tag
+	m.pause_menu.set_language("en")
+	mc21.hover_local = mc21.world_to_minimap(Vector2(45.0, 0.0))["pos"]
+	var h26_elev: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, bool(h26_elev["is_roof"]) and str(h26_elev["label"]) == "Scroll (Roof) ~45m", "Scroll at y >= 3.5m without rooftop flag must display (Roof) tag"): return
+
+	# Ground scroll (y < 3.5m) must NOT show Roof tag
+	mc21.hover_local = mc21.world_to_minimap(Vector2(0.0, 65.0))["pos"]
+	var h26_gs: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, not bool(h26_gs["is_roof"]) and str(h26_gs["label"]) == "Scroll ~65m", "Ground scroll (y < 3.5m) must omit (Roof) tag"): return
+
+	# High landmark (y >= 3.5m) smart-truncates while preserving (Roof)/(Nóc) ~XXm & stays clear of hints/bezel
+	mc21.hover_local = mc21.world_to_minimap(Vector2(-55.0, 10.0))["pos"]
+	var h26_rlm_en: Dictionary = mc21.get_hover_info(f24)
+	var lr26_en: Rect2 = mc21.get_hover_label_rect(f24, str(h26_rlm_en["label"]), h26_rlm_en["local"])
+	if not Helpers.check(self, bool(h26_rlm_en["is_roof"]) and "... (Roof) ~56m" in str(h26_rlm_en["label"]) and mc_safe_rect.encloses(lr26_en) and not lr26_en.intersects(zoom_badge_rect), "Long high landmark must smart-truncate before (Roof) ~XXm and fit bezel"): return
+	m.pause_menu.set_language("vi")
+	var h26_rlm_vi: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, "... (Nóc) ~56m" in str(h26_rlm_vi["label"]), "VI long high landmark must smart-truncate before (Nóc) ~XXm"): return
+	mc21.hover_local = mc21.world_to_minimap(Vector2(-55.0, -45.0))["pos"]
+	var h26_glm: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, not bool(h26_glm["is_roof"]) and not ("(Nóc)" in str(h26_glm["label"])) and not ("(Roof)" in str(h26_glm["label"])), "Ground landmark must omit Roof tag"): return
+
+	# [RMB] WP / [Chuột P] Hẹn micro-hint visibility & non-overlap
+	m.pause_menu.set_language("en")
+	var hint26_en: Dictionary = mc21.get_hover_hint_info(f24)
+	if not Helpers.check(self, bool(hint26_en["active"]) and str(hint26_en["text"]) == "[RMB] WP" and mc_safe_rect.encloses(hint26_en["rect"]) and not (hint26_en["rect"] as Rect2).intersects(zoom_badge_rect), "EN micro-hint must show [RMB] WP in bottom-left away from zoom badge"): return
+	m.pause_menu.set_language("vi")
+	var hint26_vi: Dictionary = mc21.get_hover_hint_info(f24)
+	if not Helpers.check(self, bool(hint26_vi["active"]) and str(hint26_vi["text"]) == "[Chuột P] Hẹn", "VI micro-hint must show [Chuột P] Hẹn"): return
+	mc21.hover_local = Vector2(10.0, 174.0)
+	var lr26_bl: Rect2 = mc21.get_hover_label_rect(f24, "~420m")
+	if not Helpers.check(self, mc_safe_rect.encloses(lr26_bl) and not lr26_bl.intersects(hint26_vi["rect"] as Rect2) and not lr26_bl.intersects(zoom_badge_rect), "Hover pill near bottom-left must not overlap micro-hint"): return
+	mc21.mouse_exited.emit()
+	if not Helpers.check(self, not bool(mc21.get_hover_hint_info(f24)["active"]), "mouse_exited must hide [RMB] WP micro-hint"): return
+	mc21.hover_active = true
+	paused = true
+	if not Helpers.check(self, not bool(mc21.get_hover_hint_info(f24)["active"]), "Paused SceneTree must hide [RMB] WP micro-hint"): return
+	paused = false
+
+	mc21.scrolls_ref = saved_scrolls25
+	mc21.landmarks_ref = saved_lms25
+	mc21.enemy_markers_ref = saved_em25
+	mc21.ramen_pos = saved_ramen25
+	mc21.has_ramen = saved_has_ramen25
+	mc21.p_xz = saved_pxz25
+	mc21.clear_hover()
+
+	# ping_nearest_objective() toggle unit test
+	m.missions.clear_waypoint()
+	var n_obj26: Dictionary = m.missions.get_nearest_objective()
+	var n_pos26: Vector3 = n_obj26["pos"]
+	var set26: bool = m.missions.ping_nearest_objective()
+	if not Helpers.check(self, set26 and m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - n_pos26.x) < 0.05 and absf(m.missions.waypoint_pos.z - n_pos26.z) < 0.05, "ping_nearest_objective first call must place Waypoint at nearest objective"): return
+	var clr26: bool = m.missions.ping_nearest_objective()
+	if not Helpers.check(self, not clr26 and not m.missions.has_waypoint, "ping_nearest_objective second call must toggle-clear Waypoint"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

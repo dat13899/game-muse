@@ -1361,7 +1361,8 @@ func _run_suite(m: Node) -> void:
 	m.missions.set_minimap_zoom(210.0)
 
 	# Snap to Scroll (EN/VI) & Right-Click sets exact Scroll world XZ
-	var s25_target: Dictionary = m.missions.scrolls[0]
+	var s25_ground_list: Array = m.missions.scrolls.filter(func(x): return not bool(x.get("rooftop", false)) and (x["pos"] as Vector3).y < 3.5)
+	var s25_target: Dictionary = s25_ground_list[0] if not s25_ground_list.is_empty() else m.missions.scrolls[0]
 	var s25_pos: Vector3 = s25_target["pos"]
 	m.char_pos = Vector3(clampf(s25_pos.x - 55.0, -bnd + 10.0, bnd - 10.0), m.char_pos.y, clampf(s25_pos.z + 30.0, -bnd + 10.0, bnd - 10.0))
 	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
@@ -1429,6 +1430,105 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	var e2e_free: Dictionary = mc.get_hover_info()
 	if not Helpers.check(self, not bool(e2e_free["snap_active"]) and str(e2e_free["label"]).begins_with("~"), "E2E moving > 12px from markers must restore free ~XXm crosshair"): return
+
+	# 33. Sprint 26: Minimap Roof Tag, [RMB] WP Micro-Hint & Mission Card Nearest Left-Click E2E
+	m.missions.clear_waypoint()
+	mc.clear_radar_pings()
+	m.missions.set_minimap_zoom(210.0)
+	var roof_s26: Dictionary = {}
+	var ground_s26: Dictionary = {}
+	for sc26 in m.missions.scrolls:
+		if not bool(sc26.get("done", false)):
+			if bool(sc26.get("rooftop", false)) or (sc26["pos"] as Vector3).y >= 3.5:
+				if roof_s26.is_empty():
+					roof_s26 = sc26
+			elif ground_s26.is_empty():
+				ground_s26 = sc26
+	if not Helpers.check(self, not roof_s26.is_empty() and not ground_s26.is_empty(), "E2E requires both rooftop and ground scrolls"): return
+
+	var rs_pos26: Vector3 = roof_s26["pos"]
+	m.char_pos = Vector3(clampf(rs_pos26.x - 50.0, -bnd + 10.0, bnd - 10.0), m.char_pos.y, clampf(rs_pos26.z + 32.0, -bnd + 10.0, bnd - 10.0))
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var rs_pt26: Vector2 = mc.world_to_minimap(Vector2(rs_pos26.x, rs_pos26.z))["pos"]
+	m.pause_menu.set_language("en")
+	send_minimap_motion.call(rs_pt26 + Vector2(4.0, -4.0))
+	await process_frame
+	var e2e_rs_en: Dictionary = mc.get_hover_info()
+	var e2e_hint_en: Dictionary = mc.get_hover_hint_info()
+	if not Helpers.check(self, bool(e2e_rs_en["snap_active"]) and bool(e2e_rs_en["is_roof"]) and "(Roof) ~" in str(e2e_rs_en["label"]), "E2E EN hover on rooftop Scroll must display (Roof) ~XXm"): return
+	if not Helpers.check(self, bool(e2e_hint_en["active"]) and str(e2e_hint_en["text"]) == "[RMB] WP", "E2E hover_active must show [RMB] WP micro-hint"): return
+	m.pause_menu.set_language("vi")
+	var e2e_rs_vi: Dictionary = mc.get_hover_info()
+	var e2e_hint_vi: Dictionary = mc.get_hover_hint_info()
+	if not Helpers.check(self, "(Nóc) ~" in str(e2e_rs_vi["label"]) and str(e2e_hint_vi["text"]) == "[Chuột P] Hẹn", "E2E VI hover on rooftop Scroll must show (Nóc) ~XXm and [Chuột P] Hẹn"): return
+
+	# Ground Scroll must NOT show Roof tag
+	var gs_pos26: Vector3 = ground_s26["pos"]
+	m.char_pos = Vector3(clampf(gs_pos26.x - 45.0, -bnd + 10.0, bnd - 10.0), m.char_pos.y, clampf(gs_pos26.z + 25.0, -bnd + 10.0, bnd - 10.0))
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var gs_pt26: Vector2 = mc.world_to_minimap(Vector2(gs_pos26.x, gs_pos26.z))["pos"]
+	m.pause_menu.set_language("en")
+	send_minimap_motion.call(gs_pt26 + Vector2(3.0, 3.0))
+	await process_frame
+	var e2e_gs_en: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, bool(e2e_gs_en["snap_active"]) and not bool(e2e_gs_en["is_roof"]) and not ("(Roof)" in str(e2e_gs_en["label"])), "E2E ground Scroll hover must NOT display (Roof) tag"): return
+
+	# Micro-hint hides on mouse_exited, Esc pause, and KEY_F5
+	mc.mouse_exited.emit()
+	if not Helpers.check(self, not bool(mc.get_hover_hint_info()["active"]), "E2E mouse_exited must hide micro-hint"): return
+	send_minimap_motion.call(gs_pt26)
+	await process_frame
+	if not Helpers.check(self, bool(mc.get_hover_hint_info()["active"]), "E2E re-hover must show micro-hint"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, paused and not bool(mc.get_hover_hint_info()["active"]), "E2E Esc pause must hide micro-hint"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	send_minimap_motion.call(gs_pt26)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, not bool(mc.get_hover_hint_info()["active"]), "E2E KEY_F5 must hide micro-hint"): return
+
+	# Left-Click on MissionCard / Nearest line sets Cyan Waypoint & toggles off on 2nd click WITHOUT triggering Taijutsu attack
+	m.cam_mode = 0
+	m.action_lock = 0.0
+	m.combo_step = 0
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(false)
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var nearest26: Dictionary = m.missions.get_nearest_objective()
+	var nearest_pos26: Vector3 = nearest26["pos"]
+	var ml_rect26: Rect2 = m.missions.mission_label.get_global_rect()
+	var click_nearest_pt: Vector2 = ml_rect26.position + Vector2(ml_rect26.size.x * 0.5, maxf(4.0, ml_rect26.size.y - 6.0))
+	var send_ui_left_click := func(global_pt: Vector2) -> void:
+		var win_pt: Vector2 = root.get_final_transform() * global_pt
+		for is_down in [true, false]:
+			var mb := InputEventMouseButton.new()
+			mb.button_index = MOUSE_BUTTON_LEFT
+			mb.pressed = is_down
+			mb.position = win_pt
+			mb.global_position = win_pt
+			root.push_input(mb)
+	# Release any prior simulated mouse buttons held from earlier Minimap/World click tests
+	for rel_btn in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		var rel_mb := InputEventMouseButton.new()
+		rel_mb.button_index = rel_btn
+		rel_mb.pressed = false
+		rel_mb.position = root.get_final_transform() * click_nearest_pt
+		rel_mb.global_position = rel_mb.position
+		root.push_input(rel_mb)
+	await process_frame
+	send_ui_left_click.call(click_nearest_pt)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(nearest_pos26.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(nearest_pos26.z, -bnd, bnd)) < 0.05, "E2E Left-Click on Nearest tracker line must place Waypoint at nearest objective"): return
+	if not Helpers.check(self, m.action_lock == 0.0 and m.combo_step == 0, "E2E Left-Click on MissionCard must consume event and NOT trigger Taijutsu melee"): return
+	send_ui_left_click.call(click_nearest_pt)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and m.action_lock == 0.0 and m.combo_step == 0, "E2E Second Left-Click on Nearest tracker line must toggle-clear Waypoint without triggering melee"): return
 
 	m.pause_menu.set_language("vi")
 	m._save_records()

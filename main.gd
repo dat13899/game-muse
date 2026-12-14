@@ -2394,6 +2394,59 @@ func _capture() -> void:
 			await get_tree().process_frame
 			if mc25 and mc25.hover_active and bool(mc25.get_hover_info()["snap_active"]):
 				break
+	elif pose_env == "sprint26_roof_snap_hint":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 116.0; ramen_cd = 0.0; score = 5820; combo_hits = 18; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 5820; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var roof_scroll26 := Vector3.ZERO
+		if missions:
+			for sc26 in missions.scrolls:
+				if not bool(sc26.get("done", false)) and (bool(sc26.get("rooftop", false)) or (sc26["pos"] as Vector3).y >= 3.5):
+					roof_scroll26 = sc26["pos"]
+					break
+		if city:
+			var base26 := Vector2(roof_scroll26.x - 52.0, roof_scroll26.z + 36.0) if roof_scroll26 != Vector3.ZERO else city.spawn_xz
+			var p_xz26 := city.find_clear_ground(base26, 0.0, 14.0)
+			var p_fy26 := city.get_floor_height(p_xz26.x, p_xz26.y, 0.25)
+			char_pos = Vector3(p_xz26.x, p_fy26, p_xz26.y)
+			hero.position = char_pos
+			if roof_scroll26 != Vector3.ZERO:
+				var to_s := Vector2(roof_scroll26.x - char_pos.x, roof_scroll26.z - char_pos.z)
+				if to_s.length_squared() > 0.01:
+					facing_dir = to_s.normalized()
+					hero.rotation.y = atan2(-facing_dir.x, -facing_dir.y)
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		var mc26 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		if mc26 and roof_scroll26 != Vector3.ZERO:
+			mc26.clear_radar_pings()
+			var s_proj26 := mc26.world_to_minimap(Vector2(roof_scroll26.x, roof_scroll26.z))
+			var s_pt26: Vector2 = s_proj26["pos"] if bool(s_proj26["inside"]) else s_proj26["clamped"]
+			var mm26 := InputEventMouseMotion.new()
+			var win_pt26: Vector2 = get_viewport().get_final_transform() * (mc26.get_global_rect().position + s_pt26 + Vector2(5.0, -4.0))
+			mm26.position = win_pt26
+			mm26.global_position = win_pt26
+			get_viewport().push_input(mm26)
+		for _w2 in 24:
+			await get_tree().process_frame
+			if mc26 and mc26.hover_active and bool(mc26.get_hover_info()["snap_active"]) and bool(mc26.get_hover_info()["is_roof"]):
+				break
 	else:
 		for i in 25:
 			await get_tree().process_frame
