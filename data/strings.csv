@@ -72,6 +72,7 @@ MINIMAP_SNAP_BOSS,Thủ Lĩnh,Boss
 MINIMAP_SNAP_LANDMARK,Địa danh,Landmark
 MINIMAP_ROOF_TAG,(Nóc),(Roof)
 MINIMAP_RMB_HINT,[P] Hẹn · [G] Zoom,[RMB] WP · [MMB] Zoom
+MINIMAP_ZOOM_BADGE_HINT,[Click/Cuộn] 210↔420,[LMB/Wheel] 210↔420
 HUD_CARD_PING_NEAREST,[lb]Click: Hẹn Gần[rb],[lb]LMB: Ping Nearest[rb]
 HUD_CARD_PING_ICHIRAKU,[lb]Click Ichiraku[rb],[lb]Click Ichiraku[rb]
 HUD_CARD_ALT_DRONE,[lb]Alt+Click: Drone[rb],[lb]Alt+Click: Drone[rb]

@@ -341,6 +341,31 @@ class MinimapCanvas extends Control:
 			"rect": get_hover_hint_rect(font_override),
 		}
 
+	func is_zoom_badge_hint_visible() -> bool:
+		return zoom_badge_hovered and is_visible_in_tree() and (not is_inside_tree() or not get_tree().paused)
+
+	func get_zoom_badge_hint_text() -> String:
+		return _tr_snap("MINIMAP_ZOOM_BADGE_HINT", "[LMB/Wheel] 210↔420" if lang_code == "en" else "[Click/Cuộn] 210↔420")
+
+	func get_zoom_badge_hint_info(font_override: Font = null) -> Dictionary:
+		var font := font_override
+		if font == null:
+			font = get_theme_default_font() if is_inside_tree() else ThemeDB.fallback_font
+			if font == null:
+				font = ThemeDB.fallback_font
+		var txt := get_zoom_badge_hint_text()
+		var txt_w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x if font else float(txt.length()) * 5.6
+		var bx := ZOOM_BADGE_RECT.end.x + 4.0
+		var by := ZOOM_BADGE_RECT.position.y + 1.0
+		var bh := 14.0
+		var max_w := maxf(44.0, size.x - 5.0 - bx)
+		var bw := minf(maxf(44.0, txt_w + 10.0), max_w)
+		return {
+			"active": is_zoom_badge_hint_visible(),
+			"text": txt,
+			"rect": Rect2(Vector2(bx, by), Vector2(bw, bh)),
+		}
+
 	func get_hover_info(font_override: Font = null) -> Dictionary:
 		var snap := get_hover_snap(hover_local)
 		var is_snap := bool(snap["snap_active"])
@@ -481,6 +506,14 @@ class MinimapCanvas extends Control:
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
 				if owner_ms and owner_ms.has_method("toggle_minimap_zoom"):
 					owner_ms.toggle_minimap_zoom()
+				accept_event()
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				if owner_ms and owner_ms.has_method("set_minimap_zoom"):
+					owner_ms.set_minimap_zoom(MINIMAP_ZOOM_TACTICAL)
+				accept_event()
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				if owner_ms and owner_ms.has_method("set_minimap_zoom"):
+					owner_ms.set_minimap_zoom(MINIMAP_ZOOM_DISTRICT)
 				accept_event()
 
 	func _draw() -> void:
@@ -654,6 +687,12 @@ class MinimapCanvas extends Control:
 			draw_rect(ZOOM_BADGE_RECT, z_bg, true)
 			draw_rect(ZOOM_BADGE_RECT, z_col, false, 1.5 if zoom_badge_hovered else 1.0)
 			draw_string(font, Vector2(ZOOM_BADGE_RECT.position.x + 1.0, ZOOM_BADGE_RECT.position.y + 11.5), z_txt, HORIZONTAL_ALIGNMENT_CENTER, ZOOM_BADGE_RECT.size.x - 2.0, 10, Color(0.96, 0.99, 1.0) if zoom_badge_hovered else Color(0.92, 0.97, 1.0))
+			if is_zoom_badge_hint_visible():
+				var zb_info := get_zoom_badge_hint_info(font)
+				var zb_rect: Rect2 = zb_info["rect"]
+				draw_rect(zb_rect, Color(0.05, 0.08, 0.13, 0.88), true)
+				draw_rect(zb_rect, Color(0.22, 0.96, 1.0, 0.82), false, 1.0)
+				draw_string(font, Vector2(zb_rect.position.x + 2.0, zb_rect.position.y + 10.5), str(zb_info["text"]), HORIZONTAL_ALIGNMENT_CENTER, zb_rect.size.x - 4.0, 9, Color(0.86, 0.98, 1.0, 0.96))
 
 		if is_hover_visible():
 			var hint_info := get_hover_hint_info(font)
@@ -1015,23 +1054,24 @@ func get_minimap_radius() -> float:
 		return (minimap_widget as MinimapCanvas).view_radius_m
 	return MINIMAP_ZOOM_TACTICAL
 
-func set_minimap_zoom(radius_m: float) -> float:
-	var target_r := MINIMAP_ZOOM_DISTRICT if radius_m > 300.0 else MINIMAP_ZOOM_TACTICAL
+func set_minimap_zoom(range_m: float, with_toast := true) -> float:
+	var target_r := MINIMAP_ZOOM_DISTRICT if range_m > 300.0 else MINIMAP_ZOOM_TACTICAL
+	var prev_r := get_minimap_radius()
 	if minimap_widget:
 		var mc := minimap_widget as MinimapCanvas
 		mc.view_radius_m = target_r
 		mc.queue_redraw()
+	if with_toast and not is_equal_approx(prev_r, target_r):
+		var en := lang_code == "en"
+		var mode_lbl := ("District" if target_r > 300.0 else "Tactical") if en else ("Rộng" if target_r > 300.0 else "Gần")
+		var fb := "Minimap Radar: %s (%dm)" if en else "Radar Minimap: %s (%dm)"
+		var fmt: String = loc_menu.tr_loc("TOAST_MINIMAP_ZOOM", fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
+		show_toast(fmt % [mode_lbl, int(target_r)], Color(0.36, 0.94, 1.0))
 	return target_r
 
 func toggle_minimap_zoom() -> float:
 	var next_r := MINIMAP_ZOOM_DISTRICT if get_minimap_radius() < 300.0 else MINIMAP_ZOOM_TACTICAL
-	set_minimap_zoom(next_r)
-	var en := lang_code == "en"
-	var mode_lbl := ("District" if next_r > 300.0 else "Tactical") if en else ("Rộng" if next_r > 300.0 else "Gần")
-	var fb := "Minimap Radar: %s (%dm)" if en else "Radar Minimap: %s (%dm)"
-	var fmt: String = loc_menu.tr_loc("TOAST_MINIMAP_ZOOM", fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
-	show_toast(fmt % [mode_lbl, int(next_r)], Color(0.36, 0.94, 1.0))
-	return next_r
+	return set_minimap_zoom(next_r, true)
 
 func _create_waypoint_beacon() -> Node3D:
 	var root := Node3D.new()

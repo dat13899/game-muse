@@ -1268,6 +1268,32 @@ func _test_unit(m: Node) -> void:
 	mc30._gui_input(lmb33_out)
 	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0), "LMB outside ZOOM_BADGE_RECT must not toggle minimap zoom"): return
 
+	# Sprint 34: MinimapCanvas Wheel Zoom (210 <-> 420) & Zoom Badge Hover Micro-Hint
+	m.missions.set_minimap_zoom(210.0, false)
+	var wb34_dn := InputEventMouseButton.new()
+	wb34_dn.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wb34_dn.pressed = true
+	wb34_dn.position = outside_pt33
+	mc30._gui_input(wb34_dn)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0), "MOUSE_BUTTON_WHEEL_DOWN on MinimapCanvas must zoom out to 420.0"): return
+	var wb34_up := InputEventMouseButton.new()
+	wb34_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wb34_up.pressed = true
+	wb34_up.position = outside_pt33
+	mc30._gui_input(wb34_up)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0), "MOUSE_BUTTON_WHEEL_UP on MinimapCanvas must zoom in to 210.0"): return
+	mc30._gui_input(mm33_in)
+	m.pause_menu.set_language("en")
+	var zb_en: Dictionary = mc30.get_zoom_badge_hint_info()
+	var zb_rect: Rect2 = zb_en["rect"]
+	if not Helpers.check(self, bool(zb_en["active"]) and str(zb_en["text"]) == "[LMB/Wheel] 210↔420", "Zoom badge hover EN must show [LMB/Wheel] 210↔420"): return
+	if not Helpers.check(self, zb_rect.position.x >= mc30.ZOOM_BADGE_RECT.end.x + 2.0 and zb_rect.end.x <= mc30.size.x - 4.0 and not zb_rect.intersects(mc30.ZOOM_BADGE_RECT), "Zoom badge micro-hint must stay inside top bezel without overlapping ZOOM_BADGE_RECT"): return
+	m.pause_menu.set_language("vi")
+	var zb_vi: Dictionary = mc30.get_zoom_badge_hint_info()
+	if not Helpers.check(self, bool(zb_vi["active"]) and str(zb_vi["text"]) == "[Click/Cuộn] 210↔420", "Zoom badge hover VI must show [Click/Cuộn] 210↔420"): return
+	mc30.clear_hover()
+	if not Helpers.check(self, not bool(mc30.get_zoom_badge_hint_info()["active"]), "clear_hover() must hide zoom badge micro-hint"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

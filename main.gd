@@ -2740,6 +2740,53 @@ func _capture() -> void:
 			await get_tree().process_frame
 			if mc33 and mc33.zoom_badge_hovered:
 				break
+	elif pose_env == "sprint34_minimap_wheel":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 166; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 116.0; ramen_cd = 0.0; score = 7850; combo_hits = 16; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 7850; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var p_xz34 := city.find_clear_ground(Vector2(20.0, -20.0), 0.0, 14.0)
+			var p_fy34 := city.get_floor_height(p_xz34.x, p_xz34.y, 0.25)
+			char_pos = Vector3(p_xz34.x, p_fy34, p_xz34.y)
+			hero.position = char_pos
+		if missions:
+			missions.set_minimap_zoom(210.0, false)
+			missions.clear_waypoint()
+			missions.update_missions(0.016, char_pos, Vector2(0, -1), enemies.get_minimap_markers() if enemies else [])
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		var mc34 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		if mc34:
+			mc34.clear_radar_pings()
+			var wheel_pt34: Vector2 = get_viewport().get_final_transform() * (mc34.get_global_rect().position + mc34.size * 0.5)
+			var wb34 := InputEventMouseButton.new()
+			wb34.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			wb34.pressed = true
+			wb34.position = wheel_pt34
+			wb34.global_position = wheel_pt34
+			get_viewport().push_input(wb34)
+			var badge_center34 := MissionSystem.MinimapCanvas.ZOOM_BADGE_RECT.get_center()
+			var mm34 := InputEventMouseMotion.new()
+			var win_pt34: Vector2 = get_viewport().get_final_transform() * (mc34.get_global_rect().position + badge_center34)
+			mm34.position = win_pt34
+			mm34.global_position = win_pt34
+			get_viewport().push_input(mm34)
+		for _w2 in 16:
+			await get_tree().process_frame
+			if mc34 and mc34.zoom_badge_hovered and is_equal_approx(missions.get_minimap_radius(), 420.0):
+				break
 	else:
 		for i in 25:
 			await get_tree().process_frame

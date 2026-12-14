@@ -1855,6 +1855,55 @@ func _run_suite(m: Node) -> void:
 	m.action_lock = 0.0
 	mc30_e.clear_hover()
 
+	# 29. Sprint 34: MinimapCanvas Mouse Wheel Zoom (No 3D Camera Bleed) & Zoom Badge Hover Micro-Hint E2E
+	m.cam_mode = 0
+	m.cam_zoom = 0.84
+	m.cam_dist_smooth = 24.0 * m.cam_zoom
+	m.drone_dist = 76.8
+	m.missions.set_minimap_zoom(210.0, false)
+	var cam_zoom_before34: float = m.cam_zoom
+	var cam_dist_before34: float = m.cam_dist_smooth
+	var drone_dist_before34: float = m.drone_dist
+	var mc34_win_pt: Vector2 = root.get_final_transform() * (mc30_e.get_global_rect().position + mc30_e.size * 0.5)
+	var send_minimap_wheel := func(btn: MouseButton) -> void:
+		var wb := InputEventMouseButton.new()
+		wb.button_index = btn
+		wb.pressed = true
+		wb.position = mc34_win_pt
+		wb.global_position = mc34_win_pt
+		root.push_input(wb)
+	send_minimap_wheel.call(MOUSE_BUTTON_WHEEL_DOWN)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and is_equal_approx(m.cam_zoom, cam_zoom_before34) and is_equal_approx(m.cam_dist_smooth, cam_dist_before34) and is_equal_approx(m.drone_dist, drone_dist_before34), "E2E WHEEL_DOWN on MinimapCanvas must zoom minimap to 420m without changing cam_dist/drone_dist"): return
+	send_minimap_wheel.call(MOUSE_BUTTON_WHEEL_UP)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and is_equal_approx(m.cam_zoom, cam_zoom_before34) and is_equal_approx(m.cam_dist_smooth, cam_dist_before34) and is_equal_approx(m.drone_dist, drone_dist_before34), "E2E WHEEL_UP on MinimapCanvas must zoom minimap to 210m without changing cam_dist/drone_dist"): return
+	# Also verify Drone Mode (cam_mode == 1) does not leak wheel zoom to drone_dist
+	m.cam_mode = 1
+	send_minimap_wheel.call(MOUSE_BUTTON_WHEEL_DOWN)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and is_equal_approx(m.drone_dist, drone_dist_before34), "E2E Drone Mode WHEEL_DOWN on MinimapCanvas must not change drone_dist"): return
+	m.cam_mode = 0
+	m.missions.set_minimap_zoom(210.0, false)
+	# Zoom badge hover micro-hint VI/EN + mouse_exited / F5 clear
+	m.pause_menu.set_language("en")
+	send_minimap_motion.call(badge_local33)
+	await process_frame
+	var zb34_en: Dictionary = mc30_e.get_zoom_badge_hint_info()
+	if not Helpers.check(self, mc30_e.zoom_badge_hovered and bool(zb34_en["active"]) and str(zb34_en["text"]) == "[LMB/Wheel] 210↔420", "E2E Zoom badge hover EN must show micro-hint"): return
+	m.pause_menu.set_language("vi")
+	var zb34_vi: Dictionary = mc30_e.get_zoom_badge_hint_info()
+	if not Helpers.check(self, bool(zb34_vi["active"]) and str(zb34_vi["text"]) == "[Click/Cuộn] 210↔420", "E2E Zoom badge hover VI must show micro-hint"): return
+	mc30_e.mouse_exited.emit()
+	await process_frame
+	if not Helpers.check(self, not mc30_e.zoom_badge_hovered and not bool(mc30_e.get_zoom_badge_hint_info()["active"]), "E2E mouse_exited must hide zoom badge micro-hint"): return
+	send_minimap_motion.call(badge_local33)
+	await process_frame
+	if not Helpers.check(self, bool(mc30_e.get_zoom_badge_hint_info()["active"]), "E2E re-hovering ZOOM_BADGE_RECT must restore micro-hint"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, not mc30_e.zoom_badge_hovered and not bool(mc30_e.get_zoom_badge_hint_info()["active"]), "E2E KEY_F5 must clear zoom badge micro-hint"): return
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
