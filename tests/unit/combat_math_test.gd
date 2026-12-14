@@ -2330,6 +2330,22 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, float(b74.get("stance_flash_t", 0.0)) == 0.0 and not ("VULNERABLE!" in tag74.text) and not m.enemies.boss_ring.visible, "Sprint 74 flash decay must restore 3D tag and hide boss_ring"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 75: Boss Phase 2 Tighter Stance Grace (1.0s vs 1.5s) & 3D stance_bar.scale.y Pulse
+	var b75: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var sbar75 := b75.get("stance_bar") as MeshInstance3D
+	b75["phase2"] = false; b75["broken_t"] = 0.02; b75["stance_grace_t"] = 0.0; b75["stance_flash_t"] = 0.0; b75["state"] = "stance_broken"
+	m.enemies.update_enemies(0.05, b75["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, is_equal_approx(float(b75.get("stance_grace_t", 0.0)), m.enemies.BOSS_STANCE_GRACE_DUR), "Sprint 75 Phase 1 recovery must set stance_grace_t = 1.5"): return
+	b75["phase2"] = true; b75["broken_t"] = 0.02; b75["stance_grace_t"] = 0.0; b75["stance_flash_t"] = 0.0; b75["state"] = "stance_broken"
+	m.enemies.update_enemies(0.05, b75["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, is_equal_approx(float(b75.get("stance_grace_t", 0.0)), m.enemies.BOSS_STANCE_GRACE_P2_DUR), "Sprint 75 Phase 2 recovery must set stance_grace_t = 1.0"): return
+	b75["stance_grace_t"] = 0.01
+	m.enemies.update_enemies(0.04, b75["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, float(b75.get("stance_flash_t", 0.0)) > 0.0 and sbar75 != null and sbar75.scale.y > 1.2, "Sprint 75 stance_flash_t > 0 must pulse 3D stance_bar.scale.y"): return
+	m.enemies.update_enemies(0.45, b75["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, float(b75.get("stance_flash_t", 0.0)) == 0.0 and is_equal_approx(sbar75.scale.y, 1.0), "Sprint 75 flash decay must restore 3D stance_bar.scale.y to 1.0"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

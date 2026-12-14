@@ -22,6 +22,7 @@ const BOSS_MAX_STANCE := 100.0
 const BOSS_STANCE_BROKEN_DUR := 2.8
 const BOSS_STANCE_REGEN_RATE := 10.0
 const BOSS_STANCE_GRACE_DUR := 1.5
+const BOSS_STANCE_GRACE_P2_DUR := 1.0
 const BOSS_STANCE_GRACE_CUE_WIN := 0.4
 const BOSS_STANCE_VULN_FLASH_DUR := 0.35
 const STANCE_FINISHER_MULT := 1.5
@@ -71,6 +72,9 @@ func respawn_wave(next_wave: int = -1) -> void:
 	for e in enemies:
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
+		var sbar: Variant = e.get("stance_bar")
+		if sbar is MeshInstance3D and is_instance_valid(sbar):
+			(sbar as MeshInstance3D).scale.y = 1.0
 		var smat: Variant = e.get("stance_mat")
 		if smat is StandardMaterial3D:
 			(smat as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.18)
@@ -103,6 +107,9 @@ func cleanup() -> void:
 	for e in enemies:
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
+		var sbar: Variant = e.get("stance_bar")
+		if sbar is MeshInstance3D and is_instance_valid(sbar):
+			(sbar as MeshInstance3D).scale.y = 1.0
 		var smat: Variant = e.get("stance_mat")
 		if smat is StandardMaterial3D:
 			(smat as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.18)
@@ -451,7 +458,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				if float(e["broken_t"]) <= 0.0:
 					e["finisher_ready"] = false
 					e["state"] = "chase"
-					e["stance_grace_t"] = BOSS_STANCE_GRACE_DUR
+					e["stance_grace_t"] = BOSS_STANCE_GRACE_P2_DUR if bool(e.get("phase2", false)) else BOSS_STANCE_GRACE_DUR
 					_refresh_boss_tag(e)
 					boss_stance_recovered.emit(e["pos"])
 			else:
@@ -983,6 +990,10 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 	var smat: Variant = e.get("stance_mat")
 	if smat is StandardMaterial3D:
 		(smat as StandardMaterial3D).albedo_color = compute_grace_bar_color(gt, ft) if (bool(e["is_boss"]) and bt <= 0.0) else Color(1.0, 0.82, 0.18)
+	var sbar: Variant = e.get("stance_bar")
+	if sbar is MeshInstance3D and is_instance_valid(sbar):
+		var pulse_y := (1.0 + 0.55 * clampf(ft / BOSS_STANCE_VULN_FLASH_DUR, 0.0, 1.0)) if (bool(e["is_boss"]) and bt <= 0.0 and ft > 0.0) else 1.0
+		(sbar as MeshInstance3D).scale.y = pulse_y
 	if e["is_boss"] and bt > 0.0:
 		var lbl := ("STANCE BROKEN %.1fs" if lang_code == "en" else "PHÁ THẾ %.1fs") % bt
 		tag.text = "%s [%s]" % [e["boss_title"], lbl]

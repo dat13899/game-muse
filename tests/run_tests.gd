@@ -3397,5 +3397,27 @@ func _run_suite(m: Node) -> void:
 	var tag74_f5 := b74_after_f5.get("tag") as Label3D
 	if not Helpers.check(self, float(b74_after_f5.get("stance_flash_t", 0.0)) == 0.0 and not m.enemies.boss_ring.visible and tag74_f5 != null and not ("VULNERABLE!" in tag74_f5.text), "E2E Sprint 74 KEY_F5 must clear 3D tag flash and hide boss_ring"): return
 
+	# 78. Sprint 75: Boss Phase 2 Tighter Stance Grace (1.0s) & 3D Bar Pulse E2E & KEY_F5 cleanup
+	var b75_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var sbar75_e2e := b75_e2e.get("stance_bar") as MeshInstance3D
+	b75_e2e["hp"] = 180.0; b75_e2e["max_hp"] = 500.0; b75_e2e["phase2"] = true
+	b75_e2e["stance"] = 20.0; b75_e2e["broken_t"] = 0.001; b75_e2e["stance_grace_t"] = 0.0; b75_e2e["stance_flash_t"] = 0.0; b75_e2e["state"] = "stance_broken"
+	m.char_pos = (b75_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 4.0)
+	for _f75a in 4:
+		await process_frame
+	var gt75 := float(b75_e2e.get("stance_grace_t", 0.0))
+	if not Helpers.check(self, gt75 > 0.80 and gt75 <= m.enemies.BOSS_STANCE_GRACE_P2_DUR, "E2E Sprint 75 Phase 2 recovery must apply tighter 1.0s stance_grace_t"): return
+	b75_e2e["stance_grace_t"] = 0.001
+	for _f75b in 4:
+		await process_frame
+	if not Helpers.check(self, float(b75_e2e.get("stance_flash_t", 0.0)) > 0.0 and sbar75_e2e != null and sbar75_e2e.scale.y > 1.15, "E2E Sprint 75 grace expiry must pulse 3D stance_bar.scale.y"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b75_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var sbar75_f5 := b75_after_f5.get("stance_bar") as MeshInstance3D
+	if not Helpers.check(self, float(b75_after_f5.get("stance_grace_t", 0.0)) == 0.0 and float(b75_after_f5.get("stance_flash_t", 0.0)) == 0.0 and sbar75_f5 != null and is_equal_approx(sbar75_f5.scale.y, 1.0), "E2E Sprint 75 KEY_F5 must reset grace/flash and restore stance_bar.scale.y = 1.0"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
