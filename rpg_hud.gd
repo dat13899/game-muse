@@ -288,8 +288,14 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 				var regen_active := bool(boss_info.get("stance_regen_active", false))
 				var regen_delay := float(boss_info.get("stance_regen_delay", 0.0))
 				var regen_stalled := is_p2 and flash_t <= 0.0 and not regen_active and regen_delay > 0.0 and st_val < st_max
+				var max_locked := regen_stalled and regen_delay >= EnemyManager.BOSS_STANCE_MAX_LOCK_THRESHOLD
 				if bs_fill:
-					bs_fill.bg_color = Color(1.0, 0.72, 0.16) if (flash_t <= 0.0 and regen_active) else EnemyManager.compute_grace_bar_color(0.0, flash_t)
+					if flash_t <= 0.0 and max_locked:
+						bs_fill.bg_color = EnemyManager.BOSS_STANCE_MAX_LOCK_COLOR
+					elif flash_t <= 0.0 and regen_active:
+						bs_fill.bg_color = Color(1.0, 0.72, 0.16)
+					else:
+						bs_fill.bg_color = EnemyManager.compute_grace_bar_color(0.0, flash_t)
 				if bp_style:
 					if flash_t > 0.0:
 						bp_style.border_color = Color(1.0, 0.94, 0.36, 0.98)
@@ -301,6 +307,8 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 					state_prefix = "VULNERABLE! · " if en else "MỞ THẾ! · "
 				elif regen_active:
 					state_prefix = "REGEN · " if en else "HỒI THẾ · "
+				elif max_locked:
+					state_prefix = ("MAX LOCK (%.1fs) · " if en else "KHÓA TỐI ĐA (%.1fs) · ") % regen_delay
 				elif regen_stalled:
 					state_prefix = ("STALLED (%.1fs) · " if en else "KHỰNG (%.1fs) · ") % regen_delay
 				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + state_prefix + st_fmt) if is_p2 else (state_prefix + st_fmt)

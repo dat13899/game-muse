@@ -2465,6 +2465,30 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, sl80.size() == 3 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 1.2), "Sprint 80 parry in Phase 1 must not extend stance_regen_delay"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 81: Boss Phase 2 Max-Lock Cue & 3D Ice-Cyan Tint (stance_regen_delay >= 1.8 -> ice-cyan + MAX LOCK / KHÓA TỐI ĐA, < 1.8 -> STALLED + gold)
+	var b81: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b81["hp"] = 180.0; b81["max_hp"] = 500.0; b81["phase2"] = true
+	b81["stance"] = 60.0; b81["broken_t"] = 0.0; b81["stance_grace_t"] = 0.0; b81["stance_flash_t"] = 0.0; b81["stance_regen_delay"] = 1.9; b81["state"] = "chase"
+	m.char_pos = (b81["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m.pause_menu.set_language("en")
+	m.enemies._refresh_boss_tag(b81)
+	m._update_hud()
+	var smat81 := b81.get("stance_mat") as StandardMaterial3D
+	var tag81 := b81.get("tag") as Label3D
+	var bs_fill81 := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, smat81 != null and smat81.albedo_color.is_equal_approx(Color(0.55, 0.90, 1.0)) and bs_fill81 != null and bs_fill81.bg_color.is_equal_approx(Color(0.55, 0.90, 1.0)), "Sprint 81 Phase 2 stance_regen_delay >= 1.8 must tint 3D stance_mat and 2D boss_stance_bar ice-cyan"): return
+	if not Helpers.check(self, tag81 != null and "[PHASE 2 · MAX LOCK]" in tag81.text and "ENRAGE · MAX LOCK (1.9s) · " in m.rpg_hud.boss_stance_label.text, "Sprint 81 EN >= 1.8s must show [PHASE 2 · MAX LOCK] and ENRAGE · MAX LOCK (1.9s)"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "[PHA 2 · KHÓA TỐI ĐA]" in tag81.text and "CUỒNG NỘ · KHÓA TỐI ĐA (1.9s) · " in m.rpg_hud.boss_stance_label.text, "Sprint 81 VI >= 1.8s must show [PHA 2 · KHÓA TỐI ĐA] and CUỒNG NỘ · KHÓA TỐI ĐA (1.9s)"): return
+	# Drop below 1.8s -> restore STALLED + standard gold
+	b81["stance_regen_delay"] = 1.7
+	m.enemies._refresh_boss_tag(b81)
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, smat81.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and bs_fill81.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("MAX LOCK" in tag81.text) and "ENRAGE · STALLED (1.7s) · " in m.rpg_hud.boss_stance_label.text, "Sprint 81 < 1.8s must restore standard gold and STALLED"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

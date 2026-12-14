@@ -1321,7 +1321,9 @@ func _connect_gameplay_signals() -> void:
 	enemies.boss_stance_locked.connect(func(pos: Vector3):
 		if vfx:
 			var sl_lbl := "STANCE LOCKED!" if lang_code == "en" else "KHÓA THẾ!"
-			vfx.spawn_damage_num(pos + Vector3(0.0, 2.28, 0.0), sl_lbl, Color(0.68, 0.92, 1.0), 1.08)
+			vfx.spawn_damage_num(pos + Vector3(0.35, 1.75, 0.0), sl_lbl, Color(0.68, 0.92, 1.0), 1.08)
+		if sfx:
+			sfx.play("pickup", 0.02, -5.0, 1.45)
 	)
 	enemies.attack_telegraph_cue.connect(func(_pos: Vector3, is_boss: bool):
 		if sfx:
@@ -2633,7 +2635,7 @@ func _capture() -> void:
 			boss_cap70["broken_t"] = 0.03
 			for _w2 in 4:
 				await get_tree().process_frame
-	elif pose_env in ["sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"]:
+	elif pose_env in ["sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"]:
 		cam_zoom = 0.70
 		cam_dist_smooth = 24.0 * cam_zoom
 		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
@@ -2651,22 +2653,22 @@ func _capture() -> void:
 				boss_cap71["node"].position = boss_cap71["pos"]
 				boss_cap71["facing"] = Vector2(char_pos.x - b_xz71.x, char_pos.z - b_xz71.y).normalized()
 				facing_dir = -boss_cap71["facing"]
-				boss_cap71["hp"] = boss_cap71["max_hp"] * (0.38 if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"] else 0.72)
-				if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"]:
+				boss_cap71["hp"] = boss_cap71["max_hp"] * (0.38 if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"] else 0.72)
+				if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"]:
 					boss_cap71["phase2"] = true
 					enemies._sync_boss_aura(true, boss_cap71["pos"], 0.0)
 				boss_cap71["broken_t"] = 0.0
-				boss_cap71["stance"] = 60.0 if pose_env == "sprint80_parry_stall_ext" else (42.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled"] else 18.0)
-				boss_cap71["stance_grace_t"] = 0.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"] else (0.02 if pose_env in ["sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse"] else 1.25)
-				boss_cap71["stance_regen_delay"] = 0.9 if pose_env == "sprint79_regen_stalled" else 0.0
+				boss_cap71["stance"] = 60.0 if pose_env in ["sprint80_parry_stall_ext", "sprint81_max_lock"] else (42.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled"] else 18.0)
+				boss_cap71["stance_grace_t"] = 0.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"] else (0.02 if pose_env in ["sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse"] else 1.25)
+				boss_cap71["stance_regen_delay"] = 1.5 if pose_env == "sprint81_max_lock" else (0.9 if pose_env == "sprint79_regen_stalled" else 0.0)
 				enemies._refresh_boss_tag(boss_cap71)
-		if pose_env in ["sprint72_3d_grace", "sprint75_p2_grace_pulse", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"]:
+		if pose_env in ["sprint72_3d_grace", "sprint75_p2_grace_pulse", "sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"]:
 			cam_mode = 0
-			cam_zoom = 0.28 if pose_env == "sprint72_3d_grace" else (0.44 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"] else 0.46)
+			cam_zoom = 0.28 if pose_env == "sprint72_3d_grace" else (0.44 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"] else 0.46)
 			cam_dist_smooth = 24.0 * cam_zoom
-			cam_yaw = 0.35 if pose_env == "sprint72_3d_grace" else (0.24 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"] else 0.22)
+			cam_yaw = 0.35 if pose_env == "sprint72_3d_grace" else (0.24 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"] else 0.22)
 			cam_yaw_smooth = cam_yaw
-			cam_pitch = 0.24 if pose_env == "sprint72_3d_grace" else (0.25 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext"] else 0.26)
+			cam_pitch = 0.24 if pose_env == "sprint72_3d_grace" else (0.25 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt", "sprint79_regen_stalled", "sprint80_parry_stall_ext", "sprint81_max_lock"] else 0.26)
 			_update_camera(10.0)
 		for _w71 in 4:
 			await get_tree().process_frame
@@ -2674,7 +2676,9 @@ func _capture() -> void:
 			enemies._damage_enemy(boss_cap71, 14.0, -boss_cap71["facing"], 0.0, false, 10.0)
 			for _w78 in 2:
 				await get_tree().process_frame
-		elif pose_env == "sprint80_parry_stall_ext" and enemies and not boss_cap71.is_empty():
+		elif pose_env in ["sprint80_parry_stall_ext", "sprint81_max_lock"] and enemies and not boss_cap71.is_empty():
+			if pose_env == "sprint81_max_lock":
+				boss_cap71["stance_regen_delay"] = 1.5
 			if vfx:
 				vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.35)
 				vfx.spawn_damage_num(char_pos, "PARRY! +15 CK", Color(1.0, 0.9, 0.3), 1.1)

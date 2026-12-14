@@ -27,6 +27,8 @@ const BOSS_STANCE_REGEN_P2_MULT := 1.35
 const BOSS_STANCE_REGEN_DELAY := 1.2
 const BOSS_STANCE_REGEN_PARRY_EXT := 0.5
 const BOSS_STANCE_REGEN_DELAY_MAX := 2.0
+const BOSS_STANCE_MAX_LOCK_THRESHOLD := 1.8
+const BOSS_STANCE_MAX_LOCK_COLOR := Color(0.55, 0.90, 1.0)
 const BOSS_STANCE_REGEN_INTERRUPT_CHIP := 4.0
 const BOSS_STANCE_GRACE_DUR := 1.5
 const BOSS_STANCE_GRACE_P2_DUR := 1.0
@@ -491,7 +493,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
 				if float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_flash_t", 0.0)) <= 0.0:
 					var smat_chk: Variant = e.get("stance_mat")
-					if is_p2_stance_regen_active(e) or (smat_chk is StandardMaterial3D and not (smat_chk as StandardMaterial3D).albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18))):
+					if is_p2_stance_regen_active(e) or is_p2_stance_max_locked(e) or (smat_chk is StandardMaterial3D and not (smat_chk as StandardMaterial3D).albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18))):
 						_refresh_boss_tag(e)
 
 		var pos: Vector3 = e["pos"]
@@ -980,6 +982,9 @@ func _set_quad_bar(bar: Variant, ratio: float) -> void:
 static func is_p2_stance_regen_active(e: Dictionary) -> bool:
 	return bool(e.get("is_boss", false)) and not bool(e.get("dead", false)) and bool(e.get("phase2", false)) and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) <= 0.0 and float(e.get("stance", 0.0)) < float(e.get("max_stance", BOSS_MAX_STANCE)) and str(e.get("state", "")) != "stagger"
 
+static func is_p2_stance_max_locked(e: Dictionary) -> bool:
+	return bool(e.get("is_boss", false)) and not bool(e.get("dead", false)) and bool(e.get("phase2", false)) and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_flash_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) >= BOSS_STANCE_MAX_LOCK_THRESHOLD and float(e.get("stance", 0.0)) < float(e.get("max_stance", BOSS_MAX_STANCE))
+
 static func compute_grace_bar_color(grace_t: float, flash_t: float = 0.0) -> Color:
 	const SILVER := Color(0.75, 0.80, 0.88)
 	const GOLD := Color(1.0, 0.82, 0.18)
@@ -1004,12 +1009,15 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 	var ft := float(e.get("stance_flash_t", 0.0))
 	var in_grace: bool = bool(e["is_boss"]) and bt <= 0.0 and gt > 0.0
 	var regen_active: bool = is_p2_stance_regen_active(e)
+	var max_locked: bool = is_p2_stance_max_locked(e)
 	var smat: Variant = e.get("stance_mat")
 	if smat is StandardMaterial3D:
 		var bar_col := Color(1.0, 0.82, 0.18)
 		if bool(e["is_boss"]) and bt <= 0.0:
 			if gt > 0.0 or ft > 0.0:
 				bar_col = compute_grace_bar_color(gt, ft)
+			elif max_locked:
+				bar_col = BOSS_STANCE_MAX_LOCK_COLOR
 			elif regen_active:
 				var regen_pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.008)
 				bar_col = Color(1.0, 0.66, 0.12).lerp(Color(1.0, 0.76, 0.20), regen_pulse)
@@ -1042,7 +1050,11 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 		tag.modulate = Color(1.0, 0.96, 0.45)
 	elif e["is_boss"] and bool(e.get("phase2", false)):
 		var p2_lbl := "PHASE 2" if lang_code == "en" else "PHA 2"
-		if regen_active:
+		if max_locked:
+			var lock_lbl := "MAX LOCK" if lang_code == "en" else "KHÓA TỐI ĐA"
+			tag.text = "%s [%s · %s]" % [e["boss_title"], p2_lbl, lock_lbl]
+			tag.modulate = Color(0.68, 0.92, 1.0)
+		elif regen_active:
 			var regen_lbl := "REGEN" if lang_code == "en" else "HỒI THẾ"
 			tag.text = "%s [%s · %s]" % [e["boss_title"], p2_lbl, regen_lbl]
 			tag.modulate = Color(1.0, 0.78, 0.26)

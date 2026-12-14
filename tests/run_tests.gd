@@ -3534,5 +3534,29 @@ func _run_suite(m: Node) -> void:
 	var b80_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b80_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b80_after_f5.get("phase2", false)), "E2E Sprint 80 KEY_F5 must reset stance_regen_delay and phase2"): return
 
+	# 84. Sprint 81: Boss Phase 2 Max-Lock Cue & 3D Ice-Cyan Tint E2E & KEY_F5 cleanup
+	var b81_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b81_e2e["hp"] = 180.0; b81_e2e["max_hp"] = 500.0; b81_e2e["phase2"] = true
+	b81_e2e["stance"] = 60.0; b81_e2e["broken_t"] = 0.0; b81_e2e["stance_grace_t"] = 0.0; b81_e2e["stance_flash_t"] = 0.0; b81_e2e["stance_regen_delay"] = 1.5; b81_e2e["state"] = "chase"
+	m.char_pos = (b81_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m.enemies.handle_parry(m.char_pos)
+	await process_frame
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	var smat81_e2e := b81_e2e.get("stance_mat") as StandardMaterial3D
+	var tag81_e2e := b81_e2e.get("tag") as Label3D
+	var bs_fill81_e2e := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, float(b81_e2e.get("stance_regen_delay", 0.0)) >= 1.8 and smat81_e2e != null and smat81_e2e.albedo_color.is_equal_approx(Color(0.55, 0.90, 1.0)) and bs_fill81_e2e != null and bs_fill81_e2e.bg_color.is_equal_approx(Color(0.55, 0.90, 1.0)) and tag81_e2e != null and "[PHASE 2 · MAX LOCK]" in tag81_e2e.text and "ENRAGE · MAX LOCK (" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 81 Phase 2 parry >= 1.8s must show 3D/2D ice-cyan MAX LOCK"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b81_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var smat81_after := b81_after_f5.get("stance_mat") as StandardMaterial3D
+	m.char_pos = (b81_after_f5["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m._update_hud()
+	var bs_fill81_after := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, float(b81_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b81_after_f5.get("phase2", false)) and smat81_after != null and smat81_after.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and bs_fill81_after != null and bs_fill81_after.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("MAX LOCK" in m.rpg_hud.boss_stance_label.text) and not ("KHÓA TỐI ĐA" in m.rpg_hud.boss_stance_label.text), "E2E Sprint 81 KEY_F5 must reset stance_regen_delay, phase2, gold tint, and clear MAX LOCK"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
