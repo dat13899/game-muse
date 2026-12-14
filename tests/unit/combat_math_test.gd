@@ -1157,6 +1157,26 @@ func _test_unit(m: Node) -> void:
 		m.missions._refresh_tracker()
 		if not Helpers.check(self, "m ▼)" in m.missions.mission_label.get_parsed_text(), "Tracker Nearest line <= -3.5m below player must show ▼"): return
 
+	# Sprint 30: MinimapCanvas Waypoint Elevation Badge (▲/▼) & bezel/zoom-badge clamping
+	var mc30: Control = m.missions.minimap_widget
+	m.missions.clear_waypoint()
+	if not Helpers.check(self, mc30.get_waypoint_minimap_badge() == "", "MinimapCanvas waypoint badge must be empty when no waypoint"): return
+	m.missions.player_y = 0.0
+	m.missions.set_waypoint(roof_wp28)
+	if m.missions.waypoint_pos.y < 3.5:
+		m.missions.waypoint_pos.y = 12.0
+		mc30.waypoint_pos.y = 12.0
+	if not Helpers.check(self, mc30.get_waypoint_minimap_badge() == "▲", "MinimapCanvas waypoint badge must be ▲ when >= 3.5m above player"): return
+	var wy30: float = mc30.waypoint_pos.y
+	m.missions.update_missions(0.016, Vector3(0.0, wy30 + 6.0, 0.0), Vector2(0, -1), [])
+	if not Helpers.check(self, mc30.get_waypoint_minimap_badge() == "▼", "MinimapCanvas waypoint badge must be ▼ when <= -3.5m below player"): return
+	m.missions.update_missions(0.016, Vector3(0.0, wy30 - 1.5, 0.0), Vector2(0, -1), [])
+	if not Helpers.check(self, mc30.get_waypoint_minimap_badge() == "", "MinimapCanvas waypoint badge must be empty within +-3.5m"): return
+	var ep30_right: Vector2 = mc30.get_waypoint_elev_pos(Vector2(mc30.size.x - 8.0, 90.0))
+	if not Helpers.check(self, ep30_right.x <= mc30.size.x - 7.0 and ep30_right.x < mc30.size.x - 8.0, "MinimapCanvas waypoint elev pos must flip left & clamp inside right bezel"): return
+	var ep30_zoom: Vector2 = mc30.get_waypoint_elev_pos(Vector2(10.0, 10.0))
+	if not Helpers.check(self, not Rect2(ep30_zoom - Vector2(4.5, 4.5), Vector2(9.0, 9.0)).intersects(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0))), "MinimapCanvas waypoint elev pos must not overlap top-left zoom badge"): return
+
 	m.missions.clear_waypoint()
 	m.missions.player_y = 0.0
 

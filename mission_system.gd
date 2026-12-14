@@ -124,6 +124,8 @@ class MinimapCanvas extends Control:
 	var has_ramen := false
 	var waypoint_pos := Vector3.ZERO
 	var has_waypoint := false
+	var p_y := 0.0
+	var owner_ms: Node = null
 	var nearest_label := ""
 	var radar_pings: Array[Dictionary] = []
 	var hover_active := false
@@ -186,6 +188,31 @@ class MinimapCanvas extends Control:
 			"px_dist": px_dist,
 			"is_roof": is_roof or world_pos.y >= ROOF_Y_THRESHOLD,
 		}
+
+	func get_waypoint_minimap_badge() -> String:
+		if not has_waypoint:
+			return ""
+		if owner_ms and owner_ms.has_method("get_elevation_suffix"):
+			return str(owner_ms.get_elevation_suffix(waypoint_pos.y, p_y)).strip_edges()
+		var dy := waypoint_pos.y - p_y
+		if dy >= ROOF_Y_THRESHOLD:
+			return "▲"
+		if dy <= -ROOF_Y_THRESHOLD:
+			return "▼"
+		return ""
+
+	func get_waypoint_elev_pos(wp_pt: Vector2) -> Vector2:
+		var sz := size
+		var p := wp_pt + Vector2(12.0, 0.0)
+		if p.x + 4.5 > sz.x - 5.0:
+			p = wp_pt + Vector2(-12.0, 0.0)
+		if p.x - 4.5 < 43.0 and p.y - 4.5 < 22.0:
+			p = wp_pt + Vector2(12.0, 0.0)
+			if p.x - 4.5 < 43.0 and p.y - 4.5 < 22.0:
+				p = Vector2(p.x, maxf(25.5, wp_pt.y + 12.0))
+		p.x = clampf(p.x, 7.0, maxf(7.0, sz.x - 7.0))
+		p.y = clampf(p.y, 7.0, maxf(7.0, sz.y - 7.0))
+		return p
 
 	func get_hover_snap(local_pos: Vector2) -> Dictionary:
 		if has_ramen:
@@ -569,6 +596,16 @@ class MinimapCanvas extends Control:
 				wp_pt + Vector2(0.0, -5.2), wp_pt + Vector2(5.2, 0.0),
 				wp_pt + Vector2(0.0, 5.2), wp_pt + Vector2(-5.2, 0.0)
 			]), Color(0.14, 0.96, 1.0))
+			var wp_elev := get_waypoint_minimap_badge()
+			if wp_elev != "":
+				var ep := get_waypoint_elev_pos(wp_pt)
+				var s_dir := -1.0 if wp_elev == "▲" else 1.0
+				draw_colored_polygon(PackedVector2Array([
+					ep + Vector2(0.0, 4.5 * s_dir), ep + Vector2(4.5, -3.5 * s_dir), ep + Vector2(-4.5, -3.5 * s_dir)
+				]), Color(0.03, 0.16, 0.24, 0.96))
+				draw_colored_polygon(PackedVector2Array([
+					ep + Vector2(0.0, 2.8 * s_dir), ep + Vector2(3.0, -2.3 * s_dir), ep + Vector2(-3.0, -2.3 * s_dir)
+				]), Color(0.14, 0.96, 1.0))
 
 		# Edge compass arrow if nearest active objective is outside minimap box
 		if best_dist < 1e8 and (absf(best_rel.x) > half_box or absf(best_rel.y) > half_box):
@@ -833,6 +870,8 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	mc.landmarks_ref = landmark_goals
 	mc.lang_code = lang_code
 	mc.loc_menu = loc_menu
+	mc.owner_ms = self
+	mc.p_y = player_y
 	if city.ramen_pos != Vector3.ZERO:
 		minimap_ramen_pos = city.ramen_pos
 		mc.ramen_pos = city.ramen_pos
@@ -1201,6 +1240,7 @@ func set_waypoint(wpos: Vector3) -> Vector3:
 		var mc := minimap_widget as MinimapCanvas
 		mc.waypoint_pos = waypoint_pos
 		mc.has_waypoint = true
+		mc.p_y = player_y
 		mc.queue_redraw()
 	_refresh_tracker()
 	return waypoint_pos
@@ -1293,6 +1333,11 @@ func _on_mission_card_gui_input(event: InputEvent) -> void:
 			else:
 				ping_nearest_objective()
 			mission_card.accept_event()
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+			if has_waypoint:
+				toggle_or_set_waypoint(Vector3.ZERO, true)
+			mission_card.accept_event()
+			return
 
 func _on_minimap_ping(local_pos: Vector2) -> void:
 	if not minimap_widget or not minimap_widget.is_visible_in_tree() or get_tree().paused:
@@ -1530,6 +1575,7 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 	if minimap_widget:
 		var mc := minimap_widget as MinimapCanvas
 		mc.p_xz = player_xz
+		mc.p_y = player_y
 		mc.p_dir = player_facing
 		mc.enemies_ref = enemy_pts
 		mc.enemy_markers_ref = enemy_markers

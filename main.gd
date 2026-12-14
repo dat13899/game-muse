@@ -2557,6 +2557,45 @@ func _capture() -> void:
 		cam.look_at(cam_look_pos, Vector3.UP)
 		for _w in 12:
 			await get_tree().process_frame
+	elif pose_env == "sprint30_minimap_elev_clear":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 114.0; ramen_cd = 0.0; score = 6850; combo_hits = 12; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 6850; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var roof_wp30 := Vector3(0.0, 12.0, 0.0)
+		if missions:
+			var best_roof_y30 := -1.0
+			for sc in missions.scrolls:
+				var sp: Vector3 = sc.get("pos", Vector3.ZERO)
+				if sp.y > best_roof_y30:
+					best_roof_y30 = sp.y
+					roof_wp30 = sp
+			if best_roof_y30 < 3.5 and city:
+				var p_xz30 := city.find_clear_ground(city.spawn_xz, 0.0, 16.0)
+				roof_wp30 = Vector3(p_xz30.x + 64.0, 14.0, p_xz30.y - 48.0)
+			if city:
+				var p_xz30 := city.find_clear_ground(Vector2(roof_wp30.x - 78.0, roof_wp30.z + 52.0), 0.0, 14.0)
+				var p_fy30 := city.get_floor_height(p_xz30.x, p_xz30.y, 0.25)
+				char_pos = Vector3(p_xz30.x, p_fy30, p_xz30.y)
+				hero.position = char_pos
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.player_y = char_pos.y
+			missions.set_minimap_zoom(210.0)
+			missions.set_waypoint(roof_wp30)
+			missions.set_card_hovered(true)
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 12:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame

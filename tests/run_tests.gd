@@ -1686,6 +1686,44 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, absf(m.drone_target.x - clampf(exp_wp29.x, -bnd28, bnd28)) < 0.05 and absf(m.drone_target.z - clampf(exp_wp29.z, -bnd28, bnd28)) < 0.05 and absf(m.drone_target.y - clampf(exp_wp29.y, m.DRONE_ALT_MIN, m.DRONE_ALT_MAX)) < 0.05, "E2E Alt+Left-Click on mission_card must jump drone_target to clamped waypoint_pos"): return
 	m.missions.clear_waypoint()
 
+	# 37. Sprint 30: Minimap Waypoint Elevation (▲/▼) & Right-Click Mission Card Clear WP E2E
+	var mc30_e: Control = m.missions.minimap_widget
+	m.cam_mode = 0
+	m.rmb_held = false
+	m.missions.clear_waypoint()
+	m.pause_menu.set_language("en")
+	m.missions.set_waypoint(wp29_target)
+	if m.missions.waypoint_pos.y - m.char_pos.y < 3.5:
+		m.missions.waypoint_pos.y = m.char_pos.y + 10.0
+		mc30_e.waypoint_pos.y = m.missions.waypoint_pos.y
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	if not Helpers.check(self, mc30_e.get_waypoint_minimap_badge() == "▲", "E2E MinimapCanvas waypoint badge must be ▲ when >= 3.5m above player"): return
+	var wy30_e: float = mc30_e.waypoint_pos.y
+	m.missions.update_missions(0.016, Vector3(m.char_pos.x, wy30_e + 6.0, m.char_pos.z), Vector2(0, -1), m.enemies.get_minimap_markers())
+	if not Helpers.check(self, mc30_e.get_waypoint_minimap_badge() == "▼", "E2E MinimapCanvas waypoint badge must be ▼ when <= -3.5m below player"): return
+	m.missions.update_missions(0.016, Vector3(m.char_pos.x, wy30_e - 1.5, m.char_pos.z), Vector2(0, -1), m.enemies.get_minimap_markers())
+	if not Helpers.check(self, mc30_e.get_waypoint_minimap_badge() == "", "E2E MinimapCanvas waypoint badge must be empty within +-3.5m"): return
+
+	var send_rmb_card_click := func() -> void:
+		for is_down in [true, false]:
+			var rmb := InputEventMouseButton.new()
+			rmb.button_index = MOUSE_BUTTON_RIGHT
+			rmb.pressed = is_down
+			rmb.position = win_pt29
+			rmb.global_position = win_pt29
+			root.push_input(rmb)
+
+	send_rmb_card_click.call()
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and mc30_e.get_waypoint_minimap_badge() == "" and not m.rmb_held, "E2E Right-Click mission_card must clear Waypoint without setting rmb_held"): return
+	if not Helpers.check(self, "Waypoint cleared" in m.missions.toast_label.text, "E2E EN Right-Click mission_card must show TOAST_WAYPOINT_CLEARED"): return
+
+	m.pause_menu.set_language("vi")
+	m.missions.set_waypoint(Vector3(m.char_pos.x + 50.0, m.char_pos.y + 10.0, m.char_pos.z - 40.0))
+	send_rmb_card_click.call()
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and not m.rmb_held and "Đã xóa Điểm hẹn" in m.missions.toast_label.text, "E2E VI Right-Click mission_card must clear Waypoint & show VI TOAST_WAYPOINT_CLEARED"): return
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
