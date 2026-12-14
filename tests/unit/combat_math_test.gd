@@ -1519,11 +1519,43 @@ func _test_unit(m: Node) -> void:
 	m.vfx.spawn_damage_num(Vector3.ZERO, "42", Color.WHITE)
 	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s41 + 1, "Sprint 41 show_dmg_nums=true must spawn damage number"): return
 
+	# Sprint 42: FPS/Perf Telemetry Toggle
+	m.is_capture_mode = false
+	m.show_fps = true
+	m._sync_settings_ui()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.fps_btn.text == "Show FPS: ON" and m.rpg_hud.fps_visible and m.fps_label.visible, "Sprint 42 EN fps_btn ON label/HUD mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.fps_btn.text == "Hiện FPS: BẬT", "Sprint 42 VI fps_btn ON label mismatch"): return
+	m.pause_menu.fps_btn.pressed.emit()
+	if not Helpers.check(self, not m.show_fps and m.pause_menu.fps_btn.text == "Hiện FPS: TẮT" and not m.rpg_hud.fps_visible and not m.fps_label.visible, "Sprint 42 fps_btn OFF VI toggle mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.fps_btn.text == "Show FPS: OFF", "Sprint 42 fps_btn OFF EN live sync mismatch"): return
+	m.show_fps = true
+	m._load_records()
+	if not Helpers.check(self, not m.show_fps and not m.save_tamper_detected and not m.fps_label.visible, "Sprint 42 show_fps=false must persist across save/load"): return
+	var legacy_s41: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	legacy_s41.erase("show_fps")
+	legacy_s41["sig"] = m._compute_record_sig(legacy_s41, true, true, true, false)
+	var lf_s41 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	lf_s41.store_string(JSON.stringify(legacy_s41))
+	lf_s41.close()
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and m.show_fps and m.fps_label.visible, "Sprint 42 legacy save without show_fps must migrate cleanly to true"): return
+	m.pause_menu.fps_btn.pressed.emit()
+	var raw_s42: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	raw_s42["show_fps"] = true
+	var tf_s42 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	tf_s42.store_string(JSON.stringify(raw_s42))
+	tf_s42.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and m.show_fps and m.fps_label.visible, "Sprint 42 tampered show_fps must trigger reset to true"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
 	m.pause_menu.set_language("vi")
-	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true; m.combat_shake = true; m.show_dmg_nums = true
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true; m.combat_shake = true; m.show_dmg_nums = true; m.show_fps = true
 	m._reset_records()
 	m._sync_settings_ui()
 	m._save_records()

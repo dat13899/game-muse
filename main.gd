@@ -65,6 +65,7 @@ var compass_obj: bool = true
 var bgm_enabled: bool = true
 var combat_shake: bool = true
 var show_dmg_nums: bool = true
+var show_fps: bool = true
 const RAMEN_COOLDOWN := 30.0
 const RAMEN_BUFF_DURATION := 20.0
 const RAMEN_SPEED_MULT := 1.15
@@ -185,6 +186,9 @@ func _ready() -> void:
 	rpg_hud = RpgHud.new()
 	add_child(rpg_hud)
 	rpg_hud.setup(hud_layer, city.location_name)
+	if fps_label:
+		rpg_hud.fps_panel = fps_label.get_parent() as Control
+		rpg_hud.fps_label = fps_label
 	enemies = EnemyManager.new()
 	add_child(enemies)
 	enemies.setup(city, self)
@@ -214,7 +218,10 @@ func _ready() -> void:
 		if missions.minimap_widget and missions.minimap_widget.get_parent():
 			missions.minimap_widget.get_parent().visible = false
 		if OS.get_environment("HERO_BENCH") == "":
-			fps_label.get_parent().visible = false
+			if rpg_hud:
+				rpg_hud.set_fps_visible(false)
+			elif fps_label and fps_label.get_parent():
+				(fps_label.get_parent() as Control).visible = false
 	elif not is_capture_mode and DisplayServer.get_name() != "headless":
 		pause_menu.show_screen("start", format_records_summary("start"))
 	if save_tamper_detected and not is_capture_mode:
@@ -270,7 +277,7 @@ func _sort_and_cap_top_runs() -> void:
 	if top_runs.size() > 3:
 		top_runs.resize(3)
 
-static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true, include_shake: bool = true, include_dmg_nums: bool = true) -> String:
+static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true, include_shake: bool = true, include_dmg_nums: bool = true, include_fps: bool = true) -> String:
 	var run_parts: PackedStringArray = []
 	for item in rec.get("top_runs", []):
 		if item is Dictionary:
@@ -300,6 +307,8 @@ static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true, inclu
 			payload += "|%d" % (1 if bool(rec.get("combat_shake", true)) else 0)
 			if include_dmg_nums:
 				payload += "|%d" % (1 if bool(rec.get("show_dmg_nums", true)) else 0)
+				if include_fps:
+					payload += "|%d" % (1 if bool(rec.get("show_fps", true)) else 0)
 	return payload.sha256_text()
 
 static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
@@ -327,6 +336,8 @@ func _sync_settings_ui() -> void:
 		missions.set_compass_obj(compass_obj)
 	if vfx:
 		vfx.set_damage_numbers_enabled(show_dmg_nums)
+	if rpg_hud:
+		rpg_hud.set_fps_visible(show_fps)
 	if pause_menu:
 		pause_menu.sync_sensitivity(cam_sens)
 		pause_menu.sync_volume(audio_vol)
@@ -335,6 +346,7 @@ func _sync_settings_ui() -> void:
 		pause_menu.sync_compass_obj(compass_obj)
 		pause_menu.sync_combat_shake(combat_shake)
 		pause_menu.sync_damage_numbers(show_dmg_nums)
+		pause_menu.sync_fps(show_fps)
 
 func _handle_save_tamper(warn_msg: String) -> void:
 	push_warning(warn_msg)
@@ -346,6 +358,7 @@ func _handle_save_tamper(warn_msg: String) -> void:
 	bgm_enabled = true
 	combat_shake = true
 	show_dmg_nums = true
+	show_fps = true
 	_reset_records()
 	_sync_settings_ui()
 	if not is_capture_mode:
@@ -380,6 +393,9 @@ func _load_records() -> void:
 	var has_dmg_nums := d.has("show_dmg_nums")
 	var raw_dmg_nums: Variant = d.get("show_dmg_nums", true)
 	var dmg_nums_ok := raw_dmg_nums is bool
+	var has_fps := d.has("show_fps")
+	var raw_fps: Variant = d.get("show_fps", true)
+	var fps_ok := raw_fps is bool
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []
 	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
@@ -399,6 +415,7 @@ func _load_records() -> void:
 		and bgm_ok
 		and shake_ok
 		and dmg_nums_ok
+		and fps_ok
 		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
@@ -423,10 +440,11 @@ func _load_records() -> void:
 		"bgm_enabled": bool(raw_bgm),
 		"combat_shake": bool(raw_shake),
 		"show_dmg_nums": bool(raw_dmg_nums),
+		"show_fps": bool(raw_fps),
 		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
-	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical, has_bgm, has_shake, has_dmg_nums):
+	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical, has_bgm, has_shake, has_dmg_nums, has_fps):
 		_handle_save_tamper("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
 		return
 	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
@@ -442,10 +460,11 @@ func _load_records() -> void:
 	bgm_enabled = bool(canonical["bgm_enabled"])
 	combat_shake = bool(canonical["combat_shake"])
 	show_dmg_nums = bool(canonical["show_dmg_nums"])
+	show_fps = bool(canonical["show_fps"])
 	_sync_settings_ui()
 	top_runs = clean_runs
 	_sort_and_cap_top_runs()
-	if legacy_no_sig or not has_bgm or not has_shake or not has_dmg_nums:
+	if legacy_no_sig or not has_bgm or not has_shake or not has_dmg_nums or not has_fps:
 		_save_records()
 
 func _save_records() -> void:
@@ -480,9 +499,10 @@ func _save_records() -> void:
 		"bgm_enabled": bgm_enabled,
 		"combat_shake": combat_shake,
 		"show_dmg_nums": show_dmg_nums,
+		"show_fps": show_fps,
 		"top_runs": top_runs,
 	}
-	rec["sig"] = _compute_record_sig(rec, true, true, true)
+	rec["sig"] = _compute_record_sig(rec, true, true, true, true)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(rec))
@@ -748,6 +768,12 @@ func _connect_gameplay_signals() -> void:
 		show_dmg_nums = enabled
 		if vfx:
 			vfx.set_damage_numbers_enabled(show_dmg_nums)
+		_save_records()
+	)
+	pause_menu.fps_toggled.connect(func(enabled: bool):
+		show_fps = enabled
+		if rpg_hud:
+			rpg_hud.set_fps_visible(show_fps)
 		_save_records()
 	)
 	pause_menu.language_changed.connect(func(code: String):
@@ -1671,7 +1697,7 @@ func _update_camera(dt: float) -> void:
 		missions.update_compass(cam)
 
 func _update_hud() -> void:
-	if fps_label:
+	if fps_label and (not rpg_hud or rpg_hud.fps_visible):
 		var fps := Engine.get_frames_per_second()
 		var ms := 1000.0 / maxf(1.0, float(fps))
 		var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
@@ -1797,12 +1823,13 @@ func _capture() -> void:
 	if lang_env != "" and pause_menu:
 		pause_menu.set_language(lang_env)
 	var pose_env := OS.get_environment("HERO_POSE")
-	if pose_env in ["sprint9_hof", "sprint10_skills_reset", "sprint12_settings", "sprint40_shake_toggle_ui", "sprint41_dmg_toggle_ui"]:
+	if pose_env in ["sprint9_hof", "sprint10_skills_reset", "sprint12_settings", "sprint40_shake_toggle_ui", "sprint41_dmg_toggle_ui", "sprint42_fps_toggle_ui"]:
 		lv = 3; exp_cur = 60; exp_next = 182; max_hp = 130.0; max_ck = 130.0
 		hp = 124.0; ck = 110.0; score = 2640; combo_hits = 12; max_combo = 14
 		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
-		if pose_env in ["sprint12_settings", "sprint40_shake_toggle_ui", "sprint41_dmg_toggle_ui"]:
+		if pose_env in ["sprint12_settings", "sprint40_shake_toggle_ui", "sprint41_dmg_toggle_ui", "sprint42_fps_toggle_ui"]:
 			audio_vol = 0.85; cam_sens = 1.0; invert_y = false; compass_obj = true; bgm_enabled = true; combat_shake = true; show_dmg_nums = true
+			show_fps = false if pose_env == "sprint42_fps_toggle_ui" else true
 			_sync_settings_ui()
 		if enemies:
 			enemies.wave_level = 3
@@ -1823,7 +1850,7 @@ func _capture() -> void:
 			pause_menu.show_screen(ui_env, format_records_summary(ui_env, "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	elif pose_env in ["sprint40_shake_toggle_ui", "sprint41_dmg_toggle_ui"] and pause_menu:
+	elif pose_env in ["sprint40_shake_toggle_ui", "sprint41_dmg_toggle_ui", "sprint42_fps_toggle_ui"] and pause_menu:
 		for _w in 8:
 			await get_tree().process_frame
 		pause_menu.set_language("en")

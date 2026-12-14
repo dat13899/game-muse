@@ -17,6 +17,9 @@ var parry_label: Label
 var ramen_badge: PanelContainer
 var ramen_label: Label
 var loc_menu: Node = null
+var fps_visible: bool = true
+var fps_panel: Control = null
+var fps_label: Label = null
 var boss_panel: PanelContainer
 var boss_name: Label
 var boss_bar: ProgressBar
@@ -295,6 +298,13 @@ func set_visible_all(vis: bool) -> void:
 		bl_root.visible = vis
 	if boss_panel and not vis:
 		boss_panel.visible = false
+
+func set_fps_visible(on: bool) -> void:
+	fps_visible = on
+	if fps_panel:
+		fps_panel.visible = on
+	if fps_label:
+		fps_label.visible = on
 
 func _make_boss_progress(min_sz: Vector2, fill_c: Color, bg_c: Color) -> ProgressBar:
 	var b := ProgressBar.new()

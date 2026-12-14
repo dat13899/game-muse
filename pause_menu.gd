@@ -12,6 +12,7 @@ signal invert_y_toggled(enabled: bool)
 signal compass_obj_toggled(enabled: bool)
 signal combat_shake_toggled(enabled: bool)
 signal damage_numbers_toggled(enabled: bool)
+signal fps_toggled(enabled: bool)
 signal language_changed(code: String)
 signal reset_records_requested
 
@@ -39,6 +40,7 @@ var invert_btn: Button
 var compass_btn: Button
 var shake_btn: Button
 var dmg_btn: Button
+var fps_btn: Button
 var map_hdr: Label
 var quit_btn: Button
 var reset_btn: Button
@@ -54,6 +56,7 @@ var invert_y := false
 var compass_obj := true
 var combat_shake := true
 var show_dmg_nums := true
+var show_fps := true
 
 func _ready() -> void:
 	layer = 20
@@ -198,6 +201,15 @@ func _build_ui() -> void:
 	)
 	lang_row.add_child(lang_btn)
 
+	fps_btn = _btn("Hiện FPS: BẬT")
+	fps_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fps_btn.add_theme_font_size_override("font_size", 13)
+	fps_btn.pressed.connect(func():
+		sync_fps(not show_fps)
+		fps_toggled.emit(show_fps)
+	)
+	lang_row.add_child(fps_btn)
+
 	map_hdr = Label.new()
 	map_hdr.text = "Đổi khu vực bản đồ OSM:"
 	map_hdr.add_theme_font_size_override("font_size", 13)
@@ -330,6 +342,12 @@ func sync_damage_numbers(enabled: bool) -> void:
 		var fb := ("Dmg Popups: ON" if lang_code == "en" else "Số ST: BẬT") if show_dmg_nums else ("Dmg Popups: OFF" if lang_code == "en" else "Số ST: TẮT")
 		dmg_btn.text = tr_loc("MENU_DMG_NUMS_ON" if show_dmg_nums else "MENU_DMG_NUMS_OFF", fb)
 
+func sync_fps(enabled: bool) -> void:
+	show_fps = enabled
+	if fps_btn:
+		var fb := ("Show FPS: ON" if lang_code == "en" else "Hiện FPS: BẬT") if show_fps else ("Show FPS: OFF" if lang_code == "en" else "Hiện FPS: TẮT")
+		fps_btn.text = tr_loc("MENU_SHOW_FPS_ON" if show_fps else "MENU_SHOW_FPS_OFF", fb)
+
 func sync_bgm(on: bool) -> void:
 	bgm_enabled = on
 	if bgm_btn:
@@ -379,6 +397,7 @@ func set_language(code: String) -> void:
 	sync_compass_obj(compass_obj)
 	sync_combat_shake(combat_shake)
 	sync_damage_numbers(show_dmg_nums)
+	sync_fps(show_fps)
 	if vol_lbl:
 		vol_lbl.text = tr_loc("MENU_VOL", "Audio Volume" if lang_code == "en" else "Âm lượng")
 	if vol_val_lbl:

@@ -2135,5 +2135,22 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 
+	# 37. Sprint 42: FPS/Perf Telemetry Toggle E2E
+	m.pause_menu.toggle_open(true)
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.show_fps and m.rpg_hud.fps_visible and m.fps_label.visible and m.pause_menu.fps_btn.text == "Show FPS: ON", "E2E Sprint 42 initial fps_btn EN ON mismatch"): return
+	m.pause_menu.fps_btn.pressed.emit()
+	if not Helpers.check(self, not m.show_fps and not m.rpg_hud.fps_visible and not m.fps_label.visible and not m.fps_label.get_parent().visible and m.pause_menu.fps_btn.text == "Show FPS: OFF", "E2E Sprint 42 fps_btn OFF EN mismatch"): return
+	if not Helpers.check(self, m.missions.minimap_widget.visible, "E2E Sprint 42 hiding FPS must not affect Minimap"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.fps_btn.text == "Hiện FPS: TẮT", "E2E Sprint 42 fps_btn OFF VI live sync mismatch"): return
+	m.pause_menu.toggle_open(false)
+	m.pause_menu.fps_btn.pressed.emit()
+	if not Helpers.check(self, m.show_fps and m.rpg_hud.fps_visible and m.fps_label.visible and m.fps_label.get_parent().visible, "E2E Sprint 42 fps_btn should re-enable FPS HUD"): return
+	m.pause_menu.set_language("vi")
+	m._save_records()
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
