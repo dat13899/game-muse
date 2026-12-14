@@ -2887,5 +2887,73 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.cam_pan_offset == Vector2.ZERO, "E2E Sprint 59 KEY_F5 must reset cam_pan_offset to ZERO"): return
 
+	# E2E Sprint 60: Photo Mode Sun Azimuth Rotation [,]/[.] & Reset [C]
+	send_key_state.call(KEY_COMMA, true)
+	for _c60 in 3:
+		await process_frame
+	send_key_state.call(KEY_COMMA, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "E2E Sprint 60 Comma/Period while HUD visible must keep sun at base yaw"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	send_key_state.call(KEY_PERIOD, true)
+	for _p60 in 4:
+		await process_frame
+	send_key_state.call(KEY_PERIOD, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and m.photo_sun_offset_deg > 0.5 and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg + m.photo_sun_offset_deg), "E2E Sprint 60 Period while frozen must rotate sun +yaw"): return
+
+	send_key_state.call(KEY_COMMA, true)
+	for _m60 in 8:
+		await process_frame
+	send_key_state.call(KEY_COMMA, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_sun_offset_deg < 0.0 and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg + m.photo_sun_offset_deg), "E2E Sprint 60 Comma while frozen must rotate sun -yaw"): return
+
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	send_key_state.call(KEY_C, false)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "E2E Sprint 60 KEY_C must reset sun yaw"): return
+
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	send_key_state.call(KEY_PERIOD, true)
+	for _l60 in 4:
+		await process_frame
+	send_key_state.call(KEY_PERIOD, false)
+	await process_frame
+	if not Helpers.check(self, not m.photo_frozen and not m.hud_visible and m.photo_sun_offset_deg > 0.5 and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg + m.photo_sun_offset_deg), "E2E Sprint 60 Period in live Photo Mode must rotate sun"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "E2E Sprint 60 KEY_H exit must reset sun yaw"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_COMMA, true)
+	for _f60 in 4:
+		await process_frame
+	send_key_state.call(KEY_COMMA, false)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "E2E Sprint 60 KEY_F5 must reset sun yaw"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

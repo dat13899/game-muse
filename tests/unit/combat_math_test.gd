@@ -1945,6 +1945,38 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.cam_pan_offset == Vector2.ZERO, "Sprint 59 set_hud_visible(true) must reset cam_pan_offset"): return
 
+	# Sprint 60: Photo Mode Sun Azimuth Rotation [,]/[.] & Reset [C]
+	if not Helpers.check(self, is_equal_approx(m.PHOTO_SUN_SPEED, 48.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "Sprint 60 PHOTO_SUN_SPEED and base sun yaw mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[,/.] Sun" in m.rpg_hud.help_label.text, "Sprint 60 [F1] EN help must include [,/.] Sun"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[,/.] Nắng" in m.rpg_hud.help_label.text, "Sprint 60 [F1] VI help must include [,/.] Nắng"): return
+	m._held_keys[KEY_COMMA] = true
+	m._update_photo_camera_adjust(0.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "Sprint 60 _update_photo_camera_adjust must ignore Comma while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_frozen(true, false)
+	m._held_keys[KEY_PERIOD] = true
+	m._update_photo_camera_adjust(0.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, 24.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg + 24.0), "Sprint 60 Period must rotate sun +yaw while frozen"): return
+	m._held_keys[KEY_COMMA] = true
+	m._update_photo_camera_adjust(1.0)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, -24.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg - 24.0), "Sprint 60 Comma must rotate sun -yaw while frozen"): return
+	m._held_keys[KEY_PERIOD] = true
+	m._update_photo_camera_adjust(4.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, -168.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg - 168.0), "Sprint 60 sun offset must wrap within [-180, 180)"): return
+	m.set_photo_frozen(false, false)
+	m._held_keys[KEY_PERIOD] = true
+	m._update_photo_camera_adjust(0.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, -144.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg - 144.0), "Sprint 60 Period must rotate sun in live Photo Mode"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "Sprint 60 set_hud_visible(true) must reset sun offset"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
