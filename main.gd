@@ -499,6 +499,18 @@ func get_ck_regen_rate(moving: bool = false) -> float:
 	var base_rate := (6.5 if moving else 14.0) * ck_mult
 	return base_rate + (RAMEN_CK_REGEN if ramen_buff_t > 0.0 else 0.0)
 
+func jump_drone_to_waypoint() -> bool:
+	if not missions or not missions.has_waypoint:
+		return false
+	cam_mode = 1
+	drone_target = missions.waypoint_pos
+	clamp_drone_view()
+	var en := lang_code == "en"
+	var fb := "Drone jumped to Cyan Waypoint!" if en else "Drone đã bay tới Điểm hẹn Cyan!"
+	var msg := pause_menu.tr_loc("TOAST_DRONE_JUMP_WP", fb) if pause_menu else fb
+	missions.show_toast(msg, Color(0.18, 0.96, 1.0))
+	return true
+
 func clamp_drone_view() -> void:
 	var bnd: float = city.get_map_half_bound() if city else 710.5
 	drone_target.x = clampf(drone_target.x, -bnd, bnd)
@@ -1159,8 +1171,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_N and missions:
 			missions.toggle_minimap_zoom()
 		elif event.keycode == KEY_G and missions:
-			var wp_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
-			missions.toggle_or_set_waypoint(wp_ref, event.shift_pressed)
+			if event.alt_pressed:
+				jump_drone_to_waypoint()
+			else:
+				var wp_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
+				missions.toggle_or_set_waypoint(wp_ref, event.shift_pressed)
 		elif event.keycode == KEY_F5:
 			if score > 0:
 				_record_run()
@@ -2495,6 +2510,43 @@ func _capture() -> void:
 			await get_tree().process_frame
 			if missions and missions.card_hovered:
 				break
+	elif pose_env == "sprint28_elevation_drone_jump":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 114.0; ramen_cd = 0.0; score = 6850; combo_hits = 12; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 6850; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var roof_wp := Vector3(0.0, 12.0, 0.0)
+		if missions:
+			var best_roof_y := -1.0
+			for sc in missions.scrolls:
+				var sp: Vector3 = sc.get("pos", Vector3.ZERO)
+				if sp.y > best_roof_y:
+					best_roof_y = sp.y
+					roof_wp = sp
+			if best_roof_y < 3.5 and city:
+				var p_xz28 := city.find_clear_ground(city.spawn_xz, 0.0, 16.0)
+				roof_wp = Vector3(p_xz28.x + 64.0, 14.0, p_xz28.y - 48.0)
+			if city:
+				var p_xz28 := city.find_clear_ground(Vector2(roof_wp.x - 78.0, roof_wp.z + 52.0), 0.0, 14.0)
+				var p_fy28 := city.get_floor_height(p_xz28.x, p_xz28.y, 0.25)
+				char_pos = Vector3(p_xz28.x, p_fy28, p_xz28.y)
+				hero.position = char_pos
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.player_y = char_pos.y
+			missions.set_minimap_zoom(210.0)
+			missions.set_waypoint(roof_wp)
+			jump_drone_to_waypoint()
+		cam_yaw = -0.45; cam_yaw_smooth = -0.45; cam_pitch = 0.48; drone_dist = 46.0
+		clamp_drone_view()
+		var h_c := cos(cam_pitch) * drone_dist
+		var v_c := sin(cam_pitch) * drone_dist
+		cam.position = drone_target + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = drone_target + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 12:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame

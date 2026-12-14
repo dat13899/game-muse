@@ -1090,6 +1090,50 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, not clr27 and not m.missions.has_waypoint, "ping_ichiraku_ramen second call must toggle-clear Waypoint"): return
 	m.missions.set_low_hp_aid(false)
 
+	# Sprint 28: Compass/3D Elevation Suffix (▲/▼) & TOAST_DRONE_JUMP_WP
+	if not Helpers.check(self, m.missions.get_elevation_suffix(10.0, 0.0) == " ▲", "get_elevation_suffix >= 3.5m must return ▲"): return
+	if not Helpers.check(self, m.missions.get_elevation_suffix(3.5, 0.0) == " ▲", "get_elevation_suffix == 3.5m must return ▲"): return
+	if not Helpers.check(self, m.missions.get_elevation_suffix(0.0, 4.0) == " ▼", "get_elevation_suffix <= -3.5m must return ▼"): return
+	if not Helpers.check(self, m.missions.get_elevation_suffix(2.0, 0.0) == "" and m.missions.get_elevation_suffix(0.0, 2.0) == "", "get_elevation_suffix within +-3.5m must return empty"): return
+	if not Helpers.check(self, m.pause_menu.loc_table.has("TOAST_DRONE_JUMP_WP"), "TOAST_DRONE_JUMP_WP missing in strings.csv"): return
+
+	m.missions.clear_waypoint()
+	m.missions.player_xz = Vector2(0.0, 0.0)
+	m.missions.player_y = 0.0
+	var roof_wp28 := Vector3(60.0, 12.0, 0.0)
+	for sc28 in m.missions.scrolls:
+		var sp28: Vector3 = sc28.get("pos", Vector3.ZERO)
+		if sp28.y >= 3.5:
+			roof_wp28 = sp28
+			break
+	m.missions.set_waypoint(roof_wp28)
+	if m.missions.waypoint_pos.y < 3.5:
+		m.missions.waypoint_pos.y = 12.0
+		m.missions._update_waypoint_label()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.missions.waypoint_label.text.ends_with(" ▲"), "3D waypoint_label above >= 3.5m must end with ▲"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.missions.waypoint_label.text.begins_with("Đ.Hẹn ~") and m.missions.waypoint_label.text.ends_with(" ▲"), "VI 3D waypoint_label above >= 3.5m must end with ▲"): return
+	m.missions.player_y = 20.0
+	m.missions._update_waypoint_label()
+	if not Helpers.check(self, m.missions.waypoint_label.text.ends_with(" ▼"), "3D waypoint_label below <= -3.5m must end with ▼"): return
+
+	# Offscreen compass markers must carry ▲/▼ elevation suffix
+	var wp_dir28 := Vector3(m.missions.waypoint_pos.x, 0.0, m.missions.waypoint_pos.z)
+	if wp_dir28.length_squared() < 0.01:
+		wp_dir28 = Vector3(1.0, 0.0, 0.0)
+	else:
+		wp_dir28 = wp_dir28.normalized()
+	m.cam.global_position = Vector3(0.0, 5.0, 0.0)
+	m.cam.look_at(Vector3(-wp_dir28.x * 30.0, 5.0, -wp_dir28.z * 30.0), Vector3.UP)
+	m.missions.player_y = 0.0
+	m.missions.set_compass_obj(true)
+	m.missions.update_compass(m.cam)
+	var wp_mk28: Array = m.missions.compass_widget.markers.filter(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp")
+	if not Helpers.check(self, wp_mk28.size() == 1 and str(wp_mk28[0]["label"]).ends_with(" ▲"), "Offscreen WP compass marker must end with ▲ when elevated"): return
+	m.missions.clear_waypoint()
+	m.missions.player_y = 0.0
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

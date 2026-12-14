@@ -41,8 +41,10 @@ const WAYPOINT_CLEAR_DIST := 12.0
 const WAYPOINT_ARRIVE_DIST := 8.0
 const WAYPOINT_ARM_DIST := 10.0
 const WAYPOINT_GRACE_SEC := 1.5
+const ELEVATION_Y_THRESHOLD := 3.5
 
 var player_xz := Vector2.ZERO
+var player_y := 0.0
 var player_facing := Vector2(0.0, -1.0)
 var enemy_pts: Array[Vector2] = []
 var enemy_markers: Array[Dictionary] = []
@@ -1006,10 +1008,19 @@ func _create_waypoint_beacon() -> Node3D:
 	waypoint_label = lbl
 	return root
 
+static func get_elevation_suffix(target_y: float, p_y: float) -> String:
+	var dy := target_y - p_y
+	if dy >= ELEVATION_Y_THRESHOLD:
+		return " ▲"
+	if dy <= -ELEVATION_Y_THRESHOLD:
+		return " ▼"
+	return ""
+
 func _update_waypoint_label() -> void:
 	if has_waypoint and is_instance_valid(waypoint_label):
 		var wp_dist := int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
-		var txt := ("WP ~%dm" if lang_code == "en" else "Đ.Hẹn ~%dm") % wp_dist
+		var elev := get_elevation_suffix(waypoint_pos.y, player_y)
+		var txt := (("WP ~%dm" if lang_code == "en" else "Đ.Hẹn ~%dm") % wp_dist) + elev
 		if waypoint_label.text != txt:
 			waypoint_label.text = txt
 
@@ -1097,7 +1108,7 @@ func update_compass(cam: Camera3D) -> void:
 				"kind": "wp",
 				"world": waypoint_pos + Vector3(0.0, 2.0, 0.0),
 				"dist_m": wp_d,
-				"label": "WP %dm" % wp_d,
+				"label": ("WP %dm" % wp_d) + get_elevation_suffix(waypoint_pos.y, player_y),
 				"outer_col": Color(0.03, 0.10, 0.16, 0.92),
 				"fill_col": Color(0.16, 0.96, 1.0, 0.98),
 				"pill_bg": Color(0.05, 0.09, 0.15, 0.88),
@@ -1110,7 +1121,7 @@ func update_compass(cam: Camera3D) -> void:
 				"kind": "ramen",
 				"world": city.ramen_pos + Vector3(0.0, 2.0, 0.0),
 				"dist_m": r_d,
-				"label": "[R] %dm" % r_d,
+				"label": ("[R] %dm" % r_d) + get_elevation_suffix(city.ramen_pos.y, player_y),
 				"outer_col": Color(0.16, 0.07, 0.02, 0.94),
 				"fill_col": Color(1.0, 0.62, 0.18, 0.98),
 				"pill_bg": Color(0.14, 0.07, 0.03, 0.90),
@@ -1122,12 +1133,13 @@ func update_compass(cam: Camera3D) -> void:
 			if not obj.is_empty():
 				var is_boss := bool(obj["is_boss"])
 				var obj_d := int(obj["dist_m"])
+				var obj_pos: Vector3 = obj["pos"]
 				specs.append({
 					"kind": "obj",
 					"is_boss": is_boss,
-					"world": (obj["pos"] as Vector3) + Vector3(0.0, 1.8, 0.0),
+					"world": obj_pos + Vector3(0.0, 1.8, 0.0),
 					"dist_m": obj_d,
-					"label": "[★] %dm" % obj_d,
+					"label": ("[★] %dm" % obj_d) + get_elevation_suffix(obj_pos.y, player_y),
 					"outer_col": Color(0.18, 0.03, 0.04, 0.94) if is_boss else Color(0.16, 0.12, 0.02, 0.94),
 					"fill_col": Color(1.0, 0.26, 0.28, 0.98) if is_boss else Color(1.0, 0.86, 0.18, 0.98),
 					"pill_bg": Color(0.16, 0.04, 0.06, 0.90) if is_boss else Color(0.14, 0.10, 0.03, 0.90),
@@ -1426,6 +1438,7 @@ func _check_complete() -> void:
 
 func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: Array = []) -> void:
 	player_xz = Vector2(char_pos.x, char_pos.z)
+	player_y = char_pos.y
 	player_facing = facing
 	enemy_pts.clear()
 	enemy_markers.clear()

@@ -1603,6 +1603,43 @@ func _run_suite(m: Node) -> void:
 	m.missions.clear_waypoint()
 	m.missions.set_low_hp_aid(false)
 
+	# 35. Sprint 28: Compass/3D Elevation Clue (▲/▼) & Alt+G Drone Jump-to-Waypoint E2E
+	m.cam_mode = 0
+	m.missions.clear_waypoint()
+	var send_alt_g := func() -> void:
+		for is_down in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_G
+			ev.alt_pressed = true
+			ev.pressed = is_down
+			root.push_input(ev)
+	send_alt_g.call()
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0, "E2E Alt+G without active waypoint must keep cam_mode == 0"): return
+
+	var wp28_target := Vector3(m.char_pos.x + 85.0, m.char_pos.y + 12.0, m.char_pos.z - 40.0)
+	for sc28 in m.missions.scrolls:
+		var sp28: Vector3 = sc28.get("pos", Vector3.ZERO)
+		if sp28.y >= 3.5:
+			wp28_target = sp28
+			break
+	m.missions.player_xz = Vector2(m.char_pos.x, m.char_pos.z)
+	m.missions.player_y = m.char_pos.y
+	m.missions.set_waypoint(wp28_target)
+	if m.missions.waypoint_pos.y - m.char_pos.y < 3.5:
+		m.missions.waypoint_pos.y = m.char_pos.y + 12.0
+		m.missions._update_waypoint_label()
+	if not Helpers.check(self, m.missions.waypoint_label.text.ends_with(" ▲"), "E2E elevated 3D waypoint_label must show ▲"): return
+	m.pause_menu.set_language("en")
+	send_alt_g.call()
+	await process_frame
+	var exp_wp28: Vector3 = m.missions.waypoint_pos
+	var bnd28: float = m.city.get_map_half_bound()
+	if not Helpers.check(self, m.cam_mode == 1, "E2E Alt+G with active waypoint must switch to Drone cam_mode == 1"): return
+	if not Helpers.check(self, absf(m.drone_target.x - clampf(exp_wp28.x, -bnd28, bnd28)) < 0.05 and absf(m.drone_target.z - clampf(exp_wp28.z, -bnd28, bnd28)) < 0.05 and absf(m.drone_target.y - clampf(exp_wp28.y, m.DRONE_ALT_MIN, m.DRONE_ALT_MAX)) < 0.05, "E2E Alt+G must jump drone_target to clamped waypoint_pos"): return
+	if not Helpers.check(self, "Drone jumped" in m.missions.toast_label.text, "E2E Alt+G must show EN TOAST_DRONE_JUMP_WP"): return
+	m.missions.clear_waypoint()
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
