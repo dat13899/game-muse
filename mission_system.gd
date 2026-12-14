@@ -317,7 +317,7 @@ class MinimapCanvas extends Control:
 		return hover_active and is_visible_in_tree() and (not is_inside_tree() or not get_tree().paused)
 
 	func get_hover_hint_text() -> String:
-		return _tr_snap("MINIMAP_RMB_HINT", "[RMB] WP" if lang_code == "en" else "[Chuột P] Hẹn")
+		return _tr_snap("MINIMAP_RMB_HINT", "[RMB] WP · [MMB] Zoom" if lang_code == "en" else "[P] Hẹn · [G] Zoom")
 
 	func get_hover_hint_rect(font_override: Font = null) -> Rect2:
 		var font := font_override
@@ -465,8 +465,12 @@ class MinimapCanvas extends Control:
 				clear_hover()
 		elif event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
-			if mb.pressed and (mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE):
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 				ping_requested.emit(mb.position)
+				accept_event()
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
+				if owner_ms and owner_ms.has_method("toggle_minimap_zoom"):
+					owner_ms.toggle_minimap_zoom()
 				accept_event()
 
 	func _draw() -> void:
@@ -530,6 +534,7 @@ class MinimapCanvas extends Control:
 				var pt: Vector2 = proj["pos"]
 				draw_circle(pt, 6.2, Color(0.05, 0.25, 0.35, 0.75))
 				draw_circle(pt, 4.2, Color(0.22, 0.92, 1.0))
+				_draw_elev_triangle(pt, get_marker_elev_badge(lm["pos"].y, true), Color(0.22, 0.92, 1.0))
 
 		var e_items: Array[Dictionary] = enemy_markers_ref
 		if e_items.is_empty() and not enemies_ref.is_empty():

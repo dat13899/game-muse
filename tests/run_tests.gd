@@ -851,13 +851,13 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, "• Điểm Hẹn ~" in m.missions.mission_label.get_parsed_text(), "E2E Minimap ping VI must show • Điểm Hẹn ~XXm in Mission Tracker"): return
 	if not Helpers.check(self, m.missions.minimap_legend.position.y >= m.missions.mission_label.position.y + m.missions.mission_label.size.y - 1.0, "E2E Mission Tracker waypoint line must not overlap Minimap legend"): return
 
-	# Middle-click ping at 420m zoom near city border -> must update & clamp to city bounds without toggling mouse_look
+	# Right-click ping at 420m zoom near city border -> must update & clamp to city bounds without engaging rmb_held
 	m.missions.set_minimap_zoom(420.0)
 	m.char_pos = Vector3(bnd - 25.0, m.char_pos.y, -bnd + 25.0)
 	await process_frame
-	send_minimap_click.call(MOUSE_BUTTON_MIDDLE, mc.size * 0.5 + Vector2(82.0, -82.0))
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mc.size * 0.5 + Vector2(82.0, -82.0))
 	await process_frame
-	if not Helpers.check(self, not m.mouse_look, "E2E Minimap Middle-Click must accept_event() without toggling mouse_look"): return
+	if not Helpers.check(self, not m.rmb_held, "E2E Minimap Right-Click must accept_event() without engaging rmb_held"): return
 	if not Helpers.check(self, absf(m.missions.waypoint_pos.x - bnd) < 0.05 and absf(m.missions.waypoint_pos.z + bnd) < 0.05, "E2E Minimap edge click must clamp waypoint to city bounds"): return
 
 	# Paused guard: clicking Minimap while PauseMenu open must not overwrite waypoint
@@ -1398,9 +1398,9 @@ func _run_suite(m: Node) -> void:
 	m.pause_menu.set_language("vi")
 	var e2e_b_vi: Dictionary = mc.get_hover_info()
 	if not Helpers.check(self, "Thủ Lĩnh " in str(e2e_b_vi["label"]), "E2E VI Minimap hover near Boss must snap with Thủ Lĩnh title"): return
-	send_minimap_click.call(MOUSE_BUTTON_MIDDLE, b25_pt + Vector2(-5.0, 5.0))
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, b25_pt + Vector2(-5.0, 5.0))
 	await process_frame
-	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(b25_pos.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(b25_pos.z, -bnd, bnd)) < 0.05, "E2E Middle-Click during Boss snap must place Waypoint at exact Boss XZ"): return
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(b25_pos.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(b25_pos.z, -bnd, bnd)) < 0.05, "E2E Right-Click during Boss snap must place Waypoint at exact Boss XZ"): return
 	m.missions.clear_waypoint()
 
 	# Snap to Ichiraku [R] & Right-Click sets exact Ramen world XZ
@@ -1457,11 +1457,11 @@ func _run_suite(m: Node) -> void:
 	var e2e_rs_en: Dictionary = mc.get_hover_info()
 	var e2e_hint_en: Dictionary = mc.get_hover_hint_info()
 	if not Helpers.check(self, bool(e2e_rs_en["snap_active"]) and bool(e2e_rs_en["is_roof"]) and "(Roof) ~" in str(e2e_rs_en["label"]), "E2E EN hover on rooftop Scroll must display (Roof) ~XXm"): return
-	if not Helpers.check(self, bool(e2e_hint_en["active"]) and str(e2e_hint_en["text"]) == "[RMB] WP", "E2E hover_active must show [RMB] WP micro-hint"): return
+	if not Helpers.check(self, bool(e2e_hint_en["active"]) and str(e2e_hint_en["text"]) == "[RMB] WP · [MMB] Zoom", "E2E hover_active must show [RMB] WP · [MMB] Zoom micro-hint"): return
 	m.pause_menu.set_language("vi")
 	var e2e_rs_vi: Dictionary = mc.get_hover_info()
 	var e2e_hint_vi: Dictionary = mc.get_hover_hint_info()
-	if not Helpers.check(self, "(Nóc) ~" in str(e2e_rs_vi["label"]) and str(e2e_hint_vi["text"]) == "[Chuột P] Hẹn", "E2E VI hover on rooftop Scroll must show (Nóc) ~XXm and [Chuột P] Hẹn"): return
+	if not Helpers.check(self, "(Nóc) ~" in str(e2e_rs_vi["label"]) and str(e2e_hint_vi["text"]) == "[P] Hẹn · [G] Zoom", "E2E VI hover on rooftop Scroll must show (Nóc) ~XXm and [P] Hẹn · [G] Zoom"): return
 
 	# Ground Scroll must NOT show Roof tag
 	var gs_pos26: Vector3 = ground_s26["pos"]
@@ -1758,6 +1758,59 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and is_equal_approx(m.action_lock, 0.0), "E2E Second Middle-Click mission_card must toggle Minimap zoom 420 -> 210"): return
 	m.missions.clear_card_hover()
+	m.missions.clear_waypoint()
+
+	# 27. Sprint 32: Landmark ▲/▼ Elevation at 210m, MinimapCanvas MMB Zoom Toggle & [RMB] WP · [MMB] Zoom micro-hint
+	m.missions.set_minimap_zoom(210.0)
+	if not m.missions.landmark_goals.is_empty():
+		var lm32_e: Dictionary = m.missions.landmark_goals[0]
+		var lm32_sy: float = (lm32_e["pos"] as Vector3).y
+		var lm32_sdone: bool = bool(lm32_e["done"])
+		lm32_e["pos"].y = m.char_pos.y + 12.0
+		lm32_e["done"] = false
+		m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+		if not Helpers.check(self, mc30_e.get_marker_elev_badge(lm32_e["pos"].y, true) == "▲", "E2E rooftop Landmark (done=false) must show ▲ at 210m"): return
+		m.missions.set_minimap_zoom(420.0)
+		if not Helpers.check(self, mc30_e.get_marker_elev_badge(lm32_e["pos"].y, true) == "", "E2E rooftop Landmark elev badge must hide at 420m"): return
+		m.missions.set_minimap_zoom(210.0)
+		lm32_e["done"] = true
+		var lm32_e_badge: String = "" if bool(lm32_e["done"]) else mc30_e.get_marker_elev_badge(lm32_e["pos"].y, true)
+		if not Helpers.check(self, lm32_e_badge == "", "E2E completed Landmark (done=true) must hide radar elev badge"): return
+		lm32_e["pos"].y = lm32_sy
+		lm32_e["done"] = lm32_sdone
+
+	var wp32_e := Vector3(m.char_pos.x + 40.0, m.char_pos.y + 4.0, m.char_pos.z - 30.0)
+	m.missions.set_waypoint(wp32_e)
+	var wp32_e_pos: Vector3 = m.missions.waypoint_pos
+	m.action_lock = 0.0
+	var mc32_win_pt: Vector2 = root.get_final_transform() * (mc30_e.get_global_rect().position + mc30_e.size * 0.5)
+	for is_down in [true, false]:
+		var mmb32_e := InputEventMouseButton.new()
+		mmb32_e.button_index = MOUSE_BUTTON_MIDDLE
+		mmb32_e.pressed = is_down
+		mmb32_e.position = mc32_win_pt
+		mmb32_e.global_position = mc32_win_pt
+		root.push_input(mmb32_e)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and m.missions.has_waypoint and m.missions.waypoint_pos.is_equal_approx(wp32_e_pos) and is_equal_approx(m.action_lock, 0.0), "E2E MinimapCanvas MMB must toggle 210 -> 420 without touching Waypoint or action_lock"): return
+	for is_down in [true, false]:
+		var mmb32_e2 := InputEventMouseButton.new()
+		mmb32_e2.button_index = MOUSE_BUTTON_MIDDLE
+		mmb32_e2.pressed = is_down
+		mmb32_e2.position = mc32_win_pt
+		mmb32_e2.global_position = mc32_win_pt
+		root.push_input(mmb32_e2)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and m.missions.has_waypoint and m.missions.waypoint_pos.is_equal_approx(wp32_e_pos), "E2E Second MinimapCanvas MMB must toggle 420 -> 210"): return
+	m.pause_menu.set_language("en")
+	send_minimap_motion.call(mc30_e.size * 0.5)
+	await process_frame
+	var h32_en: Dictionary = mc30_e.get_hover_hint_info()
+	if not Helpers.check(self, bool(h32_en["active"]) and str(h32_en["text"]) == "[RMB] WP · [MMB] Zoom", "E2E MinimapCanvas hover EN must show [RMB] WP · [MMB] Zoom"): return
+	m.pause_menu.set_language("vi")
+	var h32_vi: Dictionary = mc30_e.get_hover_hint_info()
+	if not Helpers.check(self, bool(h32_vi["active"]) and str(h32_vi["text"]) == "[P] Hẹn · [G] Zoom", "E2E MinimapCanvas hover VI must show [P] Hẹn · [G] Zoom"): return
+	mc30_e.mouse_exited.emit()
 	m.missions.clear_waypoint()
 
 	m.pause_menu.set_language("vi")

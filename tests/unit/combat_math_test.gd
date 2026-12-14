@@ -1036,13 +1036,13 @@ func _test_unit(m: Node) -> void:
 	var h26_glm: Dictionary = mc21.get_hover_info(f24)
 	if not Helpers.check(self, not bool(h26_glm["is_roof"]) and not ("(Nóc)" in str(h26_glm["label"])) and not ("(Roof)" in str(h26_glm["label"])), "Ground landmark must omit Roof tag"): return
 
-	# [RMB] WP / [Chuột P] Hẹn micro-hint visibility & non-overlap
+	# [RMB] WP · [MMB] Zoom / [P] Hẹn · [G] Zoom micro-hint visibility & non-overlap
 	m.pause_menu.set_language("en")
 	var hint26_en: Dictionary = mc21.get_hover_hint_info(f24)
-	if not Helpers.check(self, bool(hint26_en["active"]) and str(hint26_en["text"]) == "[RMB] WP" and mc_safe_rect.encloses(hint26_en["rect"]) and not (hint26_en["rect"] as Rect2).intersects(zoom_badge_rect), "EN micro-hint must show [RMB] WP in bottom-left away from zoom badge"): return
+	if not Helpers.check(self, bool(hint26_en["active"]) and str(hint26_en["text"]) == "[RMB] WP · [MMB] Zoom" and mc_safe_rect.encloses(hint26_en["rect"]) and not (hint26_en["rect"] as Rect2).intersects(zoom_badge_rect), "EN micro-hint must show [RMB] WP · [MMB] Zoom in bottom-left away from zoom badge"): return
 	m.pause_menu.set_language("vi")
 	var hint26_vi: Dictionary = mc21.get_hover_hint_info(f24)
-	if not Helpers.check(self, bool(hint26_vi["active"]) and str(hint26_vi["text"]) == "[Chuột P] Hẹn", "VI micro-hint must show [Chuột P] Hẹn"): return
+	if not Helpers.check(self, bool(hint26_vi["active"]) and str(hint26_vi["text"]) == "[P] Hẹn · [G] Zoom", "VI micro-hint must show [P] Hẹn · [G] Zoom"): return
 	mc21.hover_local = Vector2(10.0, 174.0)
 	var lr26_bl: Rect2 = mc21.get_hover_label_rect(f24, "~420m")
 	if not Helpers.check(self, mc_safe_rect.encloses(lr26_bl) and not lr26_bl.intersects(hint26_vi["rect"] as Rect2) and not lr26_bl.intersects(zoom_badge_rect), "Hover pill near bottom-left must not overlap micro-hint"): return
@@ -1203,6 +1203,40 @@ func _test_unit(m: Node) -> void:
 	m.missions.clear_card_hover()
 	m.missions.clear_waypoint()
 	m.missions.player_y = 0.0
+
+	# Sprint 32: Landmark ▲/▼ Elevation at 210m (hidden at 420m & when done), MinimapCanvas MMB Zoom Toggle & micro-hint
+	m.missions.set_minimap_zoom(210.0)
+	mc30.p_y = 0.0
+	var lm32_saved_y: float = 0.3
+	var lm32_saved_done: bool = false
+	if not m.missions.landmark_goals.is_empty():
+		lm32_saved_y = (m.missions.landmark_goals[0]["pos"] as Vector3).y
+		lm32_saved_done = bool(m.missions.landmark_goals[0]["done"])
+		m.missions.landmark_goals[0]["pos"].y = 12.0
+		m.missions.landmark_goals[0]["done"] = false
+		if not Helpers.check(self, not bool(m.missions.landmark_goals[0]["done"]) and mc30.get_marker_elev_badge(m.missions.landmark_goals[0]["pos"].y, true) == "▲", "Rooftop Landmark (done=false) must show ▲ at 210m"): return
+		m.missions.set_minimap_zoom(420.0)
+		if not Helpers.check(self, mc30.get_marker_elev_badge(m.missions.landmark_goals[0]["pos"].y, true) == "", "Rooftop Landmark elev badge must hide at 420m"): return
+		m.missions.set_minimap_zoom(210.0)
+		m.missions.landmark_goals[0]["done"] = true
+		var lm32_drawn_badge: String = "" if bool(m.missions.landmark_goals[0]["done"]) else mc30.get_marker_elev_badge(m.missions.landmark_goals[0]["pos"].y, true)
+		if not Helpers.check(self, lm32_drawn_badge == "", "Completed Landmark (done=true) must hide radar elev badge"): return
+		m.missions.landmark_goals[0]["pos"].y = lm32_saved_y
+		m.missions.landmark_goals[0]["done"] = lm32_saved_done
+
+	var wp32_pos := Vector3(32.0, 4.0, -28.0)
+	m.missions.set_waypoint(wp32_pos)
+	var wp32_before: Vector3 = m.missions.waypoint_pos
+	m.action_lock = 0.0
+	var mmb32 := InputEventMouseButton.new()
+	mmb32.button_index = MOUSE_BUTTON_MIDDLE
+	mmb32.pressed = true
+	mmb32.position = Vector2(40.0, 40.0)
+	mc30._gui_input(mmb32)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and m.missions.has_waypoint and m.missions.waypoint_pos.is_equal_approx(wp32_before) and is_equal_approx(m.action_lock, 0.0), "MinimapCanvas MMB must toggle 210 -> 420 without modifying Waypoint or action_lock"): return
+	mc30._gui_input(mmb32)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and m.missions.has_waypoint and m.missions.waypoint_pos.is_equal_approx(wp32_before), "MinimapCanvas second MMB must toggle 420 -> 210"): return
+	m.missions.clear_waypoint()
 
 	# Restore clean state
 	m.pause_menu.toggle_open(false)

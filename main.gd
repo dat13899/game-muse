@@ -2644,6 +2644,61 @@ func _capture() -> void:
 		cam.look_at(cam_look_pos, Vector3.UP)
 		for _w in 12:
 			await get_tree().process_frame
+	elif pose_env == "sprint32_minimap_mmb_lm":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 166; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 116.0; ramen_cd = 0.0; score = 7450; combo_hits = 15; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 7450; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var roof_lm32 := Vector3(55.0, 14.0, -45.0)
+		if missions and not missions.landmark_goals.is_empty():
+			var found_lm32 := false
+			for lm32 in missions.landmark_goals:
+				var lp32: Vector3 = lm32.get("pos", Vector3.ZERO)
+				if not bool(lm32.get("done", false)) and lp32.y >= 3.5:
+					roof_lm32 = lp32
+					found_lm32 = true
+					break
+			if not found_lm32:
+				missions.landmark_goals[0]["done"] = false
+				var bpos32: Vector3 = missions.landmark_goals[0].get("pos", Vector3(55.0, 0.3, -45.0))
+				roof_lm32 = Vector3(bpos32.x, 14.0, bpos32.z)
+				missions.landmark_goals[0]["pos"] = roof_lm32
+		if city:
+			var p_xz32 := city.find_clear_ground(Vector2(roof_lm32.x - 52.0, roof_lm32.z + 36.0), 0.0, 14.0)
+			var p_fy32 := city.get_floor_height(p_xz32.x, p_xz32.y, 0.25)
+			char_pos = Vector3(p_xz32.x, p_fy32, p_xz32.y)
+			hero.position = char_pos
+		if missions:
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+			missions.update_missions(0.016, char_pos, Vector2(0, -1), enemies.get_minimap_markers() if enemies else [])
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		var mc32 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		if mc32:
+			mc32.clear_radar_pings()
+			var lm_proj32 := mc32.world_to_minimap(Vector2(roof_lm32.x, roof_lm32.z))
+			var lm_pt32: Vector2 = lm_proj32["pos"] if bool(lm_proj32["inside"]) else lm_proj32["clamped"]
+			var mm32 := InputEventMouseMotion.new()
+			var win_pt32: Vector2 = get_viewport().get_final_transform() * (mc32.get_global_rect().position + lm_pt32 + Vector2(5.0, -4.0))
+			mm32.position = win_pt32
+			mm32.global_position = win_pt32
+			get_viewport().push_input(mm32)
+		for _w2 in 16:
+			await get_tree().process_frame
+			if mc32 and mc32.hover_active:
+				break
 	else:
 		for i in 25:
 			await get_tree().process_frame
