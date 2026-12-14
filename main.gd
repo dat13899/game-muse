@@ -196,6 +196,7 @@ func _ready() -> void:
 		missions.set_minimap_ramen_pos(city.ramen_pos)
 	missions.set_enemy_counts(0, enemies.total_enemies)
 	missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
+	_ping_boss_spawns(true)
 	wave_start_ms = Time.get_ticks_msec()
 	_load_records()
 	pause_menu.set_language(lang_code)
@@ -571,9 +572,7 @@ func _gain_exp(amount: int, pos: Vector3) -> void:
 		hp = max_hp; ck = max_ck
 		if vfx:
 			vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 3.6, 0.55)
-		if sfx:
-			sfx.play("mission_done", 0.0, -4.0)
-			sfx.trigger_bgm_duck(0.9, -3.0)
+		_play_fanfare("mission_done")
 		if missions:
 			if lv == 3:
 				var seal_fb := "Hokage Seal (Lv.3+): -20% Kunai CD & +0.04s Parry!" if lang_code == "en" else "Ấn Ký Hokage (Lv.3+): -20% hồi Kunai/TP & +0.04s Parry!"
@@ -592,6 +591,25 @@ func _show_wave_mod_toast() -> void:
 	var msg := (pause_menu.tr_loc("TOAST_WAVE_MOD", fb) % [enemies.wave_level, m_name, m_desc]) if pause_menu else fb
 	missions.show_toast(msg, Color.from_string(str(mod.get("hex", "#ffaa3b")), Color(1.0, 0.68, 0.25)))
 
+func _play_fanfare(sfx_name: String, duck_sec: float = 0.9, duck_db: float = -3.0, vol_db: float = -4.0, pitch_var: float = 0.0) -> void:
+	if not sfx:
+		return
+	sfx.play(sfx_name, pitch_var, vol_db)
+	sfx.trigger_bgm_duck(duck_sec, duck_db)
+
+func _ping_boss_spawns(clear_first: bool = true) -> void:
+	if not missions or not missions.minimap_widget:
+		return
+	var mc := missions.minimap_widget as MissionSystem.MinimapCanvas
+	if clear_first:
+		mc.clear_radar_pings()
+	if not enemies:
+		return
+	for em in enemies.get_minimap_markers():
+		if bool(em.get("is_boss", false)):
+			var b_xz: Vector2 = em["pos"]
+			mc.trigger_radar_ping(Vector3(b_xz.x, 0.0, b_xz.y), Color(1.0, 0.25, 0.2), 1.2)
+
 func _start_wave(next_wave: int = -1) -> void:
 	if not enemies:
 		return
@@ -601,8 +619,7 @@ func _start_wave(next_wave: int = -1) -> void:
 	if missions:
 		missions.set_enemy_counts(0, enemies.total_enemies)
 		missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
-		if missions.minimap_widget:
-			(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
+		_ping_boss_spawns(true)
 
 func _connect_gameplay_signals() -> void:
 	pause_menu.new_wave_requested.connect(func():
@@ -691,13 +708,14 @@ func _connect_gameplay_signals() -> void:
 		_gain_exp(40, p)
 	)
 	missions.all_missions_completed.connect(func():
-		if sfx:
-			sfx.play("mission_done", 0.0, -4.0)
-			sfx.trigger_bgm_duck(0.9, -3.0)
+		_play_fanfare("mission_done")
 	)
 	missions.waypoint_changed.connect(func(active: bool, pos: Vector3):
-		if active and vfx:
-			vfx.spawn_shockwave(pos + Vector3(0.0, 0.25, 0.0), Color(0.25, 0.95, 1.0), 4.2, 0.45)
+		if active:
+			if vfx:
+				vfx.spawn_shockwave(pos + Vector3(0.0, 0.25, 0.0), Color(0.25, 0.95, 1.0), 4.2, 0.45)
+			if missions and missions.minimap_widget:
+				(missions.minimap_widget as MissionSystem.MinimapCanvas).trigger_radar_ping(pos, Color(0.25, 0.95, 1.0), 1.1)
 		if sfx:
 			sfx.play("pickup", 0.03, -10.0, 1.18 if active else 0.88)
 	)
@@ -728,9 +746,7 @@ func _connect_gameplay_signals() -> void:
 			var w_lv := enemies.wave_level if enemies else 1
 			_record_run(score, w_lv, maxi(parry_streak, run_best_streak), rnk)
 			missions.show_toast(("WAVE %d CLEARED! Rank %s | %d pts" if lang_code == "en" else "DỌN SẠCH ĐỢT %d! Rank %s | %d điểm") % [enemies.wave_level, rnk, score], Color(0.45, 1.0, 0.65))
-			if sfx:
-				sfx.play("mission_done", 0.0, -3.5)
-				sfx.trigger_bgm_duck(0.9, -3.0)
+			_play_fanfare("mission_done", 0.9, -3.0, -3.5)
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
 				pause_menu.show_screen("victory", format_records_summary("victory", rnk))
 		else:
@@ -763,9 +779,7 @@ func _connect_gameplay_signals() -> void:
 			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
 			if missions.minimap_widget:
 				(missions.minimap_widget as MissionSystem.MinimapCanvas).trigger_radar_ping(pos, Color(1.0, 0.46, 0.12), 1.6)
-		if sfx:
-			sfx.play("phase2_roar", 0.03, -2.5)
-			sfx.trigger_bgm_duck(1.4, SfxManager.BGM_EVENT_DUCK_DB)
+		_play_fanfare("phase2_roar", 1.4, SfxManager.BGM_EVENT_DUCK_DB, -2.5, 0.03)
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
@@ -2232,6 +2246,52 @@ func _capture() -> void:
 		for _w2 in 24:
 			await get_tree().process_frame
 			if mc22 and not mc22.radar_pings.is_empty() and float(mc22.radar_pings[0]["t"]) >= 0.42:
+				break
+	elif pose_env == "sprint23_vi_ripples":
+		cam_mode = 0
+		cam_zoom = 0.80
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.24; cam_yaw_smooth = -0.24; cam_pitch = 0.44
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 104.0; ramen_cd = 0.0; score = 4680; combo_hits = 12; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 4680; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 90.0, city.ramen_pos.z - 48.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.25, -0.97).normalized()
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+		var boss_cap23: Dictionary = {}
+		if enemies:
+			var b_list23: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list23.is_empty():
+				boss_cap23 = b_list23[0]
+				var b_xz23: Vector2 = city.find_clear_ground(Vector2(char_pos.x + 28.0, char_pos.z - 42.0), 0.0, 8.0)
+				var b_fy23: float = city.get_floor_height(b_xz23.x, b_xz23.y, char_pos.y)
+				boss_cap23["pos"] = Vector3(b_xz23.x, b_fy23, b_xz23.y)
+				boss_cap23["node"].position = boss_cap23["pos"]
+				boss_cap23["facing"] = Vector2(char_pos.x - b_xz23.x, char_pos.z - b_xz23.y).normalized()
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		_ping_boss_spawns(true)
+		if missions:
+			var wp_xz23: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 16.0, char_pos.z - 22.0), 0.0, 8.0)
+			var wp_fy23: float = city.get_floor_height(wp_xz23.x, wp_xz23.y, char_pos.y)
+			missions.toggle_or_set_waypoint(Vector3(wp_xz23.x, wp_fy23, wp_xz23.y), false)
+		var mc23 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		for _w2 in 24:
+			await get_tree().process_frame
+			if mc23 and mc23.radar_pings.size() >= 2 and float(mc23.radar_pings[0]["t"]) >= 0.34:
 				break
 	else:
 		for i in 25:

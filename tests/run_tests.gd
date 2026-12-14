@@ -1237,7 +1237,39 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and not m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp"), "E2E Sprint 20 F5 cleanup failed"): return
-	if not Helpers.check(self, m.sfx.bgm_duck_t == 0.0 and not m.sfx.menu_ducked and mc.radar_pings.is_empty(), "E2E F5 must reset BGM ducking and radar pings"): return
+	var f5_bosses: Array = m.enemies.get_minimap_markers().filter(func(em: Dictionary) -> bool: return bool(em.get("is_boss", false)))
+	var f5_only_boss_spawn: bool = mc.radar_pings.size() == f5_bosses.size() and mc.radar_pings.all(func(rp: Dictionary) -> bool: return rp["color"].is_equal_approx(Color(1.0, 0.25, 0.2)) and is_equal_approx(float(rp["duration"]), 1.2))
+	if not Helpers.check(self, m.sfx.bgm_duck_t == 0.0 and not m.sfx.menu_ducked and f5_only_boss_spawn, "E2E F5 must reset BGM ducking, clear old pings, and trigger Wave 1 Boss spawn ripple"): return
+
+	# 30. Sprint 23: _play_fanfare(), Cyan Waypoint Ripple (KEY_G + Minimap Ping), & Wave Boss Spawn Ripple E2E
+	m.sfx.set_muted(false)
+	m.sfx.set_bgm_enabled(true)
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	m._play_fanfare("mission_done", 0.9, -3.0)
+	if not Helpers.check(self, m.sfx.bgm_duck_t >= 0.89 and m.sfx.bgm_player.volume_db <= -20.9, "E2E _play_fanfare must duck BGM to -21.0 dB"): return
+	m.sfx._process(0.95); m.sfx._process(0.30)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "E2E _play_fanfare BGM duck must recover to -18.0 dB"): return
+
+	mc.clear_radar_pings()
+	m.missions.clear_waypoint()
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and mc.radar_pings.size() == 1, "E2E KEY_G must set waypoint and trigger Minimap ripple"): return
+	if not Helpers.check(self, mc.radar_pings[0]["color"].is_equal_approx(Color(0.25, 0.95, 1.0)) and is_equal_approx(float(mc.radar_pings[0]["duration"]), 1.1), "E2E KEY_G waypoint ripple must be Cyan 1.1s"): return
+	mc.clear_radar_pings()
+
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mc.size * Vector2(0.82, 0.24))
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and mc.radar_pings.size() == 1, "E2E Minimap Ping must move waypoint and trigger Cyan ripple"): return
+	if not Helpers.check(self, mc.radar_pings[0]["color"].is_equal_approx(Color(0.25, 0.95, 1.0)) and is_equal_approx(float(mc.radar_pings[0]["duration"]), 1.1), "E2E Minimap Ping ripple must be Cyan 1.1s"): return
+
+	m._start_wave(2)
+	var e2e_w2_bosses: Array = m.enemies.get_minimap_markers().filter(func(em: Dictionary) -> bool: return bool(em.get("is_boss", false)))
+	if not Helpers.check(self, not e2e_w2_bosses.is_empty() and mc.radar_pings.size() == e2e_w2_bosses.size(), "E2E _start_wave(2) must clear Cyan ping and trigger Boss spawn ripple"): return
+	if not Helpers.check(self, mc.radar_pings.all(func(rp: Dictionary) -> bool: return rp["color"].is_equal_approx(Color(1.0, 0.25, 0.2)) and is_equal_approx(float(rp["duration"]), 1.2)), "E2E Wave Boss spawn ripple must be red 1.2s"): return
+	mc.clear_radar_pings()
+	m.missions.clear_waypoint()
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

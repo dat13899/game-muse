@@ -828,6 +828,36 @@ func _test_unit(m: Node) -> void:
 	m.max_hp = 100.0 + float(m.lv - 1) * 15.0; m.max_ck = 100.0 + float(m.lv - 1) * 15.0
 	m.hp = m.max_hp; m.ck = m.max_ck; m.score = 0; m.last_wave_rank = "-"
 
+	# Sprint 23: _play_fanfare(), Cyan Waypoint Minimap Ripple & Wave Boss Spawn Ripple
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	m._play_fanfare("mission_done")
+	if not Helpers.check(self, m.sfx.bgm_duck_t >= 0.89 and m.sfx.bgm_player.volume_db <= -20.9, "_play_fanfare default must duck BGM by -3.0 dB for 0.9s"): return
+	m.sfx._process(0.95); m.sfx._process(0.30)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "_play_fanfare BGM duck must recover to -18.0 dB"): return
+	m._play_fanfare("mission_done", 0.5, -5.0)
+	if not Helpers.check(self, is_equal_approx(m.sfx.bgm_duck_t, 0.5) and m.sfx.bgm_player.volume_db <= -22.9, "_play_fanfare custom args must duck BGM by -5.0 dB for 0.5s"): return
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+
+	mc21.clear_radar_pings()
+	m.missions.clear_waypoint()
+	var wp23 := Vector3(m.char_pos.x + 28.0, 0.3, m.char_pos.z - 22.0)
+	m.missions.toggle_or_set_waypoint(wp23, false)
+	if not Helpers.check(self, mc21.radar_pings.size() == 1, "Setting Cyan Waypoint must trigger 1 Minimap radar ripple"): return
+	var wp_rp23: Dictionary = mc21.radar_pings[0]
+	if not Helpers.check(self, wp_rp23["color"].is_equal_approx(Color(0.25, 0.95, 1.0)) and is_equal_approx(float(wp_rp23["duration"]), 1.1), "Waypoint ripple must use Cyan color and 1.1s duration"): return
+	m.missions.toggle_or_set_waypoint(wp23, true)
+	if not Helpers.check(self, mc21.radar_pings.size() == 1, "Clearing Cyan Waypoint must not append a new radar ripple"): return
+
+	mc21.trigger_radar_ping(Vector3(10.0, 0.0, 10.0), Color(1.0, 0.46, 0.12), 1.6)
+	m._start_wave(2)
+	var bosses_w2: Array = m.enemies.get_minimap_markers().filter(func(em: Dictionary) -> bool: return bool(em.get("is_boss", false)))
+	if not Helpers.check(self, not bosses_w2.is_empty() and mc21.radar_pings.size() == bosses_w2.size(), "_start_wave must clear stale pings first and trigger Boss spawn ripples"): return
+	for rp23 in mc21.radar_pings:
+		if not Helpers.check(self, rp23["color"].is_equal_approx(Color(1.0, 0.25, 0.2)) and is_equal_approx(float(rp23["duration"]), 1.2), "Wave Boss spawn ripple must use red Color(1.0, 0.25, 0.2) and 1.2s duration"): return
+	if not Helpers.check(self, mc21.radar_pings[0]["xz"].is_equal_approx(bosses_w2[0]["pos"]), "Wave Boss spawn ripple XZ must match active Boss position"): return
+	mc21.clear_radar_pings()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

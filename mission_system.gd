@@ -313,7 +313,8 @@ class MinimapCanvas extends Control:
 			if u > 0.18:
 				var u2 := clampf((u - 0.18) / 0.82, 0.0, 1.0)
 				var r2 := lerpf(6.0, 26.0, 1.0 - pow(1.0 - u2, 2.0))
-				draw_arc(pt, r2, 0.0, TAU, 28, Color(1.0, 0.92, 0.45, (1.0 - u2) * 0.80), 1.6, true)
+				var inner_col := col.lightened(0.40)
+				draw_arc(pt, r2, 0.0, TAU, 28, Color(inner_col.r, inner_col.g, inner_col.b, (1.0 - u2) * 0.80), 1.6, true)
 
 		var font := get_theme_default_font()
 		if font == null:
