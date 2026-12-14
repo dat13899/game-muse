@@ -161,12 +161,16 @@ const PHOTO_POSES: Array[Dictionary] = [
 	{"id": "wave", "key": "PHOTO_POSE_WAVE", "en": "Wave", "vi": "Vẫy tay"},
 	{"id": "taijutsu", "key": "PHOTO_POSE_TAIJUTSU", "en": "Taijutsu", "vi": "Thể thuật"},
 ]
+const PHOTO_MOODS: Array[String] = ["noon", "golden", "dusk"]
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
 var sun: DirectionalLight3D
 var _base_sun_yaw_deg: float = 0.0
 var _base_sun_pitch_deg: float = -46.0
+var _base_sun_color: Color = Color(1.0, 0.97, 0.92)
+var _base_sun_energy: float = 0.98
+var _base_ambient_color: Color = Color(0.74, 0.80, 0.88)
 var world_env: WorldEnvironment
 var cam_mode := 0
 var cam_zoom := 1.0
@@ -198,6 +202,7 @@ var photo_look_idx: int = -1
 var photo_pose_idx: int = 0
 var photo_sun_offset_deg: float = 0.0
 var photo_sun_pitch_deg: float = -45.0
+var photo_mood_idx: int = 0
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -306,6 +311,7 @@ func set_hud_visible(on: bool) -> void:
 		cam_fov_deg = CAM_DEFAULT_FOV
 		photo_sun_offset_deg = 0.0
 		photo_sun_pitch_deg = _base_sun_pitch_deg
+		photo_mood_idx = 0
 		_sync_photo_sun()
 		if cam:
 			cam.fov = cam_fov_deg
@@ -325,9 +331,44 @@ func set_photo_grid(on: bool) -> void:
 		missions.set_photo_grid_visible(on)
 
 func _sync_photo_sun() -> void:
+	var mood: String = get_photo_mood_name()
 	if sun:
 		sun.rotation_degrees.x = photo_sun_pitch_deg
 		sun.rotation_degrees.y = _base_sun_yaw_deg + photo_sun_offset_deg
+		if mood == "golden":
+			sun.light_color = Color(1.0, 0.78, 0.48)
+			sun.light_energy = _base_sun_energy * 1.15
+		elif mood == "dusk":
+			sun.light_color = Color(0.62, 0.76, 1.0)
+			sun.light_energy = _base_sun_energy * 0.78
+		else:
+			sun.light_color = _base_sun_color
+			sun.light_energy = _base_sun_energy
+	if world_env and world_env.environment:
+		if mood == "golden":
+			world_env.environment.ambient_light_color = Color(0.58, 0.42, 0.34)
+		elif mood == "dusk":
+			world_env.environment.ambient_light_color = Color(0.28, 0.38, 0.56)
+		else:
+			world_env.environment.ambient_light_color = _base_ambient_color
+
+func get_photo_mood_name() -> String:
+	return PHOTO_MOODS[photo_mood_idx]
+
+func set_photo_mood(idx: int) -> void:
+	var n := PHOTO_MOODS.size()
+	var next_idx := ((idx % n) + n) % n
+	if next_idx > 0 and hud_visible:
+		return
+	photo_mood_idx = next_idx
+	_sync_photo_sun()
+	if photo_grid:
+		_sync_photo_lens()
+
+func cycle_photo_mood() -> void:
+	if hud_visible:
+		return
+	set_photo_mood(photo_mood_idx + 1)
 
 func set_photo_dof(on: bool) -> void:
 	if on and hud_visible:
@@ -354,7 +395,7 @@ func _sync_photo_lens() -> void:
 	if not missions:
 		return
 	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops, get_photo_letterbox_name(), photo_vignette)
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops, get_photo_letterbox_name(), photo_vignette, get_photo_mood_name())
 
 func set_photo_vignette(on: bool) -> void:
 	if on and hud_visible:
@@ -1136,6 +1177,7 @@ func _connect_gameplay_signals() -> void:
 		cam_pan_offset = Vector2.ZERO
 		photo_sun_offset_deg = 0.0
 		photo_sun_pitch_deg = _base_sun_pitch_deg
+		photo_mood_idx = 0
 		_sync_photo_sun()
 		if sfx:
 			sfx.set_menu_ducked(true)
@@ -1322,6 +1364,7 @@ func _build_environment() -> void:
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.74, 0.80, 0.88)
+	_base_ambient_color = env.ambient_light_color
 	env.ambient_light_energy = 0.52
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.adjustment_enabled = false
@@ -1344,6 +1387,8 @@ func _build_environment() -> void:
 	photo_sun_pitch_deg = _base_sun_pitch_deg
 	sun.light_color = Color(1.0, 0.97, 0.92)
 	sun.light_energy = 0.98
+	_base_sun_color = sun.light_color
+	_base_sun_energy = sun.light_energy
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.80
 	sun.shadow_blur = 0.35
@@ -1625,12 +1670,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			apply_photo_angle(event.keycode - KEY_1)
 		elif event.keycode == KEY_Y and not hud_visible and not get_tree().paused:
 			cycle_photo_pose()
+		elif event.keycode == KEY_U and not hud_visible and not get_tree().paused:
+			cycle_photo_mood()
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			cam_pan_offset = Vector2.ZERO
 			photo_sun_offset_deg = 0.0
 			photo_sun_pitch_deg = _base_sun_pitch_deg
+			photo_mood_idx = 0
 			_sync_photo_sun()
 			if cam:
 				cam.fov = cam_fov_deg
@@ -3712,7 +3760,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn" or pose_env == "sprint59_photo_pan" or pose_env == "sprint60_photo_sun" or pose_env == "sprint61_photo_sun_elev":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn" or pose_env == "sprint59_photo_pan" or pose_env == "sprint60_photo_sun" or pose_env == "sprint61_photo_sun_elev" or pose_env == "sprint62_photo_mood":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3820,6 +3868,20 @@ func _capture() -> void:
 			photo_sun_offset_deg = 135.0
 			photo_sun_pitch_deg = -14.0
 			_sync_photo_sun()
+			_update_camera(0.016)
+		elif pose_env == "sprint62_photo_mood":
+			set_photo_look(0, false)
+			apply_photo_angle(0, false)
+			set_photo_pose(1, true)
+			if hero:
+				var yaw_62 := wrapf(cam_yaw + PI - 0.35, -PI, PI)
+				hero.rotation.y = yaw_62
+				hero.current_yaw = yaw_62
+				hero.prev_yaw = yaw_62
+				facing_dir = Vector2(-sin(yaw_62), -cos(yaw_62))
+			photo_sun_offset_deg = 135.0
+			photo_sun_pitch_deg = -14.0
+			set_photo_mood(1)
 			_update_camera(0.016)
 		set_photo_grid(true)
 		for _w2 in 4:

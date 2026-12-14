@@ -1153,7 +1153,7 @@ func set_letterbox_mode(mode: String) -> void:
 		toast_label.offset_top = ty
 		toast_label.offset_bottom = ty + 40.0
 
-func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0, letterbox_mode: String = "off", vignette_on: bool = false) -> void:
+func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0, letterbox_mode: String = "off", vignette_on: bool = false, mood_name: String = "noon") -> void:
 	if not is_instance_valid(photo_overlay):
 		return
 	var roll_i := int(roundf(roll_deg))
@@ -1165,6 +1165,8 @@ func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: b
 		txt += " · DoF"
 	if filter_name != "" and filter_name != "normal":
 		txt += " · " + filter_name.capitalize()
+	if mood_name != "" and mood_name != "noon":
+		txt += " · " + mood_name.capitalize()
 	if ev_stops != 0:
 		var ev_abs := absf(float(ev_stops) * 0.25)
 		txt += " · %s%s EV" % ["+" if ev_stops > 0 else "-", String.num(ev_abs, 2)]

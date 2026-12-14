@@ -2013,6 +2013,30 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "Sprint 61 set_hud_visible(true) must reset sun pitch"): return
 
+	# Sprint 62: Photo Mode Time-of-Day Mood [U] & Reset [C]
+	if not Helpers.check(self, m.PHOTO_MOODS.size() == 3 and m.get_photo_mood_name() == "noon" and m.photo_mood_idx == 0, "Sprint 62 PHOTO_MOODS default mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "· [U] Mood" in m.rpg_hud.help_label.text, "Sprint 62 [F1] EN help must include · [U] Mood"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "· [U] Ánh sáng" in m.rpg_hud.help_label.text, "Sprint 62 [F1] VI help must include · [U] Ánh sáng"): return
+	m.set_photo_mood(1)
+	if not Helpers.check(self, m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color), "Sprint 62 set_photo_mood must ignore non-zero while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.cycle_photo_mood()
+	if not Helpers.check(self, m.photo_mood_idx == 1 and m.get_photo_mood_name() == "golden" and m.sun.light_color.is_equal_approx(Color(1.0, 0.78, 0.48)) and is_equal_approx(m.sun.light_energy, m._base_sun_energy * 1.15) and m.world_env.environment.ambient_light_color.is_equal_approx(Color(0.58, 0.42, 0.34)) and "· Golden" in m.missions.photo_overlay.lens_text, "Sprint 62 cycle_photo_mood -> golden mismatch"): return
+	m.cycle_photo_mood()
+	if not Helpers.check(self, m.photo_mood_idx == 2 and m.get_photo_mood_name() == "dusk" and m.sun.light_color.is_equal_approx(Color(0.62, 0.76, 1.0)) and is_equal_approx(m.sun.light_energy, m._base_sun_energy * 0.78) and m.world_env.environment.ambient_light_color.is_equal_approx(Color(0.28, 0.38, 0.56)) and "· Dusk" in m.missions.photo_overlay.lens_text, "Sprint 62 cycle_photo_mood -> dusk mismatch"): return
+	m.cycle_photo_mood()
+	if not Helpers.check(self, m.photo_mood_idx == 0 and m.get_photo_mood_name() == "noon" and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color) and not ("Golden" in m.missions.photo_overlay.lens_text) and not ("Dusk" in m.missions.photo_overlay.lens_text), "Sprint 62 cycle_photo_mood -> noon mismatch"): return
+	m.set_photo_mood(1)
+	m.pause_menu.toggle_open(true)
+	if not Helpers.check(self, m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color), "Sprint 62 PauseMenu open must reset photo mood"): return
+	m.pause_menu.toggle_open(false)
+	m.set_photo_mood(2)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy), "Sprint 62 set_hud_visible(true) must reset photo mood"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

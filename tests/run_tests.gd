@@ -3023,5 +3023,72 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "E2E Sprint 61 KEY_F5 must reset sun pitch"): return
 
+	# E2E Sprint 62: Photo Mode Time-of-Day Mood [U] & Reset [C]
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color), "E2E Sprint 62 KEY_U while HUD visible must keep mood at noon"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_T, false)
+	await process_frame
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and m.photo_mood_idx == 1 and m.get_photo_mood_name() == "golden" and m.sun.light_color.is_equal_approx(Color(1.0, 0.78, 0.48)) and is_equal_approx(m.sun.light_energy, m._base_sun_energy * 1.15) and m.world_env.environment.ambient_light_color.is_equal_approx(Color(0.58, 0.42, 0.34)) and "Golden" in m.missions.photo_overlay.lens_text, "E2E Sprint 62 KEY_U #1 must set golden mood"): return
+
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_mood_idx == 2 and m.get_photo_mood_name() == "dusk" and m.sun.light_color.is_equal_approx(Color(0.62, 0.76, 1.0)) and is_equal_approx(m.sun.light_energy, m._base_sun_energy * 0.78) and m.world_env.environment.ambient_light_color.is_equal_approx(Color(0.28, 0.38, 0.56)) and "Dusk" in m.missions.photo_overlay.lens_text, "E2E Sprint 62 KEY_U #2 must set dusk mood"): return
+
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_mood_idx == 0 and m.get_photo_mood_name() == "noon" and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color) and not ("Golden" in m.missions.photo_overlay.lens_text) and not ("Dusk" in m.missions.photo_overlay.lens_text), "E2E Sprint 62 KEY_U #3 must wrap back to noon"): return
+
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	send_key_state.call(KEY_C, false)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color), "E2E Sprint 62 KEY_C must reset photo mood to noon"): return
+
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color), "E2E Sprint 62 KEY_H exit must reset photo mood"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_U, true)
+	await process_frame
+	send_key_state.call(KEY_U, false)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color), "E2E Sprint 62 KEY_F5 must reset photo mood"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
