@@ -29,6 +29,7 @@ var _card_style: StyleBoxFlat
 var card_hovered := false
 var legend_hovered := false
 var minimap_ramen_pos := Vector3.ZERO
+var updraft_positions: Array[Vector3] = []
 var mission_label: RichTextLabel
 var minimap_legend: RichTextLabel
 var toast_label: Label
@@ -130,6 +131,7 @@ class MinimapCanvas extends Control:
 	var landmarks_ref: Array = []
 	var enemies_ref: Array[Vector2] = []
 	var enemy_markers_ref: Array[Dictionary] = []
+	var updraft_positions_ref: Array[Vector3] = []
 	var ramen_pos := Vector3.ZERO
 	var has_ramen := false
 	var waypoint_pos := Vector3.ZERO
@@ -284,6 +286,19 @@ class MinimapCanvas extends Control:
 		if not best_boss.is_empty():
 			return best_boss
 
+		var best_up_px := HOVER_SNAP_RADIUS_PX + 0.001
+		var best_up: Dictionary = {}
+		var up_name := _tr_snap("MINIMAP_SNAP_UPDRAFT", "Updraft Pad" if lang_code == "en" else "Luồng Phong Độn")
+		for upos in updraft_positions_ref:
+			var proj := world_to_minimap(Vector2(upos.x, upos.z))
+			var pt: Vector2 = proj["pos"] if bool(proj["inside"]) else proj["clamped"]
+			var px := local_pos.distance_to(pt)
+			if px <= HOVER_SNAP_RADIUS_PX and px < best_up_px:
+				best_up_px = px
+				best_up = _make_snap_result("updraft", up_name, pt, upos, Color(0.22, 0.96, 1.0, 0.96), px, upos.y >= ROOF_Y_THRESHOLD)
+		if not best_up.is_empty() and best_up_px <= 5.0:
+			return best_up
+
 		var best_scroll_px := HOVER_SNAP_RADIUS_PX + 0.001
 		var best_scroll: Dictionary = {}
 		var s_name := _tr_snap("MINIMAP_SNAP_SCROLL", "Scroll" if lang_code == "en" else "Bí Kíp")
@@ -323,6 +338,9 @@ class MinimapCanvas extends Control:
 				best_lm = _make_snap_result("landmark", lm_name, pt, lpos, Color(0.24, 0.94, 1.0, 0.96), px, lm_roof)
 		if not best_lm.is_empty():
 			return best_lm
+
+		if not best_up.is_empty():
+			return best_up
 
 		var w := minimap_to_world(local_pos)
 		return {
@@ -672,6 +690,22 @@ class MinimapCanvas extends Control:
 		var font := get_theme_default_font()
 		if font == null:
 			font = ThemeDB.fallback_font
+
+		for upos in updraft_positions_ref:
+			var u_proj := world_to_minimap(Vector2(upos.x, upos.z))
+			var u_inside := bool(u_proj["inside"])
+			var u_pt: Vector2 = u_proj["pos"] if u_inside else u_proj["clamped"]
+			var u_alpha := 0.95 if u_inside else 0.72
+			draw_colored_polygon(PackedVector2Array([
+				u_pt + Vector2(0.0, -5.6), u_pt + Vector2(4.6, 1.0),
+				u_pt + Vector2(0.0, 4.6), u_pt + Vector2(-4.6, 1.0)
+			]), Color(0.03, 0.16, 0.24, 0.92 * u_alpha))
+			draw_colored_polygon(PackedVector2Array([
+				u_pt + Vector2(0.0, -4.0), u_pt + Vector2(3.1, 0.8),
+				u_pt + Vector2(0.0, 3.0), u_pt + Vector2(-3.1, 0.8)
+			]), Color(0.22, 0.96, 1.0, u_alpha))
+			if u_inside:
+				_draw_elev_triangle(u_pt, get_marker_elev_badge(upos.y, true), Color(0.22, 0.96, 1.0, u_alpha))
 
 		if has_ramen:
 			var ra := get_marker_alpha("ramen")
@@ -1201,6 +1235,16 @@ func set_minimap_ramen_pos(pos: Vector3) -> void:
 		var mc := minimap_widget as MinimapCanvas
 		mc.ramen_pos = pos
 		mc.has_ramen = true
+		mc.queue_redraw()
+
+func set_updraft_positions(positions: Array) -> void:
+	updraft_positions.clear()
+	for p in positions:
+		if p is Vector3:
+			updraft_positions.append(p)
+	if minimap_widget:
+		var mc := minimap_widget as MinimapCanvas
+		mc.updraft_positions_ref = updraft_positions
 		mc.queue_redraw()
 
 func get_minimap_radius() -> float:

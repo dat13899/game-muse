@@ -2628,6 +2628,28 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(float(pad88["cd"]), 0.0), "Sprint 88 updraft cooldown must expire after 0.5s"): return
 	m.vfx.cleanup()
 
+	# Sprint 89: Chakra Updraft Minimap Markers, Tooltip EN/VI & Rising Ring Cue
+	var mc89 = m.missions.minimap_widget
+	if not Helpers.check(self, mc89 != null and m.missions.updraft_positions.size() == m._updraft_pads.size() and mc89.updraft_positions_ref.size() == m._updraft_pads.size(), "Sprint 89 must sync updraft positions to minimap"): return
+	var test_up_near := Vector3(mc89.p_xz.x + 25.0, 0.3, mc89.p_xz.y - 20.0)
+	var test_up_far := Vector3(mc89.p_xz.x + 1200.0, 10.0, mc89.p_xz.y - 1200.0)
+	m.missions.set_updraft_positions([test_up_near, test_up_far])
+	m.missions.set_minimap_zoom(210.0, false)
+	var p89_in: Dictionary = mc89.world_to_minimap(Vector2(test_up_near.x, test_up_near.z))
+	var p89_out: Dictionary = mc89.world_to_minimap(Vector2(test_up_far.x, test_up_far.z))
+	if not Helpers.check(self, bool(p89_in["inside"]) and not bool(p89_out["inside"]), "Sprint 89 updraft world_to_minimap must respect zoom & edge clamp"): return
+	mc89.hover_local = p89_in["pos"]
+	mc89.hover_active = true
+	m.missions.set_language("en")
+	var hi89_en: Dictionary = mc89.get_hover_info()
+	if not Helpers.check(self, str(hi89_en.get("snap_kind", "")) == "updraft" and "Updraft Pad" in str(hi89_en.get("label", "")), "Sprint 89 EN updraft tooltip mismatch"): return
+	m.missions.set_language("vi")
+	mc89.hover_local = p89_out["clamped"]
+	var hi89_vi: Dictionary = mc89.get_hover_info()
+	if not Helpers.check(self, str(hi89_vi.get("snap_kind", "")) == "updraft" and str(hi89_vi.get("snap_name", "")) == "Luồng Phong Độn" and "(Nóc)" in str(hi89_vi.get("label", "")), "Sprint 89 VI clamped/roof updraft tooltip mismatch"): return
+	mc89.clear_hover()
+	m._sync_updraft_minimap()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

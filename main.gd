@@ -1867,6 +1867,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_clear_clones()
 			for pad in _updraft_pads:
 				pad["cd"] = 0.0
+			_sync_updraft_minimap()
 			_start_wave(1)
 			_ensure_clear_spawn()
 		elif photo_frozen:
@@ -2789,6 +2790,50 @@ func _capture() -> void:
 			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f88, v_f88, cos(cam_yaw) * h_f88)
 			cam.look_at(cam_look_pos, Vector3.UP)
 		for _w88 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint89_updraft_minimap":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.40
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_pitch = 0.34
+		lv = 3; exp_cur = 120; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 112.0; score = 4350
+		if not _updraft_pads.is_empty():
+			var pad89: Dictionary = _updraft_pads[0]
+			var pad_pos89: Vector3 = pad89["pos"]
+			pad89["phase"] = 0.52
+			for yaw_c in [0.45, -0.45, 1.15, -1.15, 2.0, -2.0, PI]:
+				var h_c89 := cos(cam_pitch) * cam_dist_smooth
+				var v_c89 := sin(cam_pitch) * cam_dist_smooth
+				var c_try := pad_pos89 + Vector3(sin(yaw_c) * h_c89, v_c89, cos(yaw_c) * h_c89)
+				var m1 := pad_pos89.lerp(c_try, 0.5)
+				if not city.is_blocked(c_try.x, c_try.z, 1.6, 0.5) and not city.is_blocked(m1.x, m1.z, 1.4, 0.5):
+					cam_yaw = yaw_c; cam_yaw_smooth = yaw_c
+					break
+			facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw))
+			char_pos = pad_pos89 + Vector3(2.2, 0.0, 0.6)
+			char_pos.y = city.get_floor_height(char_pos.x, char_pos.z, 0.3)
+			_update_updraft_pads(0.016, false)
+			hero.abort_action()
+			hero.position = char_pos
+			hero.update_hero(0.05, facing_dir, 0.0, true, 0.0, false, false, false)
+			char_shadow.position = Vector3(char_pos.x + 0.12, char_pos.y + 0.02, char_pos.z + 0.10)
+			char_shadow.scale = Vector3.ONE
+			if missions and missions.minimap_widget:
+				missions.update_missions(0.016, char_pos, facing_dir, [])
+				var mc89 := missions.minimap_widget as MissionSystem.MinimapCanvas
+				var proj89 := mc89.world_to_minimap(Vector2(pad_pos89.x, pad_pos89.z))
+				mc89.hover_local = proj89["pos"] if bool(proj89["inside"]) else proj89["clamped"]
+				mc89.hover_active = true
+				mc89.queue_redraw()
+			cam_look_pos = pad_pos89 + Vector3(0.0, 0.9, 0.0)
+			var h_f89 := cos(cam_pitch) * cam_dist_smooth
+			var v_f89 := sin(cam_pitch) * cam_dist_smooth
+			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f89, v_f89, cos(cam_yaw) * h_f89)
+			cam.look_at(cam_look_pos, Vector3.UP)
+		for _w89 in 4:
 			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
@@ -4458,16 +4503,33 @@ func _build_updraft_pads() -> void:
 		mi.position = pos
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		_updraft_pads.append({"pos": pos, "node": mi, "cd": 0.0})
+		var ring2 := MeshInstance3D.new()
+		ring2.mesh = _updraft_mesh
+		ring2.material_override = _updraft_mat
+		ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring2.position = Vector3(0.0, 0.08, 0.0)
+		ring2.scale = Vector3(0.92, 0.92, 0.92)
+		mi.add_child(ring2)
+		_updraft_pads.append({"pos": pos, "node": mi, "ring2": ring2, "cd": 0.0, "phase": float(_updraft_pads.size()) * 0.25})
+	_sync_updraft_minimap()
 
 func _update_updraft_pads(dt: float, check_trigger: bool = true) -> bool:
 	var triggered := false
 	for pad in _updraft_pads:
 		pad["cd"] = maxf(0.0, float(pad["cd"]) - dt)
+		var phase := wrapf(float(pad.get("phase", 0.0)) + dt * 1.15, 0.0, 1.0)
+		pad["phase"] = phase
 		var nd: Variant = pad.get("node")
 		if is_instance_valid(nd):
 			var mi := nd as MeshInstance3D
 			mi.rotation.y = wrapf(mi.rotation.y + dt * 1.8, -PI, PI)
+			var r2_v: Variant = pad.get("ring2")
+			if is_instance_valid(r2_v):
+				var r2 := r2_v as MeshInstance3D
+				r2.position.y = lerpf(0.08, 1.35, phase)
+				var s2 := lerpf(0.92, 0.42, phase)
+				r2.scale = Vector3(s2, s2, s2)
+				r2.rotation.y = -mi.rotation.y * 1.4
 		if check_trigger and not triggered and float(pad["cd"]) <= 0.0:
 			var p: Vector3 = pad["pos"]
 			var d_xz := Vector2(char_pos.x - p.x, char_pos.z - p.z).length()
@@ -4496,6 +4558,14 @@ func _clear_updraft_pads() -> void:
 	_updraft_pads.clear()
 	_updraft_mesh = null
 	_updraft_mat = null
+
+func _sync_updraft_minimap() -> void:
+	if not missions:
+		return
+	var pts: Array[Vector3] = []
+	for pad in _updraft_pads:
+		pts.append(pad["pos"] as Vector3)
+	missions.set_updraft_positions(pts)
 
 func _spawn_clones() -> void:
 	_clear_clones()

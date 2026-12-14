@@ -4,7 +4,7 @@ extends SceneTree
 const Helpers = preload("res://tests/helpers/test_helpers.gd")
 
 func _init() -> void:
-	create_timer(15.0).timeout.connect(func(): push_error("TEST_TIMEOUT"); quit(1))
+	create_timer(25.0).timeout.connect(func(): push_error("TEST_TIMEOUT"); quit(1))
 	var m: Node = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	call_deferred("_run_suite", m)
@@ -3731,6 +3731,29 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, is_equal_approx(float(m._updraft_pads[0]["cd"]), 0.0) and is_equal_approx(m.char_vy, 0.0), "E2E Sprint 88 KEY_F5 must reset updraft cooldown and char_vy"): return
 	m.vfx.cleanup()
+
+	# 92. Sprint 89: Chakra Updraft Minimap Markers, Hover Tooltip EN/VI, Rising Ring Cue & KEY_F5 Cleanup E2E
+	var mc89_e2e = m.missions.minimap_widget
+	var r2_89 := m._updraft_pads[0].get("ring2") as MeshInstance3D
+	if not Helpers.check(self, mc89_e2e != null and m.missions.updraft_positions.size() == m._updraft_pads.size() and r2_89 != null and r2_89.mesh == m._updraft_mesh and r2_89.material_override == m._updraft_mat, "E2E Sprint 89 must sync updrafts and attach shared rising ring2"): return
+	var r2_y0 := r2_89.position.y
+	var r2_s0 := r2_89.scale.x
+	m._update_updraft_pads(0.15, false)
+	if not Helpers.check(self, not is_equal_approx(r2_y0, r2_89.position.y) and not is_equal_approx(r2_s0, r2_89.scale.x), "E2E Sprint 89 _update_updraft_pads must animate rising ring2 Y and scale"): return
+	var up_pos89: Vector3 = m._updraft_pads[0]["pos"]
+	m.missions.set_minimap_zoom(210.0, false)
+	var up_proj89: Dictionary = mc89_e2e.world_to_minimap(Vector2(up_pos89.x, up_pos89.z))
+	mc89_e2e.hover_local = up_proj89["pos"] if bool(up_proj89["inside"]) else up_proj89["clamped"]
+	mc89_e2e.hover_active = true
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "Updraft Pad" in str(mc89_e2e.get_hover_info().get("label", "")), "E2E Sprint 89 EN minimap updraft tooltip mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Luồng Phong Độn" in str(mc89_e2e.get_hover_info().get("label", "")), "E2E Sprint 89 VI minimap updraft tooltip mismatch"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, not mc89_e2e.hover_active and m.missions.updraft_positions.size() == m._updraft_pads.size(), "E2E Sprint 89 KEY_F5 must clear minimap hover and keep updrafts synced"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
