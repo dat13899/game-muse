@@ -3488,5 +3488,27 @@ func _run_suite(m: Node) -> void:
 	var b78_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b78_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b78_after_f5.get("phase2", false)), "E2E Sprint 78 KEY_F5 must reset stance_regen_delay and phase2"): return
 
+	# 82. Sprint 79: Boss Phase 2 Stance Regen Stalled HUD Cue E2E & KEY_F5 cleanup
+	var b79_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b79_e2e["hp"] = 180.0; b79_e2e["max_hp"] = 500.0; b79_e2e["phase2"] = true
+	b79_e2e["stance"] = 40.0; b79_e2e["broken_t"] = 0.0; b79_e2e["stance_grace_t"] = 0.0; b79_e2e["stance_flash_t"] = 0.0; b79_e2e["stance_regen_delay"] = 0.0; b79_e2e["state"] = "chase"
+	m.char_pos = (b79_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 4.0)
+	m.enemies._damage_enemy(b79_e2e, 5.0, Vector2(0, -1), 0.0, false, 10.0)
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, "ENRAGE · STALLED (" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 79 EN hit during Phase 2 regen must show ENRAGE · STALLED (X.Xs)"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "CUỒNG NỘ · KHỰNG (" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 79 VI hit during Phase 2 regen must show CUỒNG NỘ · KHỰNG (X.Xs)"): return
+	b79_e2e["stance_regen_delay"] = 0.0; b79_e2e["state"] = "chase"
+	m._update_hud()
+	if not Helpers.check(self, "CUỒNG NỘ · HỒI THẾ · " in m.rpg_hud.boss_stance_label.text and not ("KHỰNG" in m.rpg_hud.boss_stance_label.text), "E2E Sprint 79 HUD must switch to HỒI THẾ when stance_regen_delay <= 0"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b79_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b79_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b79_after_f5.get("phase2", false)) and not ("KHỰNG" in m.rpg_hud.boss_stance_label.text) and not ("STALLED" in m.rpg_hud.boss_stance_label.text), "E2E Sprint 79 KEY_F5 must reset stance_regen_delay, phase2, and clear STALLED/KHỰNG"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

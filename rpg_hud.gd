@@ -286,6 +286,8 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 				boss_stance_label.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96).lerp(Color(1.0, 0.94, 0.45), cue_w))
 			else:
 				var regen_active := bool(boss_info.get("stance_regen_active", false))
+				var regen_delay := float(boss_info.get("stance_regen_delay", 0.0))
+				var regen_stalled := is_p2 and flash_t <= 0.0 and not regen_active and regen_delay > 0.0 and st_val < st_max
 				if bs_fill:
 					bs_fill.bg_color = Color(1.0, 0.72, 0.16) if (flash_t <= 0.0 and regen_active) else EnemyManager.compute_grace_bar_color(0.0, flash_t)
 				if bp_style:
@@ -294,9 +296,24 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 					else:
 						bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
 				var st_fmt := ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
-				var state_prefix := ("VULNERABLE! · " if en else "MỞ THẾ! · ") if flash_t > 0.0 else (("REGEN · " if en else "HỒI THẾ · ") if regen_active else "")
+				var state_prefix := ""
+				if flash_t > 0.0:
+					state_prefix = "VULNERABLE! · " if en else "MỞ THẾ! · "
+				elif regen_active:
+					state_prefix = "REGEN · " if en else "HỒI THẾ · "
+				elif regen_stalled:
+					state_prefix = ("STALLED (%.1fs) · " if en else "KHỰNG (%.1fs) · ") % regen_delay
 				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + state_prefix + st_fmt) if is_p2 else (state_prefix + st_fmt)
-				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.42) if flash_t > 0.0 else (Color(1.0, 0.78, 0.26) if regen_active else (Color(1.0, 0.56, 0.24) if is_p2 else Color(1.0, 0.82, 0.48))))
+				var lbl_col := Color(1.0, 0.82, 0.48)
+				if flash_t > 0.0:
+					lbl_col = Color(1.0, 0.96, 0.42)
+				elif regen_active:
+					lbl_col = Color(1.0, 0.78, 0.26)
+				elif regen_stalled:
+					lbl_col = Color(0.68, 0.92, 1.0)
+				elif is_p2:
+					lbl_col = Color(1.0, 0.56, 0.24)
+				boss_stance_label.add_theme_color_override("font_color", lbl_col)
 	if hp_bar:
 		hp_bar.max_value = max_hp; hp_bar.value = hp
 		hp_label.text = "%d / %d" % [int(ceilf(hp)), int(max_hp)]

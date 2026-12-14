@@ -2408,6 +2408,31 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, ri78.size() == 1 and is_equal_approx(float(b78["stance"]), 16.0), "Sprint 78 consecutive 2nd hit must not double-trigger boss_regen_interrupted or +4 bonus chip"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 79: Boss Phase 2 Stance Regen Stalled HUD Cue (STALLED (X.Xs) / KHỰNG (X.Xs) -> REGEN / HỒI THẾ -> clear on full stance)
+	var b79: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b79["hp"] = 180.0; b79["max_hp"] = 500.0; b79["phase2"] = true
+	b79["broken_t"] = 0.0; b79["stance_grace_t"] = 0.0; b79["stance_flash_t"] = 0.0; b79["stance_regen_delay"] = 0.9
+	b79["stance"] = 40.0; b79["state"] = "chase"
+	var info79: Dictionary = m.enemies.get_active_boss_info(b79["pos"])
+	if not Helpers.check(self, is_equal_approx(float(info79.get("stance_regen_delay", 0.0)), 0.9) and not bool(info79.get("stance_regen_active", false)), "Sprint 79 get_active_boss_info must expose stance_regen_delay"): return
+	m.rpg_hud.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info79)
+	if not Helpers.check(self, "ENRAGE · STALLED (0.9s) · Stance:" in m.rpg_hud.boss_stance_label.text, "Sprint 79 EN HUD must show ENRAGE · STALLED (0.9s)"): return
+	m.rpg_hud.set_language("vi")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info79)
+	if not Helpers.check(self, "CUỒNG NỘ · KHỰNG (0.9s) · Thủ thế:" in m.rpg_hud.boss_stance_label.text, "Sprint 79 VI HUD must show CUỒNG NỘ · KHỰNG (0.9s)"): return
+	b79["stance_regen_delay"] = 0.0
+	var info79_regen: Dictionary = m.enemies.get_active_boss_info(b79["pos"])
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info79_regen)
+	if not Helpers.check(self, "CUỒNG NỘ · HỒI THẾ · Thủ thế:" in m.rpg_hud.boss_stance_label.text and not ("KHỰNG" in m.rpg_hud.boss_stance_label.text), "Sprint 79 HUD must transition to HỒI THẾ when stance_regen_delay <= 0"): return
+	b79["stance_regen_delay"] = 0.8; b79["stance"] = b79["max_stance"]
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b79["pos"]))
+	if not Helpers.check(self, not ("KHỰNG" in m.rpg_hud.boss_stance_label.text) and not ("STALLED" in m.rpg_hud.boss_stance_label.text), "Sprint 79 HUD must not show STALLED/KHỰNG when stance is full"): return
+	b79["phase2"] = false; b79["stance"] = 40.0; b79["stance_regen_delay"] = 0.8
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b79["pos"]))
+	if not Helpers.check(self, not ("KHỰNG" in m.rpg_hud.boss_stance_label.text) and not ("STALLED" in m.rpg_hud.boss_stance_label.text), "Sprint 79 HUD must not show STALLED/KHỰNG in Phase 1"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
