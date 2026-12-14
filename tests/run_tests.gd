@@ -2152,5 +2152,30 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 
+	# 38. Sprint 43: Clean HUD / Photo Mode Toggle [H] E2E
+	m.pause_menu.set_language("en")
+	m.missions.card_hovered = true
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and not m.rpg_hud.visible and not m.missions.mission_card.visible and not m.missions.compass_widget.visible and not m.missions.card_hovered and m.missions.toast_label.visible and m.missions.toast_label.text == "HUD hidden (Press H to show)", "E2E Sprint 43 1st KEY_H must hide HUD, clear hover, and show EN toast"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.rpg_hud.visible and m.missions.mission_card.visible and m.missions.compass_widget.visible and m.missions.toast_label.text == "HUD shown", "E2E Sprint 43 2nd KEY_H must restore HUD and show EN toast"): return
+	m.pause_menu.set_language("vi")
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and m.missions.toast_label.text == "Đã ẩn HUD (Nhấn H để hiện)", "E2E Sprint 43 VI KEY_H toast mismatch"): return
+	# While HUD hidden, Esc still opens/closes PauseMenu
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, m.pause_menu.is_open and paused, "E2E Sprint 43 KEY_ESCAPE must still open PauseMenu while HUD hidden"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not m.pause_menu.is_open and not paused, "E2E Sprint 43 2nd KEY_ESCAPE must close PauseMenu"): return
+	# While HUD hidden, KEY_F5 restores HUD visibility
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.rpg_hud.visible and m.missions.mission_card.visible and m.missions.compass_widget.visible, "E2E Sprint 43 KEY_F5 must restore hud_visible=true"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

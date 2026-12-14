@@ -1469,6 +1469,20 @@ func clear_minimap_hover() -> void:
 	if minimap_widget and is_instance_valid(minimap_widget) and minimap_widget.has_method("clear_hover"):
 		minimap_widget.clear_hover()
 
+func set_hud_visible(on: bool) -> void:
+	if not on:
+		clear_card_hover()
+		clear_minimap_hover()
+	var wrap := minimap_widget.get_parent() as Control if is_instance_valid(minimap_widget) else null
+	if wrap:
+		wrap.visible = on
+	if is_instance_valid(minimap_widget):
+		minimap_widget.visible = on
+	if is_instance_valid(mission_card):
+		mission_card.visible = on
+	if is_instance_valid(compass_widget):
+		compass_widget.visible = on
+
 func _on_mission_card_mouse_entered() -> void:
 	set_card_hovered(true)
 

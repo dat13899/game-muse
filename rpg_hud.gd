@@ -17,6 +17,7 @@ var parry_label: Label
 var ramen_badge: PanelContainer
 var ramen_label: Label
 var loc_menu: Node = null
+var visible: bool = true
 var fps_visible: bool = true
 var fps_panel: Control = null
 var fps_label: Label = null
@@ -181,14 +182,14 @@ func _apply_static_texts() -> void:
 			help_label.text = (
 				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
 				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Block)\n" +
-				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)\n" +
+				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)\n" +
 				"MAP: N (Minimap 210/420m)  |  V (Radar Focus)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone)"
 			)
 		else:
 			help_label.text = (
 				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
 				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Đỡ)\n" +
-				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)\n" +
+				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)\n" +
 				"BẢN ĐỒ: N (Minimap 210/420m)  |  V (Lọc Radar)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới)"
 			)
 	if score_label and _last_stats.is_empty():
@@ -242,7 +243,7 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 	if badge_row:
 		badge_row.visible = (parry_badge != null and parry_badge.visible) or (ramen_badge != null and ramen_badge.visible)
 	if boss_panel:
-		if boss_info.is_empty():
+		if boss_info.is_empty() or not visible:
 			boss_panel.visible = false
 		else:
 			boss_panel.visible = true
@@ -292,19 +293,25 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			pan.modulate = Color(1, 1, 1, 1)
 
 func set_visible_all(vis: bool) -> void:
+	visible = vis
 	if top_root:
 		top_root.visible = vis
 	if bl_root:
 		bl_root.visible = vis
 	if boss_panel and not vis:
 		boss_panel.visible = false
+	if fps_panel:
+		fps_panel.visible = vis and fps_visible
+	if fps_label:
+		fps_label.visible = vis and fps_visible
 
 func set_fps_visible(on: bool) -> void:
 	fps_visible = on
+	var show_now := on and visible
 	if fps_panel:
-		fps_panel.visible = on
+		fps_panel.visible = show_now
 	if fps_label:
-		fps_label.visible = on
+		fps_label.visible = show_now
 
 func _make_boss_progress(min_sz: Vector2, fill_c: Color, bg_c: Color) -> ProgressBar:
 	var b := ProgressBar.new()

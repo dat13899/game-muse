@@ -137,6 +137,7 @@ var mouse_look := false
 # HUD
 var hud_layer: CanvasLayer
 var fps_label: Label
+var hud_visible: bool = true
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -227,6 +228,21 @@ func _ready() -> void:
 	if save_tamper_detected and not is_capture_mode:
 		_show_tamper_notice()
 	_capture()
+
+func set_hud_visible(on: bool) -> void:
+	hud_visible = on
+	if rpg_hud:
+		rpg_hud.set_visible_all(on)
+	if missions:
+		missions.set_hud_visible(on)
+
+func toggle_hud() -> void:
+	set_hud_visible(not hud_visible)
+	if missions:
+		var key_name := "TOAST_HUD_SHOWN" if hud_visible else "TOAST_HUD_HIDDEN"
+		var fb := ("HUD shown" if lang_code == "en" else "Đã hiện HUD") if hud_visible else ("HUD hidden (Press H to show)" if lang_code == "en" else "Đã ẩn HUD (Nhấn H để hiện)")
+		var msg := pause_menu.tr_loc(key_name, fb) if pause_menu else fb
+		missions.show_toast(msg, Color(0.55, 0.92, 1.0) if hud_visible else Color(0.85, 0.88, 0.96))
 
 func _apply_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
@@ -1254,6 +1270,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			rpg_hud.toggle_help()
 			if rpg_hud.help_visible and mouse_look:
 				_set_mouse_look(false)
+		elif event.keycode == KEY_H and not get_tree().paused:
+			toggle_hud()
 		elif event.keycode == KEY_M and sfx:
 			var now_muted := sfx.toggle_mute()
 			if pause_menu:
@@ -1291,6 +1309,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				missions.clear_card_hover()
 				missions.clear_minimap_hover()
 				missions.reset_radar_filter()
+			set_hud_visible(true)
 			if sfx:
 				sfx.bgm_duck_t = 0.0
 				sfx.bgm_duck_db = 0.0
@@ -3054,6 +3073,21 @@ func _capture() -> void:
 			await get_tree().process_frame
 		combo_decay_t = 0.90
 		for _w2 in 2:
+			await get_tree().process_frame
+	elif pose_env == "sprint43_photo_hud_toggle":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.42
+		cam_zoom = 0.54
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.35
+		cam_yaw_smooth = 0.35
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		for _w in 12:
+			await get_tree().process_frame
+		toggle_hud()
+		for _w2 in 8:
 			await get_tree().process_frame
 	else:
 		for i in 25:

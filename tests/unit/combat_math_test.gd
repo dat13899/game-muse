@@ -1551,6 +1551,17 @@ func _test_unit(m: Node) -> void:
 	m._load_records()
 	if not Helpers.check(self, m.save_tamper_detected and m.show_fps and m.fps_label.visible, "Sprint 42 tampered show_fps must trigger reset to true"): return
 
+	# Sprint 43: Clean HUD / Photo Mode Toggle [H]
+	m.missions.card_hovered = true
+	m.set_hud_visible(false)
+	if not Helpers.check(self, not m.hud_visible and not m.rpg_hud.visible and not m.missions.mission_card.visible and not m.missions.compass_widget.visible and not m.missions.minimap_widget.visible and not m.fps_label.visible and not m.missions.card_hovered, "Sprint 43 set_hud_visible(false) must hide all HUD widgets and clear hover"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.hud_visible and m.rpg_hud.visible and m.missions.mission_card.visible and m.missions.compass_widget.visible and m.missions.minimap_widget.visible and m.fps_label.visible, "Sprint 43 set_hud_visible(true) must restore all HUD widgets"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "H (Hide HUD)" in m.rpg_hud.help_label.text, "Sprint 43 [F1] EN help must include H (Hide HUD)"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "H (Ẩn HUD)" in m.rpg_hud.help_label.text, "Sprint 43 [F1] VI help must include H (Ẩn HUD)"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
