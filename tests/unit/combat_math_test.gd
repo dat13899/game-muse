@@ -783,6 +783,51 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.sfx.muted and not m.sfx.bgm_player.playing, "BGM ducking must not unmute or play bgm_player while [M] muted"): return
 	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
 
+	# Sprint 22: Minimap Boss Legend, Radar Ping Ripple & Level-Up/Victory Fanfare Ducking
+	m.pause_menu.set_language("en")
+	var leg22_en: String = m.missions.minimap_legend.get_parsed_text()
+	if not Helpers.check(self, "◎ Boss" in leg22_en and not ("\\n" in leg22_en), "EN HUD_MINIMAP_LEGEND must contain compact '◎ Boss'"): return
+	m.pause_menu.set_language("vi")
+	var leg22_vi: String = m.missions.minimap_legend.get_parsed_text()
+	if not Helpers.check(self, "◎ Thủ Lĩnh" in leg22_vi and not ("\\n" in leg22_vi), "VI HUD_MINIMAP_LEGEND must contain compact '◎ Thủ Lĩnh'"): return
+
+	mc21.clear_radar_pings()
+	mc21.trigger_radar_ping(b21["pos"], Color(1.0, 0.46, 0.12), 1.6)
+	if not Helpers.check(self, mc21.radar_pings.size() == 1, "trigger_radar_ping must append active ripple"): return
+	var r22_0: float = mc21.get_ping_radius(mc21.radar_pings[0])
+	mc21._process(0.4)
+	var r22_1: float = mc21.get_ping_radius(mc21.radar_pings[0])
+	mc21._process(0.5)
+	var r22_2: float = mc21.get_ping_radius(mc21.radar_pings[0])
+	if not Helpers.check(self, r22_1 > r22_0 and r22_2 > r22_1, "Radar ping radius must expand strictly with delta"): return
+	mc21._process(0.8)
+	if not Helpers.check(self, mc21.radar_pings.is_empty(), "Radar ping must auto-expire after duration"): return
+	mc21.trigger_radar_ping(b21["pos"], Color(1.0, 0.46, 0.12), 1.6)
+	mc21.clear_radar_pings()
+	if not Helpers.check(self, mc21.radar_pings.is_empty(), "clear_radar_pings must clear active pings"): return
+
+	m.sfx.set_muted(false)
+	m.sfx.set_bgm_enabled(true)
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	var saved_lv22: int = m.lv
+	var saved_exp22: int = m.exp_cur
+	var saved_next22: int = m.exp_next
+	m.lv = 1; m.exp_cur = m.exp_next - 5
+	m._gain_exp(10, m.char_pos)
+	if not Helpers.check(self, m.sfx.bgm_duck_t >= 0.89 and m.sfx.bgm_player.volume_db <= -20.9, "Level Up fanfare must duck BGM by -3.0 dB"): return
+	m.sfx._process(0.95)
+	m.sfx._process(0.30)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "Level Up BGM duck must recover smoothly to -18.0 dB"): return
+	m.enemies.enemy_defeated.emit(m.enemies.total_enemies, m.enemies.total_enemies, m.char_pos, true)
+	if not Helpers.check(self, m.sfx.bgm_duck_t >= 0.89 and m.sfx.bgm_player.volume_db <= -20.9, "Wave Victory fanfare must duck BGM by -3.0 dB"): return
+	m.sfx._process(0.95)
+	m.sfx._process(0.30)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "Wave Victory BGM duck must recover smoothly to -18.0 dB"): return
+	m.lv = saved_lv22; m.exp_cur = saved_exp22; m.exp_next = saved_next22
+	m.max_hp = 100.0 + float(m.lv - 1) * 15.0; m.max_ck = 100.0 + float(m.lv - 1) * 15.0
+	m.hp = m.max_hp; m.ck = m.max_ck; m.score = 0; m.last_wave_rank = "-"
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

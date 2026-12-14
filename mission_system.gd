@@ -118,6 +118,44 @@ class MinimapCanvas extends Control:
 	var waypoint_pos := Vector3.ZERO
 	var has_waypoint := false
 	var nearest_label := ""
+	var radar_pings: Array[Dictionary] = []
+	const MAX_RADAR_PINGS := 8
+
+	func trigger_radar_ping(world_pos: Vector3, color: Color = Color(1.0, 0.46, 0.12), duration: float = 1.6) -> void:
+		if duration <= 0.0:
+			return
+		if radar_pings.size() >= MAX_RADAR_PINGS:
+			radar_pings.pop_front()
+		radar_pings.append({
+			"xz": Vector2(world_pos.x, world_pos.z),
+			"color": color,
+			"t": 0.0,
+			"duration": duration,
+		})
+		queue_redraw()
+
+	func clear_radar_pings() -> void:
+		if radar_pings.is_empty():
+			return
+		radar_pings.clear()
+		queue_redraw()
+
+	func get_ping_radius(ping: Dictionary) -> float:
+		var dur := maxf(0.001, float(ping.get("duration", 1.6)))
+		var u := clampf(float(ping.get("t", 0.0)) / dur, 0.0, 1.0)
+		return lerpf(6.0, 34.0, 1.0 - pow(1.0 - u, 2.0))
+
+	func _process(delta: float) -> void:
+		if radar_pings.is_empty():
+			return
+		var alive: Array[Dictionary] = []
+		for rp in radar_pings:
+			var nt := float(rp["t"]) + delta
+			if nt < float(rp["duration"]):
+				rp["t"] = nt
+				alive.append(rp)
+		radar_pings = alive
+		queue_redraw()
 
 	func get_px_per_m() -> float:
 		return (size.x * 0.5 - 5.0) / view_radius_m
@@ -264,6 +302,18 @@ class MinimapCanvas extends Control:
 					draw_arc(pt, 5.6, 0.0, TAU, 24, Color(1.0, 0.96, 0.94, 0.94), 1.4, true)
 					draw_circle(pt, 4.6, Color(0.20, 0.03, 0.04))
 					draw_circle(pt, 3.3, Color(0.98, 0.20, 0.22))
+
+		for rp in radar_pings:
+			var dur := maxf(0.001, float(rp["duration"]))
+			var u := clampf(float(rp["t"]) / dur, 0.0, 1.0)
+			var r_proj := world_to_minimap(rp["xz"])
+			var pt: Vector2 = r_proj["pos"] if r_proj["inside"] else r_proj["clamped"]
+			var col: Color = rp["color"]
+			draw_arc(pt, get_ping_radius(rp), 0.0, TAU, 32, Color(col.r, col.g, col.b, (1.0 - u) * 0.94), 2.4, true)
+			if u > 0.18:
+				var u2 := clampf((u - 0.18) / 0.82, 0.0, 1.0)
+				var r2 := lerpf(6.0, 26.0, 1.0 - pow(1.0 - u2, 2.0))
+				draw_arc(pt, r2, 0.0, TAU, 28, Color(1.0, 0.92, 0.45, (1.0 - u2) * 0.80), 1.6, true)
 
 		var font := get_theme_default_font()
 		if font == null:
@@ -511,6 +561,7 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	hud.add_child(wrap)
 
 	var mc := MinimapCanvas.new()
+	mc.clip_contents = true
 	mc.custom_minimum_size = Vector2(180, 180)
 	mc.size = Vector2(180, 180)
 	mc.position = Vector2(32.0, 0.0)
@@ -1158,5 +1209,6 @@ func _refresh_tracker() -> void:
 		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["[lb]R[rb] Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]
 	mission_label.text = lines
 	if minimap_legend:
-		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]  [color=#ff6e6e]● Enemy[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]  [color=#ff6e6e]● Địch[/color]"
-		minimap_legend.text = loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
+		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]"
+		var lg_txt: String = str(loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code)) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
+		minimap_legend.text = lg_txt.replace("\\n", "\n")

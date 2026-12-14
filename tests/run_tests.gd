@@ -1197,12 +1197,47 @@ func _run_suite(m: Node) -> void:
 	m.bgm_enabled = true
 	m._sync_settings_ui()
 
+	# 29. Sprint 22: Minimap Boss Legend (VI/EN), Phase 2 Radar Ripple + F5 Cleanup, & Fanfare Ducking E2E
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "◎ Boss" in m.missions.minimap_legend.get_parsed_text() and not ("\\n" in m.missions.minimap_legend.get_parsed_text()), "E2E EN minimap legend missing '◎ Boss'"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "◎ Thủ Lĩnh" in m.missions.minimap_legend.get_parsed_text() and not ("\\n" in m.missions.minimap_legend.get_parsed_text()), "E2E VI minimap legend missing '◎ Thủ Lĩnh'"): return
+
+	m.enemies.respawn_wave(1)
+	mc.clear_radar_pings()
+	var boss22: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	boss22["hp"] = float(boss22["max_hp"]) * 0.56
+	m.enemies._damage_enemy(boss22, float(boss22["max_hp"]) * 0.16, Vector2(0, 1), 0.0, false, 0.0)
+	if not Helpers.check(self, mc.radar_pings.size() == 1, "E2E boss_phase2_entered must trigger MinimapCanvas radar ping"): return
+	var r22_e0: float = mc.get_ping_radius(mc.radar_pings[0])
+	mc._process(0.45)
+	if not Helpers.check(self, mc.radar_pings.size() == 1 and mc.get_ping_radius(mc.radar_pings[0]) > r22_e0, "E2E MinimapCanvas radar ping radius must expand on delta"): return
+	mc._process(1.25)
+	if not Helpers.check(self, mc.radar_pings.is_empty(), "E2E MinimapCanvas radar ping must auto-expire after duration"): return
+	mc.trigger_radar_ping(boss22["pos"], Color(1.0, 0.46, 0.12), 1.6)
+	if not Helpers.check(self, mc.radar_pings.size() == 1, "E2E radar ping setup before F5 failed"): return
+
+	m.bgm_enabled = true
+	m._sync_settings_ui()
+	m.sfx.set_muted(false)
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	m.lv = 1; m.exp_cur = m.exp_next - 2
+	m._gain_exp(5, m.char_pos)
+	if not Helpers.check(self, m.sfx.bgm_duck_t >= 0.89 and m.sfx.bgm_player.volume_db <= -20.9, "E2E Level Up fanfare must duck BGM to -21.0 dB"): return
+	m.sfx._process(0.95); m.sfx._process(0.30)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "E2E Level Up BGM duck must recover to -18.0 dB"): return
+	m.enemies.enemy_defeated.emit(m.enemies.total_enemies, m.enemies.total_enemies, m.char_pos, true)
+	if not Helpers.check(self, m.sfx.bgm_duck_t >= 0.89 and m.sfx.bgm_player.volume_db <= -20.9, "E2E Wave Victory fanfare must duck BGM to -21.0 dB"): return
+	m.sfx._process(0.95); m.sfx._process(0.30)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "E2E Wave Victory BGM duck must recover to -18.0 dB"): return
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and not m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp"), "E2E Sprint 20 F5 cleanup failed"): return
-	if not Helpers.check(self, m.sfx.bgm_duck_t == 0.0 and not m.sfx.menu_ducked, "E2E F5 must reset BGM ducking state"): return
+	if not Helpers.check(self, m.sfx.bgm_duck_t == 0.0 and not m.sfx.menu_ducked and mc.radar_pings.is_empty(), "E2E F5 must reset BGM ducking and radar pings"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
