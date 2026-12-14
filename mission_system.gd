@@ -553,6 +553,8 @@ func set_language(code: String) -> void:
 				var lbl := n.get_child(2) as Label3D
 				if lbl:
 					lbl.text = nm
+	if is_instance_valid(enemies_ref) and enemies_ref.lang_code != lang_code:
+		enemies_ref.set_language(lang_code)
 	_update_waypoint_label()
 	_refresh_tracker()
 
@@ -846,11 +848,8 @@ func _tr_msg(key: String, fb: String) -> String:
 	return loc_menu.tr_loc(key, fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
 
 func ping_waypoint_at(wpos: Vector3) -> Vector3:
-	var res := set_waypoint(wpos)
-	var fb := "Cyan Waypoint set" if lang_code == "en" else "Đã đặt Điểm hẹn Cyan"
-	show_toast(_tr_msg("TOAST_WAYPOINT_SET", fb), Color(0.18, 0.96, 1.0))
-	waypoint_changed.emit(true, waypoint_pos)
-	return res
+	toggle_or_set_waypoint(wpos, false)
+	return waypoint_pos
 
 func _on_minimap_ping(local_pos: Vector2) -> void:
 	if not minimap_widget or not minimap_widget.is_visible_in_tree() or get_tree().paused:
@@ -909,8 +908,10 @@ func set_compass_obj(enabled: bool) -> void:
 		cw.queue_redraw()
 
 func get_nearest_objective() -> Dictionary:
+	var en := lang_code == "en"
 	var best_d := 1e9
 	var best_pos := Vector3.ZERO
+	var best_label := ""
 	var found := false
 	for s in scrolls:
 		if not s["done"]:
@@ -919,6 +920,10 @@ func get_nearest_objective() -> Dictionary:
 			if d < best_d:
 				best_d = d
 				best_pos = sp
+				var s_lbl := _tr_msg("HUD_SCROLL_ONE", "Hokage Scroll" if en else "Cuộn Bí Kíp")
+				if bool(s.get("rooftop", false)):
+					s_lbl += " " + _tr_msg("HUD_ROOFTOP", "(Rooftop)" if en else "(Nóc nhà)")
+				best_label = s_lbl
 				found = true
 	for lm in landmark_goals:
 		if not lm["done"]:
@@ -927,23 +932,40 @@ func get_nearest_objective() -> Dictionary:
 			if d < best_d:
 				best_d = d
 				best_pos = lp
+				best_label = str(lm["name"])
 				found = true
 	if found:
-		return {"pos": best_pos, "dist_m": int(roundf(best_d)), "is_boss": false}
+		return {"pos": best_pos, "dist_m": int(roundf(best_d)), "is_boss": false, "is_enemy": false, "label": best_label}
 	if is_instance_valid(enemies_ref):
 		var boss_d := 1e9
 		var boss_pos := Vector3.ZERO
+		var boss_label := ""
 		var boss_found := false
+		var enemy_d := 1e9
+		var enemy_pos := Vector3.ZERO
+		var enemy_label := ""
+		var enemy_found := false
 		for e in enemies_ref.enemies:
-			if not bool(e.get("dead", true)) and bool(e.get("is_boss", false)):
-				var bp: Vector3 = e["pos"]
-				var d := player_xz.distance_to(Vector2(bp.x, bp.z))
+			if bool(e.get("dead", true)):
+				continue
+			var ep: Vector3 = e["pos"]
+			var d := player_xz.distance_to(Vector2(ep.x, ep.z))
+			var title := str(e.get("boss_title", ""))
+			if bool(e.get("is_boss", false)):
 				if d < boss_d:
 					boss_d = d
-					boss_pos = bp
+					boss_pos = ep
+					boss_label = title if title != "" else _tr_msg("HUD_BOSS_TAG", "Boss" if en else "Thủ Lĩnh")
 					boss_found = true
+			elif d < enemy_d:
+				enemy_d = d
+				enemy_pos = ep
+				enemy_label = title if title != "" else _tr_msg("HUD_ENEMY_ONE", "Rogue Ninja" if en else "Ninja Lưu Vong")
+				enemy_found = true
 		if boss_found:
-			return {"pos": boss_pos, "dist_m": int(roundf(boss_d)), "is_boss": true}
+			return {"pos": boss_pos, "dist_m": int(roundf(boss_d)), "is_boss": true, "is_enemy": true, "label": boss_label}
+		if enemy_found:
+			return {"pos": enemy_pos, "dist_m": int(roundf(enemy_d)), "is_boss": false, "is_enemy": true, "label": enemy_label}
 	return {}
 
 func _exit_tree() -> void:
@@ -1046,21 +1068,13 @@ func _refresh_tracker() -> void:
 	if not is_instance_valid(mission_label):
 		return
 	var en := lang_code == "en"
-	var best_d := 1e9
+	var nearest_obj := get_nearest_objective()
 	var best_hint := ""
-	for s in scrolls:
-		if not s["done"]:
-			var d := player_xz.distance_to(Vector2(s["pos"].x, s["pos"].z))
-			if d < best_d:
-				best_d = d
-				var roof_tag := ("(Rooftop)" if en else "(Nóc nhà)") if s["rooftop"] else ""
-				best_hint = ("%s %s (~%dm)" % ["Hokage Scroll" if en else "Cuộn Bí Kíp", roof_tag, int(d)]).replace("  ", " ")
-	for lm in landmark_goals:
-		if not lm["done"]:
-			var d := player_xz.distance_to(Vector2(lm["pos"].x, lm["pos"].z))
-			if d < best_d:
-				best_d = d
-				best_hint = "%s (~%dm)" % [lm["name"], int(d)]
+	var nearest_col := "#b8c2d8"
+	if not nearest_obj.is_empty():
+		best_hint = "%s (~%dm)" % [str(nearest_obj.get("label", "")), int(nearest_obj.get("dist_m", 0))]
+		if bool(nearest_obj.get("is_boss", false)):
+			nearest_col = "#ff9a8a"
 
 	var c_s := "#7ef58a" if scrolls_done >= scrolls.size() else "#ffd65c"
 	var c_l := "#7ef58a" if landmarks_done >= landmark_goals.size() else "#5ee6ff"
@@ -1078,9 +1092,9 @@ func _refresh_tracker() -> void:
 	if enemies_total > 0:
 		lines += "[color=%s]• %s: %d/%d[/color]\n" % [c_e, "Rogue Ninjas" if en else "Ninja Lưu Vong", enemies_done, enemies_total]
 	if best_hint != "":
-		lines += "[color=#b8c2d8]%s: %s[/color]" % ["Nearest" if en else "Gần nhất", best_hint]
+		lines += "[color=%s]%s: %s[/color]" % [nearest_col, _tr_msg("HUD_NEAREST", "Nearest" if en else "Gần nhất"), best_hint]
 	else:
-		lines += "[color=#7ef58a]%s[/color]" % ("All objectives cleared!" if en else "Đã hoàn tất mọi mục tiêu!")
+		lines += "[color=#7ef58a]%s[/color]" % _tr_msg("HUD_ALL_CLEAR", "All objectives cleared!" if en else "Đã hoàn tất mọi mục tiêu!")
 	if has_waypoint:
 		var wp_dist := int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
 		var wp_fb := "• WP ~%dm" if en else "• Điểm Hẹn ~%dm"

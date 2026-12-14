@@ -986,7 +986,7 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, bool(exp_drone["hit"]) and m.missions.has_waypoint and not m.rmb_held, "E2E Drone Right-Click must place waypoint without engaging rmb_held"): return
 	if not Helpers.check(self, Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(exp_drone["pos"].x, exp_drone["pos"].z)) < 0.25, "E2E Drone Right-Click waypoint must match projected ground XZ"): return
-	var drone_mid_pt := vp_sz * Vector2(0.38, 0.45)
+	var drone_mid_pt := vp_sz * Vector2(0.20, 0.30)
 	var exp_mid: Dictionary = m.missions.project_screen_to_city_ground(m.cam, drone_mid_pt, bnd)
 	send_world_click.call(MOUSE_BUTTON_MIDDLE, drone_mid_pt, false, true)
 	await process_frame
@@ -1072,7 +1072,7 @@ func _run_suite(m: Node) -> void:
 
 	m.vfx.cleanup()
 	m.cam_mode = 1
-	m.drone_target = Vector3(m.char_pos.x, 4.0, m.char_pos.z)
+	m.drone_target = Vector3(m.char_pos.x + 24.0, 4.0, m.char_pos.z - 18.0)
 	m.drone_dist = 42.0; m.cam_pitch = 0.68
 	for _s4 in 4: m._update_camera(0.5)
 	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, false, true)
@@ -1087,6 +1087,88 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and not m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp"), "E2E final F5 reset must clean cam_mode & waypoint"): return
+
+	# 27. Sprint 20: Minimap/World Ping-to-Cancel (<12m), Nearest Boss Tracker Fallback (VI/EN) & BGM Toggle E2E
+	m.is_capture_mode = false
+	m.pause_menu.set_language("en")
+	m.cam_mode = 0
+	m.missions.set_minimap_zoom(210.0)
+	m.missions.clear_waypoint()
+	await process_frame
+
+	# Minimap Ping < 12m toggle-cancel vs >= 12m move
+	var mm_pt1: Vector2 = mc.size * 0.5 + Vector2(20.0, -16.0)
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mm_pt1)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint, "E2E Sprint 20 Minimap ping #1 must place waypoint"): return
+	var wp20_pos1: Vector3 = m.missions.waypoint_pos
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mm_pt1 + Vector2(22.0, 0.0)) # ~52m >= 12m -> moves waypoint
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and m.missions.waypoint_pos.distance_to(wp20_pos1) >= 12.0, "E2E Minimap ping >= 12m must move waypoint"): return
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mm_pt1 + Vector2(23.0, 0.0)) # ~2.4m < 12m -> cancels waypoint
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and "Waypoint cleared" in m.missions.toast_label.text, "E2E Minimap ping < 12m must cancel waypoint with TOAST_WAYPOINT_CLEARED"): return
+
+	# Play Alt+Right-Click & Drone Right-Click < 12m toggle-cancel
+	m.cam_look_pos = m.char_pos + Vector3(0.0, 1.0, 0.0)
+	for _s5 in 4: m._update_camera(0.5)
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, true, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint, "E2E Play Alt+Right-Click #1 must place waypoint"): return
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center + Vector2(2.0, 0.0), true, true)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and "Waypoint cleared" in m.missions.toast_label.text, "E2E Play Alt+Right-Click < 12m must cancel waypoint"): return
+
+	m.cam_mode = 1
+	m.drone_target = Vector3(m.char_pos.x, 4.0, m.char_pos.z)
+	m.drone_dist = 42.0; m.cam_pitch = 0.68
+	for _s6 in 4: m._update_camera(0.5)
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, false, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint, "E2E Drone Right-Click #1 must place waypoint"): return
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center + Vector2(2.0, 0.0), false, true)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint, "E2E Drone Right-Click < 12m must cancel waypoint"): return
+	m.cam_mode = 0
+
+	# Nearest Boss Tracker Fallback (VI/EN)
+	for s20 in m.missions.scrolls: s20["done"] = true
+	for l20 in m.missions.landmark_goals: l20["done"] = true
+	m.missions.scrolls_done = m.missions.scrolls.size()
+	m.missions.landmarks_done = m.missions.landmark_goals.size()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "Nearest: Boss " in m.missions.mission_label.get_parsed_text() and "(~" in m.missions.mission_label.get_parsed_text(), "E2E EN tracker must display Nearest: Boss ... (~XXm)"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Gần nhất: Thủ Lĩnh " in m.missions.mission_label.get_parsed_text() and "(~" in m.missions.mission_label.get_parsed_text(), "E2E VI tracker must display Gần nhất: Thủ Lĩnh ... (~XXm)"): return
+	for s20 in m.missions.scrolls: s20["done"] = false
+	for l20 in m.missions.landmark_goals: l20["done"] = false
+	m.missions.scrolls_done = 0; m.missions.landmarks_done = 0
+
+	# PauseMenu BGM Toggle E2E + layout fit inside 720p + SHA-256 persistence
+	m.bgm_enabled = true
+	m._sync_settings_ui()
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, m.pause_menu.is_open and m.pause_menu.bgm_btn.get_parent() == m.pause_menu.mute_btn.get_parent() and m.pause_menu.bgm_btn.size.y <= m.pause_menu.mute_btn.size.y + 1.0, "E2E PauseMenu bgm_btn must share audio row without adding row height"): return
+	if not Helpers.check(self, m.pause_menu.bgm_btn.text == "BGM: ON", "E2E PauseMenu EN BGM: ON mismatch"): return
+	m.pause_menu.bgm_btn.pressed.emit()
+	if not Helpers.check(self, not m.bgm_enabled and not m.sfx.bgm_enabled and not m.sfx.bgm_player.playing and m.pause_menu.bgm_btn.text == "BGM: OFF", "E2E PauseMenu BGM toggle OFF failed"): return
+	m.pause_menu.lang_btn.pressed.emit()
+	if not Helpers.check(self, m.pause_menu.bgm_btn.text == "Nhạc nền: TẮT", "E2E PauseMenu VI Nhạc nền: TẮT mismatch"): return
+	m.bgm_enabled = true
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and not m.bgm_enabled and not m.sfx.bgm_enabled, "E2E bgm_enabled=false SHA-256 persistence failed"): return
+	m.pause_menu.bgm_btn.pressed.emit()
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not m.pause_menu.is_open and m.bgm_enabled and m.sfx.bgm_enabled and m.sfx.bgm_player.playing, "E2E PauseMenu restore BGM ON & close failed"): return
+
+	m.pause_menu.set_language("vi")
+	m._save_records()
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and not m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp"), "E2E Sprint 20 F5 cleanup failed"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

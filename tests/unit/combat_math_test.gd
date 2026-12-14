@@ -610,11 +610,127 @@ func _test_unit(m: Node) -> void:
 	m.cam.rotation = old_cam_rot
 	m.missions.clear_waypoint()
 
+	# Sprint 20: Ping-to-Cancel (< 12m), Nearest Boss/Enemy Tracker Fallback (VI/EN), and Independent BGM Toggle + SHA-256
+	for k20 in ["MENU_BGM_ON", "MENU_BGM_OFF", "HUD_SCROLL_ONE", "HUD_BOSS_TAG", "HUD_ENEMY_ONE"]:
+		if not Helpers.check(self, m.pause_menu.loc_table.has(k20), "%s missing in strings.csv" % k20): return
+
+	# 1. ping_waypoint_at() < 12m toggle-cancel vs >= 12m move
+	m.is_capture_mode = false
+	m.pause_menu.set_language("en")
+	m.missions.clear_waypoint()
+	var wp20_sig_log: Array = []
+	var wp20_cb := func(active: bool, pos: Vector3): wp20_sig_log.append([active, pos])
+	m.missions.waypoint_changed.connect(wp20_cb)
+	m.vfx.cleanup()
+	m.missions.ping_waypoint_at(Vector3(16.0, 0.3, -12.0))
+	if not Helpers.check(self, m.missions.has_waypoint and wp20_sig_log.size() == 1 and bool(wp20_sig_log[0][0]), "First ping_waypoint_at must set waypoint"): return
+	m.vfx.cleanup()
+	var cancel_res: Vector3 = m.missions.ping_waypoint_at(Vector3(20.0, 0.3, -15.0)) # ~5.0m < 12.0m
+	if not Helpers.check(self, not m.missions.has_waypoint and cancel_res == Vector3.ZERO and m.vfx.fx_items.is_empty(), "ping_waypoint_at < 12m must cancel waypoint without spawning placement ring"): return
+	if not Helpers.check(self, wp20_sig_log.size() == 2 and not bool(wp20_sig_log[1][0]) and "Waypoint cleared" in m.missions.toast_label.text, "ping_waypoint_at cancel must emit waypoint_changed(false) & show TOAST_WAYPOINT_CLEARED"): return
+	m.missions.ping_waypoint_at(Vector3(40.0, 0.3, -12.0))
+	m.missions.ping_waypoint_at(Vector3(60.0, 0.3, -12.0)) # 20m >= 12m -> moves waypoint
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - 60.0) < 0.05, "ping_waypoint_at >= 12m must move waypoint instead of canceling"): return
+	m.missions.waypoint_changed.disconnect(wp20_cb)
+	m.missions.clear_waypoint()
+	m.vfx.cleanup()
+
+	# 2. Nearest Boss & Rogue Ninja Tracker Fallback when Scrolls + Landmarks done (VI/EN)
+	var saved_s20: Array = []
+	for s20 in m.missions.scrolls:
+		saved_s20.append(s20["done"]); s20["done"] = true
+	var saved_l20: Array = []
+	for l20 in m.missions.landmark_goals:
+		saved_l20.append(l20["done"]); l20["done"] = true
+	m.missions.scrolls_done = m.missions.scrolls.size()
+	m.missions.landmarks_done = m.missions.landmark_goals.size()
+	m.pause_menu.set_language("en")
+	m._apply_language("en")
+	m.missions._refresh_tracker()
+	var tr_en_boss: String = m.missions.mission_label.get_parsed_text()
+	if not Helpers.check(self, "Nearest: Boss " in tr_en_boss and "(~" in tr_en_boss and not ("All objectives cleared!" in tr_en_boss), "EN tracker must show Nearest: Boss ... (~XXm) when Scrolls/Landmarks done"): return
+	m.pause_menu.set_language("vi")
+	m._apply_language("vi")
+	m.missions._refresh_tracker()
+	var tr_vi_boss: String = m.missions.mission_label.get_parsed_text()
+	if not Helpers.check(self, "Gần nhất: Thủ Lĩnh " in tr_vi_boss and "(~" in tr_vi_boss, "VI tracker must show Gần nhất: Thủ Lĩnh ... (~XXm)"): return
+	# Kill boss -> falls back to nearest alive Rogue Ninja
+	var boss_saved_dead: Array = []
+	for e20 in m.enemies.enemies:
+		boss_saved_dead.append(e20["dead"])
+		if e20["is_boss"]:
+			e20["dead"] = true
+	m.pause_menu.set_language("en")
+	m._apply_language("en")
+	m.missions._refresh_tracker()
+	var tr_en_mob: String = m.missions.mission_label.get_parsed_text()
+	if not Helpers.check(self, "Nearest: " in tr_en_mob and "Ninja" in tr_en_mob and not ("All objectives cleared!" in tr_en_mob), "Tracker must fall back to alive Rogue Ninja when boss is dead"): return
+	# All enemies dead -> All objectives cleared!
+	for e20 in m.enemies.enemies:
+		e20["dead"] = true
+	m.missions._refresh_tracker()
+	if not Helpers.check(self, "All objectives cleared!" in m.missions.mission_label.get_parsed_text(), "Tracker must show All objectives cleared! when no objectives or enemies remain"): return
+	for ei in m.enemies.enemies.size():
+		m.enemies.enemies[ei]["dead"] = boss_saved_dead[ei]
+	for si in m.missions.scrolls.size():
+		m.missions.scrolls[si]["done"] = saved_s20[si]
+	for li in m.missions.landmark_goals.size():
+		m.missions.landmark_goals[li]["done"] = saved_l20[li]
+	m.missions.scrolls_done = 0
+	m.missions.landmarks_done = 0
+
+	# 3. Independent BGM Toggle (SfxManager, PauseMenu VI/EN, SHA-256 & legacy save backward-compat)
+	m.sfx.set_muted(false)
+	m.sfx.set_bgm_enabled(true)
+	if not Helpers.check(self, m.sfx.bgm_enabled and m.sfx.bgm_player.playing, "BGM must be playing initially when enabled & unmuted"): return
+	m.sfx.set_bgm_enabled(false)
+	if not Helpers.check(self, not m.sfx.bgm_enabled and not m.sfx.bgm_player.playing and not m.sfx.muted, "set_bgm_enabled(false) must stop bgm_player without muting combat SFX"): return
+	m.sfx.play("hit", 0.0, -7.0)
+	m.sfx.set_muted(true)
+	m.sfx.set_bgm_enabled(true)
+	if not Helpers.check(self, m.sfx.bgm_enabled and not m.sfx.bgm_player.playing, "Enabling BGM while [M] muted must not start bgm_player until unmuted"): return
+	m.sfx.set_muted(false)
+	if not Helpers.check(self, m.sfx.bgm_player.playing, "Unmuting [M] when bgm_enabled=true must start bgm_player"): return
+
+	m.bgm_enabled = true
+	m._sync_settings_ui()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.bgm_btn.text == "BGM: ON", "PauseMenu EN BGM: ON mismatch"): return
+	m.pause_menu.bgm_btn.pressed.emit()
+	if not Helpers.check(self, not m.bgm_enabled and not m.sfx.bgm_enabled and not m.sfx.bgm_player.playing and m.pause_menu.bgm_btn.text == "BGM: OFF", "PauseMenu bgm_btn toggle OFF failed"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.bgm_btn.text == "Nhạc nền: TẮT", "PauseMenu VI BGM OFF mismatch"): return
+
+	# SHA-256 roundtrip & tamper rejection for bgm_enabled
+	m.bgm_enabled = true
+	m._sync_settings_ui()
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and not m.bgm_enabled and not m.sfx.bgm_enabled, "bgm_enabled=false SHA-256 roundtrip failed"): return
+	var tam20: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam20["bgm_enabled"] = true
+	var fw20 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw20.store_string(JSON.stringify(tam20))
+	fw20.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and m.bgm_enabled, "Tampering bgm_enabled must fail SHA-256 and reset to true"): return
+
+	# Backward-compatibility with legacy v1.18.0 save lacking "bgm_enabled"
+	var leg20: Dictionary = {
+		"best_score": 500, "best_rank": "A", "best_streak": 2, "best_combo": 5, "best_wave": 1,
+		"lang": "en", "cam_sens": 1.1, "audio_vol": 0.80, "invert_y": false, "compass_obj": true, "top_runs": []
+	}
+	leg20["sig"] = m._compute_record_sig(leg20, false)
+	var fl20 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fl20.store_string(JSON.stringify(leg20))
+	fl20.close()
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and m.best_score == 500 and m.bgm_enabled, "Legacy save lacking bgm_enabled must load cleanly without tamper warning"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
 	m.pause_menu.set_language("vi")
-	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true
 	m._reset_records()
 	m._sync_settings_ui()
 	m._save_records()

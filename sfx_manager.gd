@@ -7,6 +7,7 @@ var players: Array[AudioStreamPlayer] = []
 var bgm_player: AudioStreamPlayer
 var voice_idx := 0
 var muted := false
+var bgm_enabled: bool = true
 var audio_vol: float = 0.85
 var step_cd := 0.0
 
@@ -22,7 +23,7 @@ func _ready() -> void:
 	_build_all_sounds()
 	_build_bgm_loop()
 	_apply_master_bus()
-	if not muted:
+	if not muted and bgm_enabled:
 		bgm_player.play()
 
 func _process(delta: float) -> void:
@@ -59,9 +60,23 @@ func toggle_mute() -> bool:
 
 func set_muted(val: bool) -> void:
 	muted = val
-	if bgm_player:
-		bgm_player.stream_paused = muted
+	if is_instance_valid(bgm_player):
+		bgm_player.stream_paused = muted or not bgm_enabled
+		if not muted and bgm_enabled and not bgm_player.playing and bgm_player.stream != null:
+			bgm_player.play()
 	_apply_master_bus()
+
+func set_bgm_enabled(on: bool) -> void:
+	bgm_enabled = on
+	if not is_instance_valid(bgm_player):
+		return
+	if not bgm_enabled:
+		bgm_player.stream_paused = true
+		bgm_player.stop()
+	else:
+		bgm_player.stream_paused = muted
+		if not muted and bgm_player.stream != null and not bgm_player.playing:
+			bgm_player.play()
 
 func set_volume(val: float) -> void:
 	audio_vol = clampf(val, 0.0, 1.0)

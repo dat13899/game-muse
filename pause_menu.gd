@@ -4,6 +4,7 @@ extends CanvasLayer
 signal resumed
 signal new_wave_requested
 signal mute_toggled(muted: bool)
+signal bgm_toggled(enabled: bool)
 signal sensitivity_changed(val: float)
 signal volume_changed(val: float)
 signal invert_y_toggled(enabled: bool)
@@ -17,6 +18,7 @@ var sub_lbl: Label
 var resume_btn: Button
 var wave_btn: Button
 var mute_btn: Button
+var bgm_btn: Button
 var lang_btn: Button
 var lang_code := "vi"
 var loc_table: Dictionary = {}
@@ -40,6 +42,7 @@ var status_lbl: Label
 var status_col := Color(0.85, 0.88, 0.94)
 var is_open := false
 var is_muted := false
+var bgm_enabled := true
 var audio_vol: float = 0.85
 var sens_val := 1.0
 var invert_y := false
@@ -62,7 +65,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(450, 0)
+	panel.custom_minimum_size = Vector2(480, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.08, 0.10, 0.15, 0.94)
 	st.border_color = Color(0.96, 0.62, 0.22, 0.85)
@@ -118,11 +121,12 @@ func _build_ui() -> void:
 	sens_lbl = sens_ui["lbl"]; sens_slider = sens_ui["slider"]; sens_val_lbl = sens_ui["val"]
 
 	var toggle_row := HBoxContainer.new()
-	toggle_row.add_theme_constant_override("separation", 8)
+	toggle_row.add_theme_constant_override("separation", 6)
 	vb.add_child(toggle_row)
 
 	mute_btn = _btn("Âm thanh: BẬT")
 	mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mute_btn.add_theme_font_size_override("font_size", 13)
 	mute_btn.pressed.connect(func():
 		var now_muted := not is_muted
 		sync_mute(now_muted)
@@ -130,8 +134,18 @@ func _build_ui() -> void:
 	)
 	toggle_row.add_child(mute_btn)
 
+	bgm_btn = _btn("Nhạc nền: BẬT")
+	bgm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bgm_btn.add_theme_font_size_override("font_size", 13)
+	bgm_btn.pressed.connect(func():
+		sync_bgm(not bgm_enabled)
+		bgm_toggled.emit(bgm_enabled)
+	)
+	toggle_row.add_child(bgm_btn)
+
 	invert_btn = _btn("Đảo trục Y: TẮT")
 	invert_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	invert_btn.add_theme_font_size_override("font_size", 13)
 	invert_btn.pressed.connect(func():
 		sync_invert_y(not invert_y)
 		invert_y_toggled.emit(invert_y)
@@ -277,6 +291,12 @@ func sync_compass_obj(enabled: bool) -> void:
 		var fb := ("Obj Compass: ON" if lang_code == "en" else "La bàn Mục tiêu: BẬT") if compass_obj else ("Obj Compass: OFF" if lang_code == "en" else "La bàn Mục tiêu: TẮT")
 		compass_btn.text = tr_loc("MENU_COMPASS_OBJ_ON" if compass_obj else "MENU_COMPASS_OBJ_OFF", fb)
 
+func sync_bgm(on: bool) -> void:
+	bgm_enabled = on
+	if bgm_btn:
+		var fb := ("BGM: ON" if lang_code == "en" else "Nhạc nền: BẬT") if bgm_enabled else ("BGM: OFF" if lang_code == "en" else "Nhạc nền: TẮT")
+		bgm_btn.text = tr_loc("MENU_BGM_ON" if bgm_enabled else "MENU_BGM_OFF", fb)
+
 func sync_mute(muted: bool) -> void:
 	is_muted = muted
 	if mute_btn:
@@ -315,6 +335,7 @@ func set_language(code: String) -> void:
 	if lang_btn:
 		lang_btn.text = ("Language: %s" if lang_code == "en" else "Ngôn ngữ: %s") % lang_code.to_upper()
 	sync_mute(is_muted)
+	sync_bgm(bgm_enabled)
 	sync_invert_y(invert_y)
 	sync_compass_obj(compass_obj)
 	if vol_lbl:

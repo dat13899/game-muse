@@ -62,6 +62,7 @@ var cam_sens: float = 1.0
 var audio_vol: float = 0.85
 var invert_y: bool = false
 var compass_obj: bool = true
+var bgm_enabled: bool = true
 const RAMEN_COOLDOWN := 30.0
 const RAMEN_BUFF_DURATION := 20.0
 const RAMEN_SPEED_MULT := 1.15
@@ -218,14 +219,14 @@ func _ready() -> void:
 
 func _apply_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
+	if enemies:
+		enemies.set_language(lang_code)
 	if rpg_hud:
 		rpg_hud.set_language(lang_code)
 	if missions:
 		missions.set_language(lang_code)
 	if city:
 		city.set_language(lang_code)
-	if enemies:
-		enemies.set_language(lang_code)
 
 func _reset_records() -> void:
 	best_score = 0
@@ -265,7 +266,7 @@ func _sort_and_cap_top_runs() -> void:
 	if top_runs.size() > 3:
 		top_runs.resize(3)
 
-static func _compute_record_sig(rec: Dictionary) -> String:
+static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true) -> String:
 	var run_parts: PackedStringArray = []
 	for item in rec.get("top_runs", []):
 		if item is Dictionary:
@@ -289,6 +290,8 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 		1 if bool(rec.get("compass_obj", true)) else 0,
 		",".join(run_parts),
 	]
+	if include_bgm:
+		payload += "|%d" % (1 if bool(rec.get("bgm_enabled", true)) else 0)
 	return payload.sha256_text()
 
 static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
@@ -308,12 +311,14 @@ func _show_tamper_notice() -> void:
 func _sync_settings_ui() -> void:
 	if sfx:
 		sfx.set_volume(audio_vol)
+		sfx.set_bgm_enabled(bgm_enabled)
 	if missions:
 		missions.set_compass_obj(compass_obj)
 	if pause_menu:
 		pause_menu.sync_sensitivity(cam_sens)
 		pause_menu.sync_volume(audio_vol)
 		pause_menu.sync_invert_y(invert_y)
+		pause_menu.sync_bgm(bgm_enabled)
 		pause_menu.sync_compass_obj(compass_obj)
 
 func _handle_save_tamper(warn_msg: String) -> void:
@@ -323,6 +328,7 @@ func _handle_save_tamper(warn_msg: String) -> void:
 	audio_vol = 0.85
 	invert_y = false
 	compass_obj = true
+	bgm_enabled = true
 	_reset_records()
 	_sync_settings_ui()
 	if not is_capture_mode:
@@ -348,6 +354,9 @@ func _load_records() -> void:
 	var inv_ok := raw_inv is bool
 	var raw_co: Variant = d.get("compass_obj", true)
 	var co_ok := raw_co is bool
+	var has_bgm := d.has("bgm_enabled")
+	var raw_bgm: Variant = d.get("bgm_enabled", true)
+	var bgm_ok := raw_bgm is bool
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []
 	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
@@ -364,6 +373,7 @@ func _load_records() -> void:
 		and vol_ok
 		and inv_ok
 		and co_ok
+		and bgm_ok
 		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
@@ -385,10 +395,11 @@ func _load_records() -> void:
 		"audio_vol": float(raw_vol),
 		"invert_y": bool(raw_inv),
 		"compass_obj": bool(raw_co),
+		"bgm_enabled": bool(raw_bgm),
 		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
-	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical):
+	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical, has_bgm):
 		_handle_save_tamper("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
 		return
 	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
@@ -401,10 +412,11 @@ func _load_records() -> void:
 	audio_vol = snappedf(clampf(float(canonical["audio_vol"]), 0.0, 1.0), 0.01)
 	invert_y = bool(canonical["invert_y"])
 	compass_obj = bool(canonical["compass_obj"])
+	bgm_enabled = bool(canonical["bgm_enabled"])
 	_sync_settings_ui()
 	top_runs = clean_runs
 	_sort_and_cap_top_runs()
-	if legacy_no_sig:
+	if legacy_no_sig or not has_bgm:
 		_save_records()
 
 func _save_records() -> void:
@@ -436,9 +448,10 @@ func _save_records() -> void:
 		"audio_vol": audio_vol,
 		"invert_y": invert_y,
 		"compass_obj": compass_obj,
+		"bgm_enabled": bgm_enabled,
 		"top_runs": top_runs,
 	}
-	rec["sig"] = _compute_record_sig(rec)
+	rec["sig"] = _compute_record_sig(rec, true)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(rec))
@@ -595,6 +608,12 @@ func _connect_gameplay_signals() -> void:
 	)
 	pause_menu.mute_toggled.connect(func(m: bool):
 		sfx.set_muted(m)
+	)
+	pause_menu.bgm_toggled.connect(func(enabled: bool):
+		bgm_enabled = enabled
+		if sfx:
+			sfx.set_bgm_enabled(bgm_enabled)
+		_save_records()
 	)
 	pause_menu.sensitivity_changed.connect(func(v: float):
 		cam_sens = snappedf(clampf(v, 0.5, 2.0), 0.01)
@@ -1657,7 +1676,7 @@ func _capture() -> void:
 		hp = 124.0; ck = 110.0; score = 2640; combo_hits = 12; max_combo = 14
 		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
 		if pose_env == "sprint12_settings":
-			audio_vol = 0.85; cam_sens = 1.0; invert_y = false
+			audio_vol = 0.85; cam_sens = 1.0; invert_y = false; bgm_enabled = true
 			_sync_settings_ui()
 		if enemies:
 			enemies.wave_level = 3
@@ -1984,6 +2003,54 @@ func _capture() -> void:
 				missions.update_compass(cam)
 		for _w in 18:
 			await get_tree().process_frame
+	elif pose_env == "sprint20_boss_nearest_bgm":
+		cam_mode = 0
+		cam_zoom = 0.88
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_pitch = 0.44
+		lv = 3; exp_cur = 140; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 116.0; ck = 108.0; ramen_cd = 0.0; score = 4120; combo_hits = 10; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 4120; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		compass_obj = true; bgm_enabled = true
+		_sync_settings_ui()
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 90.0, city.ramen_pos.z - 48.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.0, -1.0)
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			for s20 in missions.scrolls:
+				s20["done"] = true
+				if is_instance_valid(s20["node"]): s20["node"].visible = false
+			for l20 in missions.landmark_goals:
+				l20["done"] = true
+				if is_instance_valid(l20["node"]): l20["node"].visible = false
+			missions.scrolls_done = missions.scrolls.size()
+			missions.landmarks_done = missions.landmark_goals.size()
+			missions.set_compass_obj(true)
+			missions.clear_waypoint()
+		if enemies:
+			var b_list20: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list20.is_empty():
+				var boss20: Dictionary = b_list20[0]
+				var b_xz20: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 10.0, char_pos.z + 22.0), 0.0, 8.0)
+				var b_fy20: float = city.get_floor_height(b_xz20.x, b_xz20.y, char_pos.y)
+				boss20["pos"] = Vector3(b_xz20.x, b_fy20, b_xz20.y)
+				boss20["node"].position = boss20["pos"]
+				boss20["hp"] = float(boss20["max_hp"]) * 0.72
+				enemies._set_quad_bar(boss20["hp_bar"], 0.72)
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		if missions:
+			missions._refresh_tracker()
+			missions.update_compass(cam)
+		for _w in 18:
+			await get_tree().process_frame
 	elif pose_env == "sprint18_lowhp_compass":
 		cam_mode = 0
 		cam_zoom = 1.0
@@ -2050,6 +2117,54 @@ func _capture() -> void:
 				var wp_off := Vector3(char_pos.x + (back_dir.x * 64.0 + left_dir.x * 58.0), 0.3, char_pos.z + (back_dir.y * 64.0 + left_dir.y * 58.0))
 				missions.set_waypoint(wp_off)
 				missions.update_compass(cam)
+		for _w in 18:
+			await get_tree().process_frame
+	elif pose_env == "sprint20_boss_nearest_bgm":
+		cam_mode = 0
+		cam_zoom = 0.88
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_pitch = 0.44
+		lv = 3; exp_cur = 140; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 116.0; ck = 108.0; ramen_cd = 0.0; score = 4120; combo_hits = 10; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 4120; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		compass_obj = true; bgm_enabled = true
+		_sync_settings_ui()
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 90.0, city.ramen_pos.z - 48.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.0, -1.0)
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			for s20 in missions.scrolls:
+				s20["done"] = true
+				if is_instance_valid(s20["node"]): s20["node"].visible = false
+			for l20 in missions.landmark_goals:
+				l20["done"] = true
+				if is_instance_valid(l20["node"]): l20["node"].visible = false
+			missions.scrolls_done = missions.scrolls.size()
+			missions.landmarks_done = missions.landmark_goals.size()
+			missions.set_compass_obj(true)
+			missions.clear_waypoint()
+		if enemies:
+			var b_list20: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list20.is_empty():
+				var boss20: Dictionary = b_list20[0]
+				var b_xz20: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 10.0, char_pos.z + 22.0), 0.0, 8.0)
+				var b_fy20: float = city.get_floor_height(b_xz20.x, b_xz20.y, char_pos.y)
+				boss20["pos"] = Vector3(b_xz20.x, b_fy20, b_xz20.y)
+				boss20["node"].position = boss20["pos"]
+				boss20["hp"] = float(boss20["max_hp"]) * 0.72
+				enemies._set_quad_bar(boss20["hp_bar"], 0.72)
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		if missions:
+			missions._refresh_tracker()
+			missions.update_compass(cam)
 		for _w in 18:
 			await get_tree().process_frame
 	else:
