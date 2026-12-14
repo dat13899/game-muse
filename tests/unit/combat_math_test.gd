@@ -2088,6 +2088,36 @@ func _test_unit(m: Node) -> void:
 	m.enemies.respawn_wave(1)
 	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 65 respawn_wave must hide all telegraphs"): return
 
+	# Sprint 66: Boss Shuriken Fan Aim Lines & Parry Cue
+	var b66_list: Array = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+	if not Helpers.check(self, not b66_list.is_empty(), "Sprint 66 expected alive boss"): return
+	var b66: Dictionary = b66_list[0]
+	var p66 := (b66["pos"] as Vector3) + Vector3(0.0, 0.0, 9.0)
+	b66["phase2"] = false
+	b66["special_cd"] = 99.0
+	b66["shuriken_cd"] = 0.0
+	b66["state"] = "chase"
+	m.enemies.clear_projectiles()
+	m.enemies.update_enemies(0.016, p66)
+	var b66_slots: Array = b66.get("telegraph_slots", [])
+	if not Helpers.check(self, b66["state"] == "kunai_windup" and b66_slots.size() == 3 and b66_slots.all(func(idx): return m.enemies._kunai_telegraphs[int(idx)]["node"].visible and bool(m.enemies._kunai_telegraphs[int(idx)]["in_use"])), "Sprint 66 boss fan windup must show 3 aim lines"): return
+	var e66_early: float = m.enemies._kunai_telegraphs[int(b66_slots[0])]["mat"].emission_energy_multiplier
+	m.enemies.update_enemies(0.32, p66)
+	var e66_late: float = m.enemies._kunai_telegraphs[int(b66_slots[0])]["mat"].emission_energy_multiplier
+	if not Helpers.check(self, bool(b66.get("cue_played", false)) and e66_late > e66_early, "Sprint 66 boss late windup must trigger cue_played and brighten fan lines"): return
+	m.enemies.update_enemies(0.12, p66)
+	if not Helpers.check(self, b66.get("telegraph_slots", []).is_empty() and int(b66.get("telegraph_idx", -1)) == -1 and m.enemies.enemy_shurikens.size() >= 3 and m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 66 boss fan throw must hide all 3 lines and spawn 3 shurikens"): return
+	b66["state"] = "chase"; b66["shuriken_cd"] = 0.0
+	m.enemies.update_enemies(0.016, p66)
+	m.enemies._damage_enemy(b66, 5.0, Vector2(0, -1), 0.0, false, 0.0)
+	if not Helpers.check(self, b66.get("telegraph_slots", []).is_empty() and m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 66 boss stagger must hide all fan lines"): return
+	b66["state"] = "chase"; b66["shuriken_cd"] = 0.0
+	m.enemies.update_enemies(0.016, p66)
+	m.enemies._damage_enemy(b66, float(b66["max_hp"]) + 10.0, Vector2(0, -1), 0.0, false, 0.0)
+	if not Helpers.check(self, bool(b66["dead"]) and b66.get("telegraph_slots", []).is_empty() and m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 66 boss death must hide all fan lines"): return
+	m.enemies.respawn_wave(1)
+	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 66 respawn_wave must hide all fan lines"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

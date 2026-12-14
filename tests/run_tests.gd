@@ -3126,5 +3126,27 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "E2E Sprint 65 KEY_F5 must clear/hide all kunai telegraphs"): return
 
+	# Sprint 66: Boss Shuriken Fan Aim Lines & Parry Cue E2E
+	var b66_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	m.enemies.clear_projectiles()
+	b66_e2e["pos"] = m.char_pos + Vector3(0.0, 0.0, -9.0)
+	b66_e2e["node"].position = b66_e2e["pos"]
+	b66_e2e["phase2"] = false
+	b66_e2e["special_cd"] = 99.0
+	b66_e2e["shuriken_cd"] = 0.0
+	b66_e2e["state"] = "chase"
+	m.enemies.update_enemies(0.016, m.char_pos)
+	var b66_e2e_slots: Array = b66_e2e.get("telegraph_slots", [])
+	if not Helpers.check(self, b66_e2e["state"] == "kunai_windup" and b66_e2e_slots.size() == 3 and b66_e2e_slots.all(func(idx): return m.enemies._kunai_telegraphs[int(idx)]["node"].visible), "E2E Sprint 66 boss fan windup must show 3 aim lines"): return
+	m.enemies.update_enemies(0.32, m.char_pos)
+	if not Helpers.check(self, bool(b66_e2e.get("cue_played", false)) and m.enemies._kunai_telegraphs[int(b66_e2e_slots[0])]["mat"].emission_energy_multiplier > 2.5, "E2E Sprint 66 boss late windup must trigger cue_played and brighten"): return
+	m.enemies.update_enemies(0.12, m.char_pos)
+	if not Helpers.check(self, b66_e2e.get("telegraph_slots", []).is_empty() and m.enemies.enemy_shurikens.size() >= 3 and m.enemies._kunai_telegraphs.all(func(s): return not s["node"].visible), "E2E Sprint 66 boss throw must hide fan lines and spawn 3 shurikens"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "E2E Sprint 66 KEY_F5 must clear/hide all telegraphs"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

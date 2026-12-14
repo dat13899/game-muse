@@ -1282,6 +1282,10 @@ func _connect_gameplay_signals() -> void:
 			missions.trigger_radar_ping(pos, Color(1.0, 0.46, 0.12), 1.6)
 		_play_fanfare("phase2_roar", 1.4, SfxManager.BGM_EVENT_DUCK_DB, -2.5, 0.03)
 	)
+	enemies.attack_telegraph_cue.connect(func(_pos: Vector3, is_boss: bool):
+		if sfx:
+			sfx.play("kunai", 0.03, -8.0 if is_boss else -11.0, 1.45 if is_boss else 1.65)
+	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
 			return
@@ -1833,7 +1837,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2582,6 +2586,34 @@ func _capture() -> void:
 			r_cap65["hit_pending"] = true
 			r_cap65["node"].trigger_action("Throw")
 			enemies._update_kunai_telegraph(r_cap65, r_cap65["pos"], char_pos, 0.76)
+		for i in 2:
+			await get_tree().process_frame
+	elif pose_env == "sprint66_boss_fan_telegraph":
+		cam_zoom = 0.68
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 4; exp_cur = 110; exp_next = 230; max_hp = 140.0; max_ck = 140.0
+		hp = 122.0; ck = 104.0; score = 2140; combo_hits = 7; parry_streak = 2; parry_streak_t = 3.1
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap66: Dictionary = {}
+		if enemies:
+			var b_list66: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list66.is_empty():
+				boss_cap66 = b_list66[0]
+				var b_xz66: Vector2 = city.find_clear_ground(Vector2(char_pos.x + 1.8, char_pos.z - 8.4), 0.0, 8.0)
+				var b_fy66: float = city.get_floor_height(b_xz66.x, b_xz66.y, char_pos.y)
+				boss_cap66["pos"] = Vector3(b_xz66.x, b_fy66, b_xz66.y)
+				boss_cap66["node"].position = boss_cap66["pos"]
+				boss_cap66["facing"] = Vector2(char_pos.x - b_xz66.x, char_pos.z - b_xz66.y).normalized()
+				facing_dir = -boss_cap66["facing"]
+				boss_cap66["shuriken_cd"] = 99.0
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not boss_cap66.is_empty():
+			boss_cap66["state"] = "kunai_windup"
+			boss_cap66["state_t"] = 0.16
+			boss_cap66["hit_pending"] = true
+			boss_cap66["node"].trigger_action("Throw")
+			enemies._update_kunai_telegraph(boss_cap66, boss_cap66["pos"], char_pos, 0.78)
 		for i in 2:
 			await get_tree().process_frame
 	elif pose_env == "sprint11_clones":

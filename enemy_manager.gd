@@ -8,6 +8,7 @@ signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
 signal boss_stance_broken(pos: Vector3, boss_title: String)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
+signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
 signal player_hit(dmg: float, knock_dir: Vector2)
 signal orb_collected(pos: Vector3)
 
@@ -290,6 +291,8 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"hit_pending": false,
 		"dead": false,
 		"telegraph_idx": -1,
+		"telegraph_slots": [],
+		"cue_played": false,
 	})
 
 func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false) -> void:
@@ -494,13 +497,20 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		elif e["state"] == "kunai_windup":
 			e["state_t"] -= dt
 			e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
+			var wind_dur := 0.40 if e["is_boss"] else 0.34
 			if e["hit_pending"] and e["state_t"] > 0.08:
-				var k_prog := clampf(1.0 - (float(e["state_t"]) - 0.08) / 0.34, 0.0, 1.0)
+				var k_prog := clampf(1.0 - (float(e["state_t"]) - 0.08) / wind_dur, 0.0, 1.0)
 				_update_kunai_telegraph(e, pos, player_pos, k_prog)
+				if k_prog >= 0.72 and not bool(e.get("cue_played", false)):
+					e["cue_played"] = true
+					attack_telegraph_cue.emit(pos, bool(e["is_boss"]))
 			if e["hit_pending"] and e["state_t"] <= 0.08:
 				e["hit_pending"] = false
 				_hide_kunai_telegraph(e)
-				_spawn_enemy_projectile(pos, e["facing"], true, e)
+				if e["is_boss"]:
+					_spawn_boss_shurikens(pos, e["facing"], e)
+				else:
+					_spawn_enemy_projectile(pos, e["facing"], true, e)
 			if e["state_t"] <= 0.0:
 				_hide_kunai_telegraph(e)
 				if is_instance_valid(e["tag"]):
@@ -540,10 +550,12 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				elif e["is_boss"] and d_p >= 6.0 and d_p <= 16.5 and e["shuriken_cd"] <= 0.0:
 					e["facing"] = to_p.normalized()
 					e["shuriken_cd"] = 3.2 if p2 else 4.4
-					e["state"] = "recover"
-					e["state_t"] = 0.35
+					e["state"] = "kunai_windup"
+					e["state_t"] = 0.48
+					e["hit_pending"] = true
+					e["cue_played"] = false
 					hc.trigger_action("Throw")
-					_spawn_boss_shurikens(pos, e["facing"], e)
+					_update_kunai_telegraph(e, pos, player_pos, 0.0)
 				elif e["kind"] == "ranged":
 					if d_p >= 4.5 and d_p <= 15.0 and e["shuriken_cd"] <= 0.0 and absf(pos.y - player_pos.y) < 3.5:
 						e["facing"] = to_p.normalized()
@@ -551,6 +563,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 						e["state"] = "kunai_windup"
 						e["state_t"] = 0.42
 						e["hit_pending"] = true
+						e["cue_played"] = false
 						hc.trigger_action("Throw")
 						_update_kunai_telegraph(e, pos, player_pos, 0.0)
 						if is_instance_valid(e["tag"]):
@@ -612,67 +625,102 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		boss_ring.visible = false
 	_sync_boss_aura(boss_p2_active, boss_p2_pos, dt)
 
+func _boss_shuriken_angles(e: Dictionary) -> Array:
+	return [-0.44, -0.22, 0.0, 0.22, 0.44] if bool(e.get("phase2", false)) else [-0.22, 0.0, 0.22]
+
+func _alloc_telegraph_slot() -> int:
+	for i in _kunai_telegraphs.size():
+		if not bool(_kunai_telegraphs[i]["in_use"]):
+			_kunai_telegraphs[i]["in_use"] = true
+			return i
+	if not _kunai_telegraph_mesh:
+		_kunai_telegraph_mesh = BoxMesh.new()
+		_kunai_telegraph_mesh.size = Vector3.ONE
+	var mi := MeshInstance3D.new()
+	mi.mesh = _kunai_telegraph_mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mi.material_override = mat
+	mi.visible = false
+	world_root.add_child(mi)
+	var idx := _kunai_telegraphs.size()
+	_kunai_telegraphs.append({"node": mi, "mat": mat, "in_use": true})
+	return idx
+
 func _update_kunai_telegraph(e: Dictionary, origin: Vector3, target: Vector3, prog: float) -> void:
 	if not world_root:
 		return
-	var idx: int = int(e.get("telegraph_idx", -1))
-	if idx < 0 or idx >= _kunai_telegraphs.size():
-		idx = -1
-		for i in _kunai_telegraphs.size():
-			if not bool(_kunai_telegraphs[i]["in_use"]):
-				idx = i
-				break
-		if idx < 0:
-			if not _kunai_telegraph_mesh:
-				_kunai_telegraph_mesh = BoxMesh.new()
-				_kunai_telegraph_mesh.size = Vector3.ONE
-			var mi := MeshInstance3D.new()
-			mi.mesh = _kunai_telegraph_mesh
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var mat := StandardMaterial3D.new()
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.emission_enabled = true
-			mi.material_override = mat
-			mi.visible = false
-			world_root.add_child(mi)
-			idx = _kunai_telegraphs.size()
-			_kunai_telegraphs.append({"node": mi, "mat": mat, "in_use": false})
-		e["telegraph_idx"] = idx
-	var slot: Dictionary = _kunai_telegraphs[idx]
-	slot["in_use"] = true
-	var mi: MeshInstance3D = slot["node"]
-	var mat: StandardMaterial3D = slot["mat"]
+	var is_boss := bool(e.get("is_boss", false))
+	var angles: Array = _boss_shuriken_angles(e) if is_boss else [0.0]
+	var slots: Array = e.get("telegraph_slots", [])
+	while slots.size() > angles.size():
+		var extra_idx: int = int(slots.pop_back())
+		if extra_idx >= 0 and extra_idx < _kunai_telegraphs.size():
+			_kunai_telegraphs[extra_idx]["in_use"] = false
+			var emi: MeshInstance3D = _kunai_telegraphs[extra_idx]["node"]
+			if is_instance_valid(emi):
+				emi.visible = false
+	while slots.size() < angles.size():
+		slots.append(_alloc_telegraph_slot())
+	e["telegraph_slots"] = slots
+	e["telegraph_idx"] = int(slots[slots.size() / 2]) if not slots.is_empty() else -1
 	var p0 := origin + Vector3(0.0, 1.08, 0.0)
 	var p1 := target + Vector3(0.0, 1.05, 0.0)
 	var delta := p1 - p0
 	var raw_len := delta.length()
-	var dir := delta / raw_len if raw_len > 0.001 else Vector3(e["facing"].x, 0.0, e["facing"].y).normalized()
-	if dir.length_squared() < 0.001:
-		dir = Vector3(0.0, 0.0, 1.0)
-	var dist := clampf(raw_len, 0.5, 16.0)
+	var base_dir := delta / raw_len if raw_len > 0.001 else Vector3(e["facing"].x, 0.0, e["facing"].y).normalized()
+	if base_dir.length_squared() < 0.001:
+		base_dir = Vector3(0.0, 0.0, 1.0)
+	var base_dir2 := Vector2(base_dir.x, base_dir.z).normalized()
+	if base_dir2.length_squared() < 0.001:
+		base_dir2 = e["facing"]
+	var dist := clampf(raw_len, 0.5, 16.5 if is_boss else 16.0)
 	var p := clampf(prog, 0.0, 1.0)
-	var w := lerpf(0.045, 0.08, p)
-	var col := Color(1.0, 0.48, 0.14).lerp(Color(1.0, 0.90, 0.34), p)
-	col.a = lerpf(0.32, 0.88, p)
-	mat.albedo_color = col
-	mat.emission = col
-	mat.emission_energy_multiplier = lerpf(1.4, 4.2, p)
-	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
-	mi.basis = Basis.looking_at(dir, up)
-	mi.scale = Vector3(w, w, dist)
-	mi.position = p0 + dir * (dist * 0.5)
-	mi.visible = true
+	var w := lerpf(0.05 if is_boss else 0.045, 0.09 if is_boss else 0.08, p)
+	var col := (Color(1.0, 0.34, 0.16) if is_boss else Color(1.0, 0.48, 0.14)).lerp(Color(1.0, 0.90, 0.34), p)
+	col.a = lerpf(0.35 if is_boss else 0.32, 0.90 if is_boss else 0.88, p)
+	var e_mult := lerpf(1.6 if is_boss else 1.4, 4.6 if is_boss else 4.2, p)
+	for i in angles.size():
+		var idx: int = int(slots[i])
+		var slot: Dictionary = _kunai_telegraphs[idx]
+		slot["in_use"] = true
+		var mi: MeshInstance3D = slot["node"]
+		var mat: StandardMaterial3D = slot["mat"]
+		var dir := base_dir
+		if is_boss:
+			var r2 := base_dir2.rotated(float(angles[i]))
+			dir = Vector3(r2.x, 0.0, r2.y).normalized()
+		mat.albedo_color = col
+		mat.emission = col
+		mat.emission_energy_multiplier = e_mult
+		var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+		mi.basis = Basis.looking_at(dir, up)
+		mi.scale = Vector3(w, w, dist)
+		mi.position = p0 + dir * (dist * 0.5)
+		mi.visible = true
 
 func _hide_kunai_telegraph(e: Dictionary) -> void:
-	var idx: int = int(e.get("telegraph_idx", -1))
-	if idx >= 0 and idx < _kunai_telegraphs.size():
-		var slot: Dictionary = _kunai_telegraphs[idx]
-		slot["in_use"] = false
-		var mi: MeshInstance3D = slot["node"]
-		if is_instance_valid(mi):
-			mi.visible = false
+	for raw_idx in e.get("telegraph_slots", []):
+		var idx: int = int(raw_idx)
+		if idx >= 0 and idx < _kunai_telegraphs.size():
+			var slot: Dictionary = _kunai_telegraphs[idx]
+			slot["in_use"] = false
+			var mi: MeshInstance3D = slot["node"]
+			if is_instance_valid(mi):
+				mi.visible = false
+	var single_idx: int = int(e.get("telegraph_idx", -1))
+	if single_idx >= 0 and single_idx < _kunai_telegraphs.size():
+		var s_slot: Dictionary = _kunai_telegraphs[single_idx]
+		s_slot["in_use"] = false
+		var smi: MeshInstance3D = s_slot["node"]
+		if is_instance_valid(smi):
+			smi.visible = false
+	e["telegraph_slots"] = []
 	e["telegraph_idx"] = -1
+	e["cue_played"] = false
 
 func _hide_all_kunai_telegraphs() -> void:
 	for slot in _kunai_telegraphs:
@@ -681,7 +729,9 @@ func _hide_all_kunai_telegraphs() -> void:
 		if is_instance_valid(mi):
 			mi.visible = false
 	for e in enemies:
+		e["telegraph_slots"] = []
 		e["telegraph_idx"] = -1
+		e["cue_played"] = false
 
 func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> void:
 	last_hit_attacker = attacker
@@ -757,8 +807,7 @@ func _spawn_shuriken_fan(origin: Vector3, dir2: Vector2, angles: Array, owner_e:
 		_spawn_enemy_projectile(origin, dir2.rotated(float(ang_off)), false, owner_e)
 
 func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2, owner_e: Dictionary = {}) -> void:
-	var angles := [-0.44, -0.22, 0.0, 0.22, 0.44] if bool(owner_e.get("phase2", false)) else [-0.22, 0.0, 0.22]
-	_spawn_shuriken_fan(origin, dir2, angles, owner_e)
+	_spawn_shuriken_fan(origin, dir2, _boss_shuriken_angles(owner_e), owner_e)
 
 func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 	for i in range(enemy_shurikens.size() - 1, -1, -1):
