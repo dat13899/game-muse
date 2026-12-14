@@ -68,6 +68,9 @@ var wave_start_ms := 0
 var wave_dmg_taken := 0.0
 var best_score := 0
 var best_rank := "-"
+var best_streak := 0
+var best_combo := 0
+var last_wave_rank := "-"
 var lang_code := "vi"
 var skill_cds: Dictionary = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
 var hitstop_t := 0.0
@@ -158,6 +161,7 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
 	missions.set_enemy_counts(0, enemies.total_enemies)
+	missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
 	wave_start_ms = Time.get_ticks_msec()
 	_load_records()
 	pause_menu.set_language(lang_code)
@@ -171,7 +175,7 @@ func _ready() -> void:
 		if OS.get_environment("HERO_BENCH") == "":
 			fps_label.get_parent().visible = false
 	elif not is_capture_mode and DisplayServer.get_name() != "headless":
-		pause_menu.show_screen("start", "%s  •  %s: %d (%s)" % [city.location_name, "Best" if lang_code == "en" else "Kỷ lục", best_score, best_rank])
+		pause_menu.show_screen("start", format_records_summary("start"))
 	_capture()
 
 func _apply_language(code: String) -> void:
@@ -194,13 +198,58 @@ func _load_records() -> void:
 		best_score = clampi(int(parsed.get("best_score", 0)), 0, 9999999)
 		var r := str(parsed.get("best_rank", "-"))
 		best_rank = r if r in ["S", "A", "B", "C", "-"] else "-"
+		best_streak = clampi(int(parsed.get("best_streak", 0)), 0, 9999)
+		best_combo = clampi(int(parsed.get("best_combo", 0)), 0, 9999)
 		var lc := str(parsed.get("lang", "vi"))
 		lang_code = "en" if lc == "en" else "vi"
 
 func _save_records() -> void:
+	if is_capture_mode:
+		return
 	var f := FileAccess.open("user://hokage_records.json", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best_score": best_score, "best_rank": best_rank, "lang": lang_code}))
+		f.store_string(JSON.stringify({
+			"best_score": best_score,
+			"best_rank": best_rank,
+			"best_streak": best_streak,
+			"best_combo": best_combo,
+			"lang": lang_code,
+		}))
+
+func has_hokage_seal() -> bool:
+	return lv >= 3
+
+func get_kunai_cooldown() -> float:
+	return 0.40 * (0.80 if lv >= 3 else 1.0)
+
+func get_parry_window() -> float:
+	return 0.26 + (0.04 if lv >= 3 else 0.0)
+
+func _wave_score_mult() -> float:
+	return float(enemies.get_wave_modifier().get("score_mult", 1.0)) if enemies else 1.0
+
+func format_records_summary(mode: String, rnk: String = "") -> String:
+	var en := lang_code == "en"
+	var use_rnk := rnk if rnk != "" else (last_wave_rank if last_wave_rank != "-" else best_rank)
+	var b_combo := maxi(best_combo, max_combo)
+	var b_streak := maxi(best_streak, parry_streak)
+	if mode == "victory":
+		var w_lv := enemies.wave_level if enemies else 1
+		if en:
+			return "Wave %d | Rank %s | %d pts (Best: %d)\nBest Combo: x%d  |  Best Streak: x%d" % [w_lv, use_rnk, score, best_score, b_combo, b_streak]
+		return "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [w_lv, use_rnk, score, best_score, b_combo, b_streak]
+	if mode == "defeat":
+		if en:
+			return "Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" % [score, best_score, best_rank, b_combo, b_streak]
+		return "Điểm hiện tại: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [score, best_score, best_rank, b_combo, b_streak]
+	if mode == "pause":
+		if en:
+			return "Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" % [score, best_score, best_rank, b_combo, b_streak]
+		return "Điểm: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [score, best_score, best_rank, b_combo, b_streak]
+	var loc := city.location_name if city else ""
+	if en:
+		return "%s  •  Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" % [loc, best_score, best_rank, b_combo, b_streak]
+	return "%s  •  Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [loc, best_score, best_rank, b_combo, b_streak]
 
 func _compute_wave_rank(sec: float, dmg_taken: float, m_combo: int) -> String:
 	if sec <= 90.0 and dmg_taken <= 40.0 and m_combo >= 6:
@@ -232,7 +281,22 @@ func _gain_exp(amount: int, pos: Vector3) -> void:
 		if sfx:
 			sfx.play("mission_done", 0.0, -4.0)
 		if missions:
-			missions.show_toast(("LEVEL UP LV.%d! (+15 HP/CK & +12%% DMG)" if lang_code == "en" else "LÊN CẤP LV.%d! (+15 HP/CK & +12%% Sát thương)") % lv, Color(1.0, 0.90, 0.35))
+			if lv == 3:
+				var seal_fb := "Hokage Seal (Lv.3+): -20% Kunai CD & +0.04s Parry!" if lang_code == "en" else "Ấn Ký Hokage (Lv.3+): -20% hồi Kunai/TP & +0.04s Parry!"
+				var seal_msg := pause_menu.tr_loc("TOAST_HOKAGE_SEAL", seal_fb) if pause_menu else seal_fb
+				missions.show_toast(seal_msg, Color(1.0, 0.88, 0.30))
+			else:
+				missions.show_toast(("LEVEL UP LV.%d! (+15 HP/CK & +12%% DMG)" if lang_code == "en" else "LÊN CẤP LV.%d! (+15 HP/CK & +12%% Sát thương)") % lv, Color(1.0, 0.90, 0.35))
+
+func _show_wave_mod_toast() -> void:
+	if not enemies or not missions:
+		return
+	var mod := enemies.get_wave_modifier()
+	var m_name := str(mod.get("name_en" if lang_code == "en" else "name_vi", ""))
+	var m_desc := str(mod.get("desc_en" if lang_code == "en" else "desc_vi", ""))
+	var fb := ("Wave %d: %s — %s" if lang_code == "en" else "Đợt %d: %s — %s") % [enemies.wave_level, m_name, m_desc]
+	var msg := (pause_menu.tr_loc("TOAST_WAVE_MOD", fb) % [enemies.wave_level, m_name, m_desc]) if pause_menu else fb
+	missions.show_toast(msg, Color.from_string(str(mod.get("hex", "#ffaa3b")), Color(1.0, 0.68, 0.25)))
 
 func _connect_gameplay_signals() -> void:
 	pause_menu.new_wave_requested.connect(func():
@@ -240,7 +304,8 @@ func _connect_gameplay_signals() -> void:
 		wave_start_ms = Time.get_ticks_msec()
 		wave_dmg_taken = 0.0
 		missions.set_enemy_counts(0, enemies.total_enemies)
-		missions.show_toast(("Rogue Ninja Wave Lv.%d arrived!" if lang_code == "en" else "Đợt Ninja Lưu Vong Lv.%d đã xuất hiện!") % enemies.wave_level, Color(1.0, 0.55, 0.42))
+		missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
+		_show_wave_mod_toast()
 	)
 	pause_menu.mute_toggled.connect(func(m: bool):
 		sfx.set_muted(m)
@@ -250,8 +315,9 @@ func _connect_gameplay_signals() -> void:
 	)
 	pause_menu.language_changed.connect(func(code: String):
 		_apply_language(code)
-		if not is_capture_mode:
-			_save_records()
+		if pause_menu.is_open:
+			pause_menu._apply_mode_texts(pause_menu.cur_mode_str, format_records_summary(pause_menu.cur_mode_str))
+		_save_records()
 	)
 	missions.scroll_collected.connect(func(_c, _t, p):
 		hp = minf(max_hp, hp + 15.0)
@@ -276,7 +342,8 @@ func _connect_gameplay_signals() -> void:
 		combo_hits += 1
 		combo_decay_t = 3.5
 		max_combo = maxi(max_combo, combo_hits)
-		score += int(roundf(dmg)) * mini(5, 1 + int(combo_hits / 4))
+		best_combo = maxi(best_combo, max_combo)
+		score += int(roundf(float(int(roundf(dmg)) * mini(5, 1 + int(combo_hits / 4))) * _wave_score_mult()))
 		sfx.play("hit", 0.08, -5.0)
 		if vfx:
 			var col := Color(1.0, 0.42, 0.16) if heavy else Color(1.0, 0.92, 0.38)
@@ -284,19 +351,25 @@ func _connect_gameplay_signals() -> void:
 	)
 	enemies.enemy_defeated.connect(func(done, total, pos, is_boss):
 		missions.set_enemy_counts(done, total)
-		score += 250 if is_boss else 100
+		score += int(roundf(float(250 if is_boss else 100) * _wave_score_mult()))
 		sfx.play("poof", 0.06, -5.0)
 		_gain_exp(90 if is_boss else 35, pos)
 		if done >= total and total > 0:
 			var sec := float(Time.get_ticks_msec() - wave_start_ms) / 1000.0
 			var rnk := _compute_wave_rank(sec, wave_dmg_taken, max_combo)
+			last_wave_rank = rnk
 			score += 400 if rnk == "S" else (250 if rnk == "A" else 120)
+			var rec_dirty := max_combo > best_combo or parry_streak > best_streak
+			best_combo = maxi(best_combo, max_combo)
+			best_streak = maxi(best_streak, parry_streak)
 			if score > best_score:
 				best_score = score; best_rank = rnk
+				rec_dirty = true
+			if rec_dirty:
 				_save_records()
 			missions.show_toast(("WAVE %d CLEARED! Rank %s | %d pts" if lang_code == "en" else "DỌN SẠCH ĐỢT %d! Rank %s | %d điểm") % [enemies.wave_level, rnk, score], Color(0.45, 1.0, 0.65))
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
-				pause_menu.show_screen("victory", ("Wave %d | Rank %s | %d pts (Best: %d)" if lang_code == "en" else "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)") % [enemies.wave_level, rnk, score, best_score])
+				pause_menu.show_screen("victory", format_records_summary("victory", rnk))
 		else:
 			var e_lbl := ("Boss" if is_boss else "Rogue Ninja") if lang_code == "en" else ("Thủ Lĩnh" if is_boss else "Ninja Lưu Vong")
 			missions.show_toast(("Defeated %s (%d/%d)!" if lang_code == "en" else "Hạ gục %s (%d/%d)!") % [e_lbl, done, total], Color(1.0, 0.56, 0.48))
@@ -309,9 +382,12 @@ func _connect_gameplay_signals() -> void:
 			invuln_t = 0.35
 			parry_streak = (parry_streak + 1) if parry_streak_t > 0.0 else 1
 			parry_streak_t = PARRY_STREAK_WINDOW
+			if parry_streak > best_streak:
+				best_streak = parry_streak
+				_save_records()
 			var reward := compute_parry_reward(parry_streak)
 			var ck_gain: float = float(reward["ck"])
-			var bonus_pts: int = int(reward["score"])
+			var bonus_pts: int = int(roundf(float(reward["score"]) * _wave_score_mult()))
 			ck = minf(max_ck, ck + ck_gain)
 			score += bonus_pts
 			if vfx:
@@ -323,7 +399,7 @@ func _connect_gameplay_signals() -> void:
 				var msg := (pause_menu.tr_loc("TOAST_PARRY_STREAK", fb) % [parry_streak, int(ck_gain), bonus_pts]) if pause_menu else fb
 				missions.show_toast(msg, Color(1.0, 0.86, 0.25))
 			if sfx:
-				sfx.play("pickup")
+				sfx.play_parry_streak(parry_streak)
 			if enemies:
 				enemies.handle_parry(char_pos)
 			return
@@ -342,21 +418,27 @@ func _connect_gameplay_signals() -> void:
 			missions.show_toast("Respawned at start!" if lang_code == "en" else "Hồi phục tại điểm xuất phát!", Color(1.0, 0.45, 0.42))
 			_ensure_clear_spawn()
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
-				pause_menu.show_screen("defeat", ("Score: %d | Best: %d (%s)" if lang_code == "en" else "Điểm hiện tại: %d | Kỷ lục: %d (%s)") % [score, best_score, best_rank])
+				pause_menu.show_screen("defeat", format_records_summary("defeat"))
 		elif hero and not is_blocking:
 			hero.trigger_action("Hit_Stagger")
 	)
 	enemies.orb_collected.connect(func(pos: Vector3):
+		var orb_ck_bonus: float = float(enemies.get_wave_modifier().get("orb_ck_bonus", 0.0)) if enemies else 0.0
+		var ck_gain := 20.0 + orb_ck_bonus
 		hp = minf(max_hp, hp + 12.0)
-		ck = minf(max_ck, ck + 20.0)
+		ck = minf(max_ck, ck + ck_gain)
 		if sfx:
 			sfx.play("pickup", 0.04, -5.0)
 		if vfx:
 			vfx.spawn_shockwave(pos - Vector3(0.0, 0.65, 0.0), Color(0.28, 0.98, 0.72), 1.8, 0.30)
-			vfx.spawn_damage_num(pos, "+12 HP / +20 CK", Color(0.38, 1.0, 0.75), 0.92)
+			vfx.spawn_damage_num(pos, "+12 HP / +%d CK" % int(ck_gain), Color(0.38, 1.0, 0.75), 0.92)
 		if missions:
-			var msg := pause_menu.tr_loc("TOAST_ORB", "Chakra Orb: +12 HP / +20 CK" if lang_code == "en" else "Hấp thụ Ngọc: +12 HP / +20 CK") if pause_menu else ("Chakra Orb: +12 HP / +20 CK" if lang_code == "en" else "Hấp thụ Ngọc: +12 HP / +20 CK")
-			missions.show_toast(msg, Color(0.38, 1.0, 0.75))
+			if orb_ck_bonus > 0.0:
+				var m_str := ("Chakra Surge Orb: +12 HP / +%d CK" if lang_code == "en" else "Ngọc Bùng Nổ: +12 HP / +%d CK") % int(ck_gain)
+				missions.show_toast(m_str, Color(0.38, 1.0, 0.75))
+			else:
+				var msg := pause_menu.tr_loc("TOAST_ORB", "Chakra Orb: +12 HP / +20 CK" if lang_code == "en" else "Hấp thụ Ngọc: +12 HP / +20 CK") if pause_menu else ("Chakra Orb: +12 HP / +20 CK" if lang_code == "en" else "Hấp thụ Ngọc: +12 HP / +20 CK")
+				missions.show_toast(msg, Color(0.38, 1.0, 0.75))
 	)
 
 func _ensure_clear_spawn() -> void:
@@ -525,7 +607,7 @@ func _do_kunai() -> void:
 		return
 	var tgt := _soft_lock(24.0)
 	ck -= 8.0
-	skill_cds["kunai"] = 0.40
+	skill_cds["kunai"] = get_kunai_cooldown()
 	action_lock = 0.18
 	if hero: hero.trigger_action("Throw")
 	if sfx: sfx.play("kunai", 0.06, -8.0)
@@ -602,7 +684,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if pause_menu.is_open:
 					pause_menu.toggle_open(false)
 				else:
-					pause_menu.show_screen("pause", ("Score: %d | Best: %d (%s)" if lang_code == "en" else "Điểm: %d | Kỷ lục: %d (%s)") % [score, best_score, best_rank])
+					pause_menu.show_screen("pause", format_records_summary("pause"))
 		elif event.keycode == KEY_V:
 			_set_mouse_look(not mouse_look)
 		elif event.keycode == KEY_F1 and rpg_hud:
@@ -696,7 +778,7 @@ func _process(delta: float) -> void:
 			if OS.get_environment("HERO_SHOW_HUD") != "":
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -762,7 +844,7 @@ func _update_player(dt: float) -> void:
 	var prev_blocking := is_blocking
 	is_blocking = (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_CTRL)) and is_grounded and rasengan_state == 0
 	if is_blocking and not prev_blocking:
-		parry_window_t = 0.26
+		parry_window_t = get_parry_window()
 	elif not is_blocking:
 		parry_window_t = 0.0
 	else:
@@ -923,7 +1005,8 @@ func _update_player(dt: float) -> void:
 	if on_water and speed_norm > 0.15:
 		ck = maxf(0.0, ck - 4.0 * dt)
 	elif rasengan_state == 0:
-		ck = minf(max_ck, ck + (14.0 if speed_norm < 0.08 else 6.5) * dt)
+		var ck_mult: float = float(enemies.get_wave_modifier().get("ck_regen_mult", 1.0)) if enemies else 1.0
+		ck = minf(max_ck, ck + (14.0 if speed_norm < 0.08 else 6.5) * ck_mult * dt)
 	if invuln_t <= 0.0 and hp < max_hp:
 		hp = minf(max_hp, hp + 1.8 * dt)
 
@@ -1130,7 +1213,7 @@ func _capture() -> void:
 		if ui_env == "help" and rpg_hud:
 			rpg_hud.toggle_help()
 		elif ui_env in ["start", "victory", "defeat", "pause"] and pause_menu:
-			pause_menu.show_screen(ui_env, "Đợt 1 | Rank S | 1250 điểm (Kỷ lục: 1250)")
+			pause_menu.show_screen(ui_env, format_records_summary(ui_env, "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
 	var pose_env := OS.get_environment("HERO_POSE")
@@ -1187,6 +1270,41 @@ func _capture() -> void:
 			var fb := "PARRY STREAK x2! (+25 CK / +200 pts)"
 			var msg := (pause_menu.tr_loc("TOAST_PARRY_STREAK", fb) % [2, 25, 200]) if pause_menu else fb
 			missions.show_toast(msg, Color(1.0, 0.86, 0.25))
+		for i in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint6_wave":
+		cam_zoom = 0.60
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 40; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 112.0; ck = 98.0; score = 1450; combo_hits = 7; parry_streak = 2; parry_streak_t = 3.5
+		best_score = 1450; best_rank = "S"; best_streak = 3; best_combo = 9
+		if enemies:
+			enemies.respawn_wave(3)
+			var mod3 := enemies.get_wave_modifier()
+			if missions:
+				missions.set_enemy_counts(0, enemies.total_enemies)
+				missions.set_wave_modifier(3, mod3)
+			var r_list: Array = enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged" and not x["dead"])
+			if not r_list.is_empty():
+				var re_cap: Dictionary = r_list[0]
+				var r_xz: Vector2 = city.find_clear_ground(Vector2(char_pos.x + 2.6, char_pos.z - 5.4), 0.0, 8.0)
+				var r_fy: float = city.get_floor_height(r_xz.x, r_xz.y, char_pos.y)
+				re_cap["pos"] = Vector3(r_xz.x, r_fy, r_xz.y)
+				re_cap["node"].position = re_cap["pos"]
+				re_cap["facing"] = Vector2(char_pos.x - r_xz.x, char_pos.z - r_xz.y).normalized()
+				facing_dir = -re_cap["facing"]
+				for _w in 16:
+					await get_tree().process_frame
+				re_cap["node"].trigger_action("Throw")
+				enemies._spawn_enemy_projectile(re_cap["pos"], re_cap["facing"], true, re_cap)
+				# Advance kunai slightly into clear view so its glowing trail is prominent
+				if not enemies.enemy_shurikens.is_empty():
+					var p_n: MeshInstance3D = enemies.enemy_shurikens.back()["node"]
+					p_n.position += Vector3(re_cap["facing"].x, 0.0, re_cap["facing"].y) * 1.4
+		if vfx:
+			vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.55)
+			vfx.spawn_damage_num(char_pos, "PARRY x2! +25 CK", Color(1.0, 0.9, 0.3), 1.2)
+		_show_wave_mod_toast()
 		for i in 4:
 			await get_tree().process_frame
 	else:

@@ -27,3 +27,13 @@ MENU_MAP_ERR,Lỗi tải OSM (kiểm tra mạng hoặc dùng switch_map.bat),OSM
 HUD_INTERSECTION,Ngã tư %s #%d,Intersection %s #%d
 TOAST_ORB,Hấp thụ Ngọc: +12 HP / +20 CK,Chakra Orb: +12 HP / +20 CK
 TOAST_PARRY_STREAK,CHUỖI PHẢN ĐÒN x%d! (+%d CK / +%d điểm),PARRY STREAK x%d! (+%d CK / +%d pts)
+MOD_PATROL_NAME,Tuần tra chuẩn,Standard Patrol
+MOD_PATROL_DESC,Nhịp độ cân bằng,Balanced pace
+MOD_SURGE_NAME,Bùng nổ Chakra,Chakra Surge
+MOD_SURGE_DESC,Hồi CK nhanh & Ngọc +5 CK,Faster CK regen & Orb +5 CK
+MOD_AMBUSH_NAME,Đội phục kích,Ambush Squad
+MOD_AMBUSH_DESC,Nhiều Tầm Xa & +25% điểm,More Ranged & +25% pts
+MOD_TRIAL_NAME,Thử thách Hokage,Hokage Trial
+MOD_TRIAL_DESC,Địch nhanh hơn & x1.5 điểm,Faster enemies & 1.5x score
+TOAST_WAVE_MOD,Đợt %d: %s — %s,Wave %d: %s — %s
+TOAST_HOKAGE_SEAL,Ấn Ký Hokage (Lv.3+): -20% hồi Kunai/TP & +0.04s Parry!,Hokage Seal (Lv.3+): -20% Kunai CD & +0.04s Parry!

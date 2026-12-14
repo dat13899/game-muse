@@ -48,7 +48,8 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	bl.anchor_left = 0.0; bl.anchor_top = 1.0
 	bl.anchor_right = 0.0; bl.anchor_bottom = 1.0
 	bl.offset_left = 14.0; bl.offset_right = 338.0
-	bl.offset_top = -132.0; bl.offset_bottom = -14.0
+	bl.offset_top = -156.0; bl.offset_bottom = -14.0
+	bl.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bl.add_theme_constant_override("separation", 6)
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(bl)
@@ -169,7 +170,8 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		var mode_tag := "Hokage" if cam_mode == 0 else (("F4Map Fly %.1f km²" if en else "Bay F4Map %.1f km²") % area_km2)
 		help_hint.text = ("%s (%s)  •  [V/Mid Mouse] Mouse Look  |  [F1] Controls  |  [M] Audio: %s" if en else "%s (%s)  •  [V/Chuột giữa] Xoay chuột  |  [F1] Phím tắt  |  [M] Tiếng: %s") % [place, mode_tag, m_str]
 	if lv_label:
-		lv_label.text = "HOKAGE LV.%d  |  EXP: %d / %d" % [lv, exp_cur, exp_next]
+		var seal_tag := (" [Hokage Seal]" if en else " [Ấn Ký Hokage]") if lv >= 3 else ""
+		lv_label.text = "HOKAGE LV.%d%s  |  EXP: %d / %d" % [lv, seal_tag, exp_cur, exp_next]
 	if score_label:
 		var cb_str := ("  |  Combo x%d" % combo) if combo >= 2 else ""
 		score_label.text = ("Score: %d%s  |  Best: %d (%s)" if en else "Điểm: %d%s  |  Kỷ lục: %d (%s)") % [score, cb_str, best_score, best_rank]

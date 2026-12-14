@@ -11,6 +11,20 @@ signal orb_collected(pos: Vector3)
 
 const MAX_ORBS := 16
 const MAX_ENEMY_PROJECTILES := 24
+const WAVE_MODIFIERS := [
+	{"id": "patrol", "name_vi": "Tuần tra chuẩn", "name_en": "Standard Patrol", "desc_vi": "Nhịp độ cân bằng", "desc_en": "Balanced pace", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#b8c2d8"},
+	{"id": "chakra_surge", "name_vi": "Bùng nổ Chakra", "name_en": "Chakra Surge", "desc_vi": "Hồi CK nhanh & Ngọc +5 CK", "desc_en": "Faster CK regen & Orb +5 CK", "ck_regen_mult": 1.4, "orb_ck_bonus": 5.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#45e6ff"},
+	{"id": "ambush", "name_vi": "Đội phục kích", "name_en": "Ambush Squad", "desc_vi": "Nhiều Tầm Xa & +25% điểm", "desc_en": "More Ranged & +25% pts", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.25, "speed_mult": 1.0, "hex": "#ffaa3b"},
+	{"id": "hokage_trial", "name_vi": "Thử thách Hokage", "name_en": "Hokage Trial", "desc_vi": "Địch nhanh hơn & x1.5 điểm", "desc_en": "Faster enemies & 1.5x score", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.5, "speed_mult": 1.22, "hex": "#ff5c7c"},
+]
+
+func get_wave_modifier(w: int = -1) -> Dictionary:
+	var lv_w := wave_level if w < 1 else w
+	var idx := clampi(lv_w - 1, 0, WAVE_MODIFIERS.size() - 1)
+	var m: Dictionary = WAVE_MODIFIERS[idx].duplicate()
+	m["name"] = m["name_en"] if lang_code == "en" else m["name_vi"]
+	m["desc"] = m["desc_en"] if lang_code == "en" else m["desc_vi"]
+	return m
 
 var city: CityBuilder
 var world_root: Node3D
@@ -111,9 +125,10 @@ func _spawn_squads() -> void:
 			if spots.size() >= 6:
 				break
 
+	var mod := get_wave_modifier()
 	for i in spots.size():
 		var is_boss := (i == spots.size() - 1 and spots.size() >= 4)
-		var is_ranged := (not is_boss) and (i % 2 == 1)
+		var is_ranged := (not is_boss) and (i >= 1 if mod["id"] == "ambush" else i % 2 == 1)
 		_spawn_enemy(spots[i], is_boss, i, is_ranged)
 	total_enemies = enemies.size()
 
@@ -292,6 +307,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 	_update_shurikens(dt, player_pos)
 	_update_orbs(dt, player_pos)
 	var p_xz := Vector2(player_pos.x, player_pos.z)
+	var spd_mult: float = float(get_wave_modifier().get("speed_mult", 1.0))
 	var boss_aoe_active := false
 	for e in enemies:
 		var hc: HeroController = e["node"]
@@ -348,7 +364,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					boss_ring.scale = Vector3(0.55, 1.0, 0.55)
 			else:
 				if boss_ring: boss_ring.visible = false
-				var step: Vector2 = (e["facing"] as Vector2) * 15.0 * dt
+				var step: Vector2 = (e["facing"] as Vector2) * 15.0 * spd_mult * dt
 				if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y): pos.x += step.x
 				if not city.is_blocked(pos.x, pos.z + step.y, 0.42, pos.y): pos.z += step.y
 				spd_norm = 1.0
@@ -418,14 +434,14 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 							e["tag"].modulate = Color(1.0, 0.78, 0.25)
 					elif d_p < 6.0:
 						move_dir = -to_p.normalized() if d_p > 0.01 else -e["facing"]
-						var step := move_dir * 4.0 * dt
+						var step := move_dir * 4.0 * spd_mult * dt
 						if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y): pos.x += step.x
 						if not city.is_blocked(pos.x, pos.z + step.y, 0.42, pos.y): pos.z += step.y
 						e["facing"] = -move_dir
 						spd_norm = 0.48
 					elif d_p > 12.0:
 						move_dir = to_p.normalized()
-						var step := move_dir * 4.9 * dt
+						var step := move_dir * 4.9 * spd_mult * dt
 						if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y): pos.x += step.x
 						if not city.is_blocked(pos.x, pos.z + step.y, 0.42, pos.y): pos.z += step.y
 						e["facing"] = move_dir
@@ -434,7 +450,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 						e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
 				elif d_p > 1.75:
 					move_dir = to_p.normalized()
-					var chase_spd := 5.8 if e["is_boss"] else 4.9
+					var chase_spd := (5.8 if e["is_boss"] else 4.9) * spd_mult
 					var step := move_dir * chase_spd * dt
 					if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y):
 						pos.x += step.x
@@ -456,7 +472,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				var tp_v := target_p - exz
 				if tp_v.length() > 0.4:
 					move_dir = tp_v.normalized()
-					var step := move_dir * 2.0 * dt
+					var step := move_dir * 2.0 * spd_mult * dt
 					if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y):
 						pos.x += step.x
 					if not city.is_blocked(pos.x, pos.z + step.y, 0.42, pos.y):
@@ -486,6 +502,23 @@ func handle_parry(player_pos: Vector3) -> void:
 			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false)
 	last_hit_attacker = {}
 
+func _attach_projectile_trail(parent: MeshInstance3D, col: Color, offset: Vector3, rot: Vector3) -> void:
+	var trail := MeshInstance3D.new()
+	trail.name = "Trail"
+	var tm := CapsuleMesh.new()
+	tm.radius = 0.032; tm.height = 0.85; tm.radial_segments = 6; tm.rings = 1
+	var tmat := StandardMaterial3D.new()
+	tmat.albedo_color = Color(col.r, col.g, col.b, 0.72)
+	tmat.emission_enabled = true; tmat.emission = col; tmat.emission_energy_multiplier = 2.4
+	tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tm.material = tmat
+	trail.mesh = tm
+	trail.position = offset
+	trail.rotation = rot
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(trail)
+
 func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, owner_e: Dictionary = {}) -> void:
 	if not world_root:
 		return
@@ -497,6 +530,7 @@ func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, own
 	var d := dir2.normalized() if dir2.length_squared() > 0.001 else Vector2(0.0, 1.0)
 	var m := MeshInstance3D.new()
 	var mat := StandardMaterial3D.new()
+	var yaw := atan2(-d.x, -d.y)
 	if is_kunai:
 		var pm := PrismMesh.new()
 		pm.size = Vector3(0.09, 0.42, 0.045)
@@ -504,7 +538,8 @@ func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, own
 		mat.emission_enabled = true; mat.emission = Color(1.0, 0.36, 0.10); mat.emission_energy_multiplier = 2.0
 		pm.material = mat
 		m.mesh = pm
-		m.rotation = Vector3(-PI * 0.5, atan2(-d.x, -d.y), 0.0)
+		m.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+		_attach_projectile_trail(m, Color(1.0, 0.56, 0.18), Vector3(0.0, -0.52, 0.0), Vector3.ZERO)
 	else:
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.20; cm.bottom_radius = 0.20; cm.height = 0.03; cm.radial_segments = 6
@@ -512,6 +547,8 @@ func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, own
 		mat.emission_enabled = true; mat.emission = Color(1.0, 0.18, 0.20); mat.emission_energy_multiplier = 1.6
 		cm.material = mat
 		m.mesh = cm
+		m.rotation = Vector3(0.0, yaw, 0.0)
+		_attach_projectile_trail(m, Color(1.0, 0.26, 0.32), Vector3(0.0, 0.0, 0.52), Vector3(PI * 0.5, 0.0, 0.0))
 	m.position = origin + Vector3(d.x * 0.6, 1.1, d.y * 0.6)
 	world_root.add_child(m)
 	enemy_shurikens.append({
@@ -537,7 +574,7 @@ func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 		if s.get("is_kunai", false):
 			n.rotate_object_local(Vector3.UP, dt * 16.0)
 		else:
-			n.rotation.y += dt * 18.0
+			n.rotate_object_local(Vector3.FORWARD, dt * 14.0)
 		var hit_p := Vector2(n.position.x - player_pos.x, n.position.z - player_pos.z).length() < 0.85 and absf(n.position.y - (player_pos.y + 0.9)) < 1.2
 		if hit_p:
 			_emit_player_hit(float(s.get("dmg", 11.0)), d, s.get("owner", {}))

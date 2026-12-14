@@ -171,6 +171,7 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == m.enemies.MAX_ENEMY_PROJECTILES, "Enemy projectile cap MAX_ENEMY_PROJECTILES not enforced"): return
 	m.enemies.respawn_wave(3)
 	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "respawn_wave should clear enemy projectiles"): return
+	m.enemies.wave_level = 1 # Keep section 10 at base 1.0x score_mult
 
 	# 10. Consecutive Perfect Parry Streak & VI/EN localized toast
 	if not Helpers.check(self, m.pause_menu.loc_table.has("TOAST_PARRY_STREAK"), "TOAST_PARRY_STREAK missing in strings.csv"): return
@@ -222,6 +223,61 @@ func _run_suite(m: Node) -> void:
 	if found_b:
 		var clamped_d: float = m.compute_safe_camera_dist(Vector3(test_b_pt.x + 25.0, 1.2, test_b_pt.y), Vector3(test_b_pt.x, 1.2, test_b_pt.y), 25.0)
 		if not Helpers.check(self, clamped_d < 25.0, "Camera safe distance should clamp when building blocks view"): return
+
+	# 12. Sprint 6: Wave Modifiers VI/EN, Orb +5 CK bonus, Ranged ratio & Projectile Trail
+	m.enemies.respawn_wave(2)
+	m.missions.set_wave_modifier(2, m.enemies.get_wave_modifier())
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Đợt 2: Bùng nổ Chakra" in m.missions.mission_label.text, "Wave 2 VI modifier missing in Mission Tracker"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "Wave 2: Chakra Surge" in m.missions.mission_label.text, "Wave 2 EN modifier missing in Mission Tracker"): return
+	m.hp = 40.0; m.ck = 30.0
+	m.enemies.orb_collected.emit(m.char_pos)
+	if not Helpers.check_near(self, m.ck, 55.0, 0.01, "Wave 2 Chakra Surge orb should grant +25 CK (+5 bonus)"): return
+
+	m.enemies.respawn_wave(3) # Ambush Squad
+	var ranged_w3: int = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged").size()
+	if not Helpers.check(self, ranged_w3 >= 3, "Wave 3 Ambush Squad should spawn >= 3 ranged ninjas"): return
+	m.enemies.clear_projectiles()
+	m.enemies._spawn_enemy_projectile(m.char_pos + Vector3(8.0, 0.0, 0.0), Vector2(-1.0, 0.0), true, m.enemies.enemies[0])
+	m.enemies._spawn_enemy_projectile(m.char_pos + Vector3(8.0, 0.0, 2.0), Vector2(-1.0, 0.0), false, m.enemies.enemies[0])
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 2, "Expected 2 spawned enemy projectiles"): return
+	for pr in m.enemies.enemy_shurikens:
+		var pn: MeshInstance3D = pr["node"]
+		var tr_node := pn.get_node_or_null("Trail") as MeshInstance3D
+		if not Helpers.check(self, tr_node != null and tr_node.mesh is CapsuleMesh, "Enemy projectile missing emissive CapsuleMesh Trail"): return
+	m.score = 0; m.parry_streak = 1; m.parry_streak_t = 3.0; m.invuln_t = 0.0; m.is_blocking = true; m.parry_window_t = 0.26
+	m.enemies.player_hit.emit(10.0, Vector2(0.0, 1.0)) # Wave 3 Ambush Squad 1.25x on 200 -> 250
+	if not Helpers.check(self, m.score == 250, "Wave 3 Ambush Squad 1.25x score_mult mismatch"): return
+
+	# 13. Sprint 6: best_streak persistence, capture guard, Lv.3 Hokage Seal & Summary VI/EN
+	m.best_streak = 4; m.best_combo = 11; m.best_score = 2200; m.best_rank = "S"
+	m.is_capture_mode = false
+	m._save_records()
+	m.best_streak = 0; m.best_combo = 0
+	m._load_records()
+	if not Helpers.check(self, m.best_streak == 4 and m.best_combo == 11, "best_streak/best_combo JSON persistence failed"): return
+
+	# Capture mode must NOT overwrite hokage_records.json
+	m.best_streak = 99
+	m.is_capture_mode = true
+	m._save_records()
+	m.is_capture_mode = false
+	m._load_records()
+	if not Helpers.check(self, m.best_streak == 4, "Capture mode should never overwrite hokage_records.json"): return
+
+	m.lv = 2; m.exp_cur = m.exp_next - 5
+	m._gain_exp(10, m.char_pos)
+	if not Helpers.check(self, m.lv == 3 and m.has_hokage_seal(), "Lv.3 Hokage Seal unlock failed"): return
+	if not Helpers.check(self, "Hokage Seal" in m.missions.toast_label.text or "Ấn Ký Hokage" in m.missions.toast_label.text, "Lv.3 Hokage Seal toast missing"): return
+	m._update_hud()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[Hokage Seal]" in m.rpg_hud.lv_label.text, "HUD Lv.3 EN Hokage Seal badge missing"): return
+	if not Helpers.check(self, "Best Streak: x4" in m.format_records_summary("victory", "S") and "Best Combo: x11" in m.format_records_summary("defeat"), "EN Summary missing Best Streak / Best Combo"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Ấn Ký Hokage]" in m.rpg_hud.lv_label.text, "HUD Lv.3 VI Hokage Seal badge missing"): return
+	if not Helpers.check(self, "Chuỗi Parry: x4" in m.format_records_summary("pause") and "Combo cao nhất: x11" in m.format_records_summary("start"), "VI Summary missing Best Streak / Best Combo"): return
+	m.sfx.play_parry_streak(3)
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	quit(0)

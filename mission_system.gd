@@ -30,6 +30,8 @@ var player_xz := Vector2.ZERO
 var player_facing := Vector2(0.0, -1.0)
 var enemy_pts: Array[Vector2] = []
 var lang_code := "vi"
+var wave_level := 1
+var wave_mod: Dictionary = {}
 
 class MinimapCanvas extends Control:
 	var tex: Texture2D
@@ -381,6 +383,11 @@ func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
 		toast_label.visible = true
 		toast_timer = 2.8
 
+func set_wave_modifier(p_wave: int, p_mod: Dictionary) -> void:
+	wave_level = maxi(1, p_wave)
+	wave_mod = p_mod
+	_refresh_tracker()
+
 func set_enemy_counts(done: int, total: int) -> void:
 	enemies_done = done
 	enemies_total = total
@@ -473,6 +480,13 @@ func _refresh_tracker() -> void:
 	var c_l := "#7ef58a" if landmarks_done >= landmark_goals.size() else "#5ee6ff"
 	var c_e := "#7ef58a" if (enemies_total > 0 and enemies_done >= enemies_total) else "#ff7a7a"
 	var lines := "[b][color=#ffb85c]%s[/color][/b]\n" % ("HOKAGE MISSIONS" if en else "NHIỆM VỤ HOKAGE")
+	if not wave_mod.is_empty():
+		var m_name := str(wave_mod.get("name_en" if en else "name_vi", ""))
+		var m_desc := str(wave_mod.get("desc_en" if en else "desc_vi", ""))
+		var m_col := str(wave_mod.get("hex", "#b8c2d8"))
+		lines += "[color=%s]• %s %d: %s[/color]\n" % [m_col, "Wave" if en else "Đợt", wave_level, m_name]
+		if m_desc != "":
+			lines += "[color=#9aa8c4](%s)[/color]\n" % m_desc
 	lines += "[color=%s]• %s: %d/%d[/color]\n" % [c_s, "Hokage Scrolls" if en else "Cuộn Bí Kíp", scrolls_done, scrolls.size()]
 	lines += "[color=%s]• %s: %d/%d[/color]\n" % [c_l, "Landmark Patrol" if en else "Tuần tra Địa danh", landmarks_done, landmark_goals.size()]
 	if enemies_total > 0:

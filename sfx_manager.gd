@@ -38,15 +38,23 @@ func set_muted(val: bool) -> void:
 	if bgm_player:
 		bgm_player.stream_paused = muted
 
-func play(sname: String, pitch_jitter: float = 0.06, vol_db: float = -7.0) -> void:
+func play(sname: String, pitch_jitter: float = 0.06, vol_db: float = -7.0, base_pitch: float = 1.0) -> void:
 	if muted or not sounds.has(sname):
 		return
 	var p: AudioStreamPlayer = players[voice_idx]
 	voice_idx = (voice_idx + 1) % players.size()
 	p.stream = sounds[sname]
 	p.volume_db = vol_db
-	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
+	var mult := randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
+	p.pitch_scale = clampf(base_pitch * mult, 0.5, 2.5)
 	p.play()
+
+func play_parry_streak(streak: int) -> void:
+	var s := maxi(1, streak)
+	var pitch := clampf(1.0 + float(mini(s - 1, 6)) * 0.12, 1.0, 1.72)
+	play("pickup", 0.02, -5.0, pitch)
+	if s >= 2:
+		play("kunai", 0.02, -8.5, clampf(pitch * 1.15, 1.0, 2.0))
 
 func play_step(on_water: bool, interval: float = 0.28) -> void:
 	if step_cd > 0.0:
