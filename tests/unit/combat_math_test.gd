@@ -2570,6 +2570,24 @@ func _test_unit(m: Node) -> void:
 	m.rpg_hud.reset_ck_flash()
 	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and ck_fill85.bg_color.is_equal_approx(m.rpg_hud.CK_BASE_COLOR), "Sprint 85 reset_ck_flash must immediately restore base color"): return
 
+	# Sprint 86: Deep-Break Finisher Skill Cooldown Shave (1.5s, clamp >= 0.0) & hotbar flash
+	m.skill_cds = {"rasengan": 2.6, "kunai": 1.2, "clones": 0.9, "chidori": 0.0, "dash": 0.5}
+	var shaved86: Array = m.shave_skill_cooldowns(1.5)
+	if not Helpers.check(self, shaved86.size() == 2 and ("rasengan" in shaved86) and ("clones" in shaved86), "Sprint 86 shave_skill_cooldowns must return shaved active skill keys"): return
+	if not Helpers.check(self, is_equal_approx(m.skill_cds["rasengan"], 1.1) and is_equal_approx(m.skill_cds["clones"], 0.0) and is_equal_approx(m.skill_cds["chidori"], 0.0), "Sprint 86 shave_skill_cooldowns must subtract 1.5s and clamp >= 0.0"): return
+	if not Helpers.check(self, is_equal_approx(m.skill_cds["kunai"], 1.2) and is_equal_approx(m.skill_cds["dash"], 0.5), "Sprint 86 shave_skill_cooldowns must not alter kunai or dash cooldowns"): return
+	m.rpg_hud.flash_chakra_surge(0.4, shaved86)
+	var sb_ras86 := (m.rpg_hud.skill_slots["rasengan"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	var sb_clo86 := (m.rpg_hud.skill_slots["clones"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	var sb_chi86 := (m.rpg_hud.skill_slots["chidori"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	if not Helpers.check(self, sb_ras86.border_color.is_equal_approx(m.rpg_hud.CK_SURGE_COLOR) and sb_clo86.border_color.is_equal_approx(m.rpg_hud.CK_SURGE_COLOR) and sb_chi86.border_color.is_equal_approx(m.rpg_hud.skill_slots["chidori"]["base_border"]), "Sprint 86 hotbar flash must light up only shaved skill slots"): return
+	m.rpg_hud._process(0.45)
+	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and m.rpg_hud._shaved_slots.is_empty() and sb_ras86.border_color.is_equal_approx(m.rpg_hud.skill_slots["rasengan"]["base_border"]) and sb_ras86.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "Sprint 86 hotbar flash must restore base colors after 0.4s"): return
+	m.rpg_hud.flash_chakra_surge(0.4, ["rasengan"])
+	m.rpg_hud.reset_ck_flash()
+	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and m.rpg_hud._shaved_slots.is_empty() and sb_ras86.border_color.is_equal_approx(m.rpg_hud.skill_slots["rasengan"]["base_border"]), "Sprint 86 reset_ck_flash must immediately restore hotbar slot colors"): return
+	m.skill_cds = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

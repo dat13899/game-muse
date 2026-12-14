@@ -4,6 +4,8 @@ extends Node
 const EnemyManager = preload("res://enemy_manager.gd")
 const CK_BASE_COLOR := Color(0.18, 0.78, 0.98)
 const CK_SURGE_COLOR := Color(0.62, 0.96, 1.0)
+const SLOT_BASE_BG := Color(0.08, 0.10, 0.16, 0.85)
+const SLOT_SURGE_BG := Color(0.18, 0.48, 0.62, 0.95)
 
 var top_root: Control
 var bl_root: Control
@@ -40,6 +42,7 @@ var _place_init := ""
 var _last_stats: Array = []
 var _ck_flash_t: float = 0.0
 var _ck_flash_dur: float = 0.4
+var _shaved_slots: Array = []
 
 func setup(hud: CanvasLayer, place_init: String) -> void:
 	_place_init = place_init
@@ -352,30 +355,44 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			cd_lbl.text = ("%dCK" % cost) if cost > 0 else ("Ready" if en else "Sẵn")
 			pan.modulate = Color(1, 1, 1, 1)
 
-func flash_chakra_surge(dur: float = 0.4) -> void:
+func flash_chakra_surge(dur: float = 0.4, shaved_keys: Array = []) -> void:
 	_ck_flash_dur = maxf(dur, 0.01)
 	_ck_flash_t = _ck_flash_dur
+	_shaved_slots = shaved_keys.duplicate()
 	_sync_ck_flash()
 
 func reset_ck_flash() -> void:
 	_ck_flash_t = 0.0
+	_shaved_slots.clear()
 	_sync_ck_flash()
 
 func _sync_ck_flash() -> void:
-	if not is_instance_valid(ck_bar):
-		return
-	var ck_fill := ck_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	if ck_fill:
-		var w := clampf(_ck_flash_t / _ck_flash_dur, 0.0, 1.0) if _ck_flash_t > 0.0 else 0.0
-		ck_fill.bg_color = CK_BASE_COLOR.lerp(CK_SURGE_COLOR, w)
+	var w := clampf(_ck_flash_t / _ck_flash_dur, 0.0, 1.0) if _ck_flash_t > 0.0 else 0.0
+	if is_instance_valid(ck_bar):
+		var ck_fill := ck_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if ck_fill:
+			ck_fill.bg_color = CK_BASE_COLOR.lerp(CK_SURGE_COLOR, w)
+	for k in skill_slots:
+		var sl: Dictionary = skill_slots[k]
+		var pan: PanelContainer = sl.get("panel")
+		if not is_instance_valid(pan):
+			continue
+		var sb := pan.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb:
+			var sw := w if (k in _shaved_slots) else 0.0
+			sb.bg_color = SLOT_BASE_BG.lerp(SLOT_SURGE_BG, sw)
+			sb.border_color = (sl["base_border"] as Color).lerp(CK_SURGE_COLOR, sw)
 
 func _process(dt: float) -> void:
 	if _ck_flash_t > 0.0:
 		_ck_flash_t = maxf(0.0, _ck_flash_t - dt)
+		if _ck_flash_t <= 0.0:
+			_shaved_slots.clear()
 		_sync_ck_flash()
 
 func _exit_tree() -> void:
 	_ck_flash_t = 0.0
+	_shaved_slots.clear()
 	_last_stats.clear()
 
 func set_visible_all(vis: bool) -> void:
@@ -458,7 +475,8 @@ func _make_stat_bar(tag: String, fill_c: Color, bg_c: Color) -> Dictionary:
 	return {"root": row, "bar": bar, "lbl": v_lbl}
 
 func _make_skill_slot(key_txt: String, vi_txt: String, en_txt: String, col: Color, cost: int) -> Dictionary:
-	var p := _make_box(Color(0.08, 0.10, 0.16, 0.85), col * Color(1, 1, 1, 0.72), 6)
+	var base_border := col * Color(1, 1, 1, 0.72)
+	var p := _make_box(SLOT_BASE_BG, base_border, 6)
 	p.custom_minimum_size = Vector2(58, 48)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 1)
@@ -477,4 +495,4 @@ func _make_skill_slot(key_txt: String, vi_txt: String, en_txt: String, col: Colo
 	cd.add_theme_color_override("font_color", Color(0.78, 0.84, 0.94))
 	cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(cd)
-	return {"panel": p, "cd": cd, "top": top, "key": key_txt, "vi": vi_txt, "en": en_txt, "cost": cost}
+	return {"panel": p, "cd": cd, "top": top, "key": key_txt, "vi": vi_txt, "en": en_txt, "cost": cost, "base_border": base_border}

@@ -3643,5 +3643,32 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and ck_fill85_e2e.bg_color.is_equal_approx(m.rpg_hud.CK_BASE_COLOR), "E2E Sprint 85 KEY_F5 must reset ck_bar flash"): return
 
+	# 89. Sprint 86: Deep-Break Finisher Skill Cooldown Shave, Hotbar Flash, EN/VI Toast & KEY_F5 cleanup
+	var b86_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b86_e2e["hp"] = 400.0; b86_e2e["max_hp"] = 500.0; b86_e2e["phase2"] = true
+	b86_e2e["stance"] = 25.0; b86_e2e["broken_t"] = 0.0; b86_e2e["stance_grace_t"] = 0.0; b86_e2e["stance_flash_t"] = 0.0; b86_e2e["stance_regen_delay"] = 1.9; b86_e2e["state"] = "chase"
+	m.char_pos = (b86_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m.pause_menu.set_language("en")
+	m.rpg_hud.reset_ck_flash()
+	m.missions.toast_label.text = ""
+	m.skill_cds["rasengan"] = 2.8; m.skill_cds["clones"] = 0.8; m.skill_cds["chidori"] = 0.0
+	m.enemies._damage_enemy(b86_e2e, 20.0, b86_e2e["facing"], 0.0, true, 30.0)
+	m.enemies._damage_enemy(b86_e2e, 40.0, b86_e2e["facing"], 0.0, true, 10.0)
+	var sb_ras86_e2e := (m.rpg_hud.skill_slots["rasengan"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	var sb_clo86_e2e := (m.rpg_hud.skill_slots["clones"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	if not Helpers.check(self, is_equal_approx(m.skill_cds["rasengan"], 1.3) and is_equal_approx(m.skill_cds["clones"], 0.0) and ("rasengan" in m.rpg_hud._shaved_slots) and ("clones" in m.rpg_hud._shaved_slots) and not ("chidori" in m.rpg_hud._shaved_slots), "E2E Sprint 86 Deep-Break Finisher must shave active skill CDs by 1.5s and mark shaved slots"): return
+	if not Helpers.check(self, sb_ras86_e2e.border_color.is_equal_approx(m.rpg_hud.CK_SURGE_COLOR) and sb_clo86_e2e.border_color.is_equal_approx(m.rpg_hud.CK_SURGE_COLOR) and m.missions.toast_label.visible and m.missions.toast_label.text == "DEEP FINISHER! +20 CK · -1.5s CD", "E2E Sprint 86 EN Deep-Break Finisher must flash shaved hotbar slots and show EN CD shave toast"): return
+	m.pause_menu.set_language("vi")
+	m.skill_cds["chidori"] = 3.2; m.skill_cds["rasengan"] = 0.0; m.skill_cds["clones"] = 0.0
+	b86_e2e["finisher_ready"] = true
+	m.enemies._damage_enemy(b86_e2e, 40.0, b86_e2e["facing"], 0.0, true, 10.0)
+	if not Helpers.check(self, is_equal_approx(m.skill_cds["chidori"], 1.7) and m.missions.toast_label.visible and m.missions.toast_label.text == "KẾT LIỄU SÂU! +20 CK · -1.5s CD", "E2E Sprint 86 VI Deep-Break Finisher must shave Chidori CD and show VI CD shave toast"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var sb_chi86_e2e := (m.rpg_hud.skill_slots["chidori"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and m.rpg_hud._shaved_slots.is_empty() and sb_chi86_e2e.border_color.is_equal_approx(m.rpg_hud.skill_slots["chidori"]["base_border"]) and sb_chi86_e2e.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "E2E Sprint 86 KEY_F5 must reset hotbar slot flash"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
