@@ -1475,11 +1475,55 @@ func _test_unit(m: Node) -> void:
 	m.pause_menu.shake_btn.pressed.emit()
 	if not Helpers.check(self, m.cam_shake == 0.0 and m.hitstop_t == 0.0, "Sprint 40 toggling combat_shake=false must immediately clear active cam_shake & hitstop_t"): return
 
+	# Sprint 41: Floating Damage Numbers Toggle
+	m.is_capture_mode = false
+	m.show_dmg_nums = true
+	m._sync_settings_ui()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.dmg_btn.text == "Dmg Popups: ON", "Sprint 41 EN dmg_btn ON label mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.dmg_btn.text == "Số ST: BẬT", "Sprint 41 VI dmg_btn ON label mismatch"): return
+	m.pause_menu.dmg_btn.pressed.emit()
+	if not Helpers.check(self, not m.show_dmg_nums and m.pause_menu.dmg_btn.text == "Số ST: TẮT", "Sprint 41 dmg_btn OFF VI toggle mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.dmg_btn.text == "Dmg Popups: OFF", "Sprint 41 dmg_btn OFF EN live sync mismatch"): return
+	m.show_dmg_nums = true
+	m._load_records()
+	if not Helpers.check(self, not m.show_dmg_nums and not m.save_tamper_detected, "Sprint 41 show_dmg_nums=false must persist across save/load"): return
+	# Backward-compatibility: Sprint 40 save without show_dmg_nums must load cleanly with show_dmg_nums=true
+	var legacy_s40: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	legacy_s40.erase("show_dmg_nums")
+	legacy_s40["sig"] = m._compute_record_sig(legacy_s40, true, true, false)
+	var lf_s40 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	lf_s40.store_string(JSON.stringify(legacy_s40))
+	lf_s40.close()
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and m.show_dmg_nums, "Sprint 41 legacy save without show_dmg_nums must migrate cleanly to true"): return
+	# Tamper show_dmg_nums without updating sig -> must reset to true
+	m.pause_menu.dmg_btn.pressed.emit()
+	var raw_s41: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	raw_s41["show_dmg_nums"] = true
+	var tf_s41 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	tf_s41.store_string(JSON.stringify(raw_s41))
+	tf_s41.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and m.show_dmg_nums, "Sprint 41 tampered show_dmg_nums must trigger reset to true"): return
+	# VFX spawn_damage_num guard when show_dmg_nums == false vs true
+	m.pause_menu.dmg_btn.pressed.emit()
+	if not Helpers.check(self, not m.show_dmg_nums and not m.vfx.damage_numbers_enabled, "Sprint 41 dmg_btn should disable vfx.damage_numbers_enabled"): return
+	var fx_before_s41: int = m.vfx.fx_items.size()
+	m.vfx.spawn_damage_num(Vector3.ZERO, "42", Color.WHITE)
+	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s41, "Sprint 41 show_dmg_nums=false must skip spawn_damage_num"): return
+	m.pause_menu.dmg_btn.pressed.emit()
+	if not Helpers.check(self, m.show_dmg_nums and m.vfx.damage_numbers_enabled, "Sprint 41 dmg_btn should re-enable vfx.damage_numbers_enabled"): return
+	m.vfx.spawn_damage_num(Vector3.ZERO, "42", Color.WHITE)
+	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s41 + 1, "Sprint 41 show_dmg_nums=true must spawn damage number"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
 	m.pause_menu.set_language("vi")
-	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true; m.combat_shake = true
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true; m.combat_shake = true; m.show_dmg_nums = true
 	m._reset_records()
 	m._sync_settings_ui()
 	m._save_records()

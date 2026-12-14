@@ -11,6 +11,7 @@ signal volume_changed(val: float)
 signal invert_y_toggled(enabled: bool)
 signal compass_obj_toggled(enabled: bool)
 signal combat_shake_toggled(enabled: bool)
+signal damage_numbers_toggled(enabled: bool)
 signal language_changed(code: String)
 signal reset_records_requested
 
@@ -37,6 +38,7 @@ var sens_val_lbl: Label
 var invert_btn: Button
 var compass_btn: Button
 var shake_btn: Button
+var dmg_btn: Button
 var map_hdr: Label
 var quit_btn: Button
 var reset_btn: Button
@@ -51,6 +53,7 @@ var sens_val := 1.0
 var invert_y := false
 var compass_obj := true
 var combat_shake := true
+var show_dmg_nums := true
 
 func _ready() -> void:
 	layer = 20
@@ -69,7 +72,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(520, 0)
+	panel.custom_minimum_size = Vector2(580, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.08, 0.10, 0.15, 0.94)
 	st.border_color = Color(0.96, 0.62, 0.22, 0.85)
@@ -155,6 +158,15 @@ func _build_ui() -> void:
 		invert_y_toggled.emit(invert_y)
 	)
 	toggle_row.add_child(invert_btn)
+
+	dmg_btn = _btn("Số ST: BẬT")
+	dmg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dmg_btn.add_theme_font_size_override("font_size", 13)
+	dmg_btn.pressed.connect(func():
+		sync_damage_numbers(not show_dmg_nums)
+		damage_numbers_toggled.emit(show_dmg_nums)
+	)
+	toggle_row.add_child(dmg_btn)
 
 	var lang_row := HBoxContainer.new()
 	lang_row.add_theme_constant_override("separation", 6)
@@ -312,6 +324,12 @@ func sync_combat_shake(enabled: bool) -> void:
 		var fb := ("Shake/FX: ON" if lang_code == "en" else "Rung/Khựng: BẬT") if combat_shake else ("Shake/FX: OFF" if lang_code == "en" else "Rung/Khựng: TẮT")
 		shake_btn.text = tr_loc("MENU_SHAKE_ON" if combat_shake else "MENU_SHAKE_OFF", fb)
 
+func sync_damage_numbers(enabled: bool) -> void:
+	show_dmg_nums = enabled
+	if dmg_btn:
+		var fb := ("Dmg Popups: ON" if lang_code == "en" else "Số ST: BẬT") if show_dmg_nums else ("Dmg Popups: OFF" if lang_code == "en" else "Số ST: TẮT")
+		dmg_btn.text = tr_loc("MENU_DMG_NUMS_ON" if show_dmg_nums else "MENU_DMG_NUMS_OFF", fb)
+
 func sync_bgm(on: bool) -> void:
 	bgm_enabled = on
 	if bgm_btn:
@@ -360,6 +378,7 @@ func set_language(code: String) -> void:
 	sync_invert_y(invert_y)
 	sync_compass_obj(compass_obj)
 	sync_combat_shake(combat_shake)
+	sync_damage_numbers(show_dmg_nums)
 	if vol_lbl:
 		vol_lbl.text = tr_loc("MENU_VOL", "Audio Volume" if lang_code == "en" else "Âm lượng")
 	if vol_val_lbl:

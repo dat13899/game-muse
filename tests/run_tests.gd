@@ -2114,5 +2114,26 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 
+	# 36. Sprint 41: Floating Damage Numbers Toggle E2E
+	m.pause_menu.toggle_open(true)
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.show_dmg_nums and m.pause_menu.dmg_btn.text == "Dmg Popups: ON", "E2E Sprint 41 initial dmg_btn EN ON mismatch"): return
+	m.pause_menu.dmg_btn.pressed.emit()
+	if not Helpers.check(self, not m.show_dmg_nums and m.pause_menu.dmg_btn.text == "Dmg Popups: OFF", "E2E Sprint 41 dmg_btn OFF EN mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.dmg_btn.text == "Số ST: TẮT", "E2E Sprint 41 dmg_btn OFF VI live sync mismatch"): return
+	m.pause_menu.toggle_open(false)
+	var s41_fx_before: int = m.vfx.fx_items.size()
+	m.vfx.spawn_damage_num(m.char_pos + Vector3(0.0, 1.0, -1.0), "88", Color.YELLOW)
+	if not Helpers.check(self, m.vfx.fx_items.size() == s41_fx_before, "E2E Sprint 41 show_dmg_nums=false must not spawn damage label"): return
+	m.pause_menu.dmg_btn.pressed.emit()
+	if not Helpers.check(self, m.show_dmg_nums and m.vfx.damage_numbers_enabled, "E2E Sprint 41 dmg_btn should re-enable show_dmg_nums"): return
+	m.vfx.spawn_damage_num(m.char_pos + Vector3(0.0, 1.0, -1.0), "88", Color.YELLOW)
+	if not Helpers.check(self, m.vfx.fx_items.size() == s41_fx_before + 1, "E2E Sprint 41 show_dmg_nums=true must spawn damage label"): return
+	m.pause_menu.set_language("vi")
+	m._save_records()
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

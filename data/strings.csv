@@ -84,3 +84,5 @@ HUD_LEGEND_RMB_RESET,[lb]P: Đặt lại[rb],[lb]RMB: Reset[rb]
 TOAST_COMBO_MILESTONE,LIÊN HOÀN x%d! (+8 CK / +120 điểm),COMBO x%d! (+8 CK / +120 pts)
 MENU_SHAKE_ON,Rung/Khựng: BẬT,Shake/FX: ON
 MENU_SHAKE_OFF,Rung/Khựng: TẮT,Shake/FX: OFF
+MENU_DMG_NUMS_ON,Số ST: BẬT,Dmg Popups: ON
+MENU_DMG_NUMS_OFF,Số ST: TẮT,Dmg Popups: OFF

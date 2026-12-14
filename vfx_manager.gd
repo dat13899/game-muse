@@ -4,6 +4,7 @@ extends Node
 const MAX_POOL := 24
 
 var fx_items: Array = []   # { "node": Node3D, "mat": StandardMaterial3D, "life": float, "max_life": float, "type": String, "vel": Vector3, "end_scale": float, "spin": float }
+var damage_numbers_enabled: bool = true
 var _mesh_pool: Array[MeshInstance3D] = []
 var _label_pool: Array[Label3D] = []
 var _slash_mesh: TorusMesh
@@ -126,8 +127,11 @@ func spawn_hiraishin_flash(from_pos: Vector3, to_pos: Vector3) -> void:
 	spawn_shockwave(to_pos + Vector3(0.0, 0.85, 0.0), Color(1.0, 0.98, 0.70), 2.1, 0.26)
 	spawn_damage_num(to_pos + Vector3(0.0, 0.25, 0.0), "HIRAISHIN!", Color(1.0, 0.92, 0.36), 1.05)
 
+func set_damage_numbers_enabled(on: bool) -> void:
+	damage_numbers_enabled = on
+
 func spawn_damage_num(pos: Vector3, text_str: String, col: Color, scale_mult: float = 1.0) -> void:
-	if not get_parent():
+	if not damage_numbers_enabled or not get_parent():
 		return
 	var lbl := _acquire_label()
 	lbl.text = text_str
