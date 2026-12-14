@@ -26,3 +26,4 @@ MENU_MAP_LOADING,Đang tải bản đồ %s...,Loading map %s...
 MENU_MAP_ERR,Lỗi tải OSM (kiểm tra mạng hoặc dùng switch_map.bat),OSM download error (check network or run switch_map.bat)
 HUD_INTERSECTION,Ngã tư %s #%d,Intersection %s #%d
 TOAST_ORB,Hấp thụ Ngọc: +12 HP / +20 CK,Chakra Orb: +12 HP / +20 CK
+TOAST_PARRY_STREAK,CHUỖI PHẢN ĐÒN x%d! (+%d CK / +%d điểm),PARRY STREAK x%d! (+%d CK / +%d pts)

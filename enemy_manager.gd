@@ -10,12 +10,14 @@ signal player_hit(dmg: float, knock_dir: Vector2)
 signal orb_collected(pos: Vector3)
 
 const MAX_ORBS := 16
+const MAX_ENEMY_PROJECTILES := 24
 
 var city: CityBuilder
 var world_root: Node3D
 var enemies: Array = []
 var enemy_shurikens: Array = []
 var orbs: Array = []
+var last_hit_attacker: Dictionary = {}
 var total_enemies := 0
 var defeated_count := 0
 var wave_level := 1
@@ -35,11 +37,9 @@ func respawn_wave(next_wave: int = -1) -> void:
 		if is_instance_valid(e["node"]):
 			e["node"].queue_free()
 	enemies.clear()
-	for s in enemy_shurikens:
-		if is_instance_valid(s["node"]):
-			s["node"].queue_free()
-	enemy_shurikens.clear()
+	clear_projectiles()
 	clear_orbs()
+	last_hit_attacker = {}
 	defeated_count = 0
 	if boss_ring:
 		boss_ring.visible = false
@@ -113,17 +113,18 @@ func _spawn_squads() -> void:
 
 	for i in spots.size():
 		var is_boss := (i == spots.size() - 1 and spots.size() >= 4)
-		_spawn_enemy(spots[i], is_boss, i)
+		var is_ranged := (not is_boss) and (i % 2 == 1)
+		_spawn_enemy(spots[i], is_boss, i, is_ranged)
 	total_enemies = enemies.size()
 
-func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int) -> void:
+func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false) -> void:
 	var hc := HeroController.new()
 	var sc := 1.32 if is_boss else 1.15
 	hc.scale = Vector3(sc, sc, sc)
 	var fy := city.get_floor_height(xz.x, xz.y, 0.3)
 	hc.position = Vector3(xz.x, fy, xz.y)
 	world_root.add_child(hc)
-	_recolor_rogue(hc, is_boss)
+	_recolor_rogue(hc, is_boss, is_ranged)
 
 	# Floating HP bar + label above head
 	var hp_root := Node3D.new()
@@ -148,12 +149,14 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int) -> void:
 	fg.position = Vector3(0.0, 0.0, 0.01)
 	hp_root.add_child(fg)
 
+	var kind := "boss" if is_boss else ("ranged" if is_ranged else "melee")
 	var landmark := city.nearest_landmark(xz.x, xz.y)
-	var boss_title := _enemy_title(is_boss, landmark, idx)
+	var boss_title := _enemy_title(is_boss, landmark, idx, kind)
+	var base_tag_col := Color(1.0, 0.62, 0.96) if is_boss else (Color(0.65, 0.92, 1.0) if is_ranged else Color(1.0, 0.72, 0.72))
 	var tag := Label3D.new()
 	tag.text = boss_title
 	tag.font_size = 24; tag.pixel_size = 0.011
-	tag.modulate = Color(1.0, 0.72, 0.72) if not is_boss else Color(1.0, 0.62, 0.96)
+	tag.modulate = base_tag_col
 	tag.outline_size = 6; tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position = Vector3(0.0, 0.16, 0.0)
 	tag.visibility_range_end = 45.0
@@ -165,8 +168,10 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int) -> void:
 		"hp_bar": fg,
 		"hp_root": hp_root,
 		"tag": tag,
+		"tag_col": base_tag_col,
 		"landmark": landmark,
 		"idx": idx,
+		"kind": kind,
 		"boss_title": boss_title,
 		"pos": Vector3(xz.x, fy, xz.y),
 		"home": xz,
@@ -176,17 +181,17 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int) -> void:
 		"hp": max_hp,
 		"max_hp": max_hp,
 		"is_boss": is_boss,
-		"state": "idle",       # idle, chase, windup, aoe_windup, dash_charge, recover, stagger, dead
+		"state": "idle",       # idle, chase, windup, kunai_windup, aoe_windup, dash_charge, recover, stagger, dead
 		"state_t": 0.0,
 		"atk_cd": 0.6,
 		"special_cd": 4.2,
-		"shuriken_cd": 3.4,
+		"shuriken_cd": 1.4 if is_ranged else 3.4,
 		"pattern_i": 0,
 		"hit_pending": false,
 		"dead": false,
 	})
 
-func _recolor_rogue(node: Node, is_boss: bool) -> void:
+func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		for s in mi.get_surface_override_material_count():
@@ -196,20 +201,29 @@ func _recolor_rogue(node: Node, is_boss: bool) -> void:
 				var orig := mi.mesh.surface_get_material(s) if mi.mesh else null
 				var mn := orig.resource_name.to_lower() if orig else ""
 				if "cloak" in mn:
-					mat.set_shader_parameter("base_color", Color(0.24, 0.15, 0.22) if is_boss else Color(0.20, 0.20, 0.26))
-					mat.set_shader_parameter("shadow_tint", Color(0.45, 0.10, 0.14))
+					var cloak_col := Color(0.24, 0.15, 0.22) if is_boss else (Color(0.14, 0.24, 0.28) if is_ranged else Color(0.20, 0.20, 0.26))
+					mat.set_shader_parameter("base_color", cloak_col)
+					mat.set_shader_parameter("shadow_tint", Color(0.10, 0.24, 0.34) if is_ranged else Color(0.45, 0.10, 0.14))
 					mat.set_shader_parameter("rim_strength", 0.38)
 					if mat.next_pass:
 						var np := mat.next_pass.duplicate() as ShaderMaterial
 						mat.next_pass = np
 				elif "hair" in mn:
-					mat.set_shader_parameter("base_color", Color(0.75, 0.22, 0.30) if is_boss else Color(0.24, 0.26, 0.34))
+					var hair_col := Color(0.75, 0.22, 0.30) if is_boss else (Color(0.18, 0.34, 0.42) if is_ranged else Color(0.24, 0.26, 0.34))
+					mat.set_shader_parameter("base_color", hair_col)
 					mat.set_shader_parameter("shadow_tint", Color(0.14, 0.12, 0.18))
 				elif "skin" in mn or "face" in mn:
 					mat.set_shader_parameter("base_color", Color(0.86, 0.80, 0.78))
 				mi.set_surface_override_material(s, mat)
 	for ch in node.get_children():
-		_recolor_rogue(ch, is_boss)
+		_recolor_rogue(ch, is_boss, is_ranged)
+
+func clear_projectiles() -> void:
+	for s in enemy_shurikens:
+		var n: Node3D = s["node"]
+		if is_instance_valid(n):
+			n.queue_free()
+	enemy_shurikens.clear()
 
 func clear_orbs() -> void:
 	for o in orbs:
@@ -319,7 +333,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				hc.trigger_action("Attack_3")
 				hc.trigger_smoke_burst()
 				if d_p < 3.35 and absf(pos.y - player_pos.y) < 2.6:
-					player_hit.emit(24.0, to_p.normalized() if d_p > 0.01 else e["facing"])
+					_emit_player_hit(24.0, to_p.normalized() if d_p > 0.01 else e["facing"], e)
 			if e["state_t"] <= 0.0:
 				if boss_ring: boss_ring.visible = false
 				e["state"] = "recover"
@@ -340,17 +354,28 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				spd_norm = 1.0
 				if e["hit_pending"] and d_p < 2.2 and absf(pos.y - player_pos.y) < 2.4:
 					e["hit_pending"] = false
-					player_hit.emit(18.0, e["facing"])
+					_emit_player_hit(18.0, e["facing"], e)
 			if e["state_t"] <= 0.0:
 				e["state"] = "recover"
 				e["state_t"] = 0.45
+		elif e["state"] == "kunai_windup":
+			e["state_t"] -= dt
+			e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
+			if e["hit_pending"] and e["state_t"] <= 0.08:
+				e["hit_pending"] = false
+				_spawn_enemy_projectile(pos, e["facing"], true, e)
+			if e["state_t"] <= 0.0:
+				if is_instance_valid(e["tag"]):
+					e["tag"].modulate = e["tag_col"]
+				e["state"] = "recover"
+				e["state_t"] = 0.35
 		elif e["state"] == "windup":
 			e["state_t"] -= dt
 			if e["hit_pending"] and e["state_t"] <= 0.22:
 				e["hit_pending"] = false
 				if d_p < (2.5 if e["is_boss"] else 2.15) and absf(pos.y - player_pos.y) < 2.2:
 					var dmg := 14.0 if e["is_boss"] else 9.0
-					player_hit.emit(dmg, to_p.normalized() if d_p > 0.01 else e["facing"])
+					_emit_player_hit(dmg, to_p.normalized() if d_p > 0.01 else e["facing"], e)
 			if e["state_t"] <= 0.0:
 				e["state"] = "recover"
 				e["state_t"] = 0.40
@@ -380,7 +405,33 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					e["state"] = "recover"
 					e["state_t"] = 0.35
 					hc.trigger_action("Throw")
-					_spawn_boss_shurikens(pos, e["facing"])
+					_spawn_boss_shurikens(pos, e["facing"], e)
+				elif e["kind"] == "ranged":
+					if d_p >= 4.5 and d_p <= 15.0 and e["shuriken_cd"] <= 0.0 and absf(pos.y - player_pos.y) < 3.5:
+						e["facing"] = to_p.normalized()
+						e["shuriken_cd"] = 2.6
+						e["state"] = "kunai_windup"
+						e["state_t"] = 0.42
+						e["hit_pending"] = true
+						hc.trigger_action("Throw")
+						if is_instance_valid(e["tag"]):
+							e["tag"].modulate = Color(1.0, 0.78, 0.25)
+					elif d_p < 6.0:
+						move_dir = -to_p.normalized() if d_p > 0.01 else -e["facing"]
+						var step := move_dir * 4.0 * dt
+						if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y): pos.x += step.x
+						if not city.is_blocked(pos.x, pos.z + step.y, 0.42, pos.y): pos.z += step.y
+						e["facing"] = -move_dir
+						spd_norm = 0.48
+					elif d_p > 12.0:
+						move_dir = to_p.normalized()
+						var step := move_dir * 4.9 * dt
+						if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y): pos.x += step.x
+						if not city.is_blocked(pos.x, pos.z + step.y, 0.42, pos.y): pos.z += step.y
+						e["facing"] = move_dir
+						spd_norm = 0.62
+					else:
+						e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
 				elif d_p > 1.75:
 					move_dir = to_p.normalized()
 					var chase_spd := 5.8 if e["is_boss"] else 4.9
@@ -421,45 +472,88 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 	if not boss_aoe_active and boss_ring:
 		boss_ring.visible = false
 
-func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2) -> void:
-	for ang_off in [-0.22, 0.0, 0.22]:
-		var d := dir2.rotated(float(ang_off))
-		var m := MeshInstance3D.new()
+func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> void:
+	last_hit_attacker = attacker
+	player_hit.emit(dmg, kdir)
+	last_hit_attacker = {}
+
+func handle_parry(player_pos: Vector3) -> void:
+	apply_aoe_hit(player_pos, 3.2, 10.0, 6.0, false)
+	if not last_hit_attacker.is_empty() and not last_hit_attacker.get("dead", true):
+		var ep: Vector3 = last_hit_attacker["pos"]
+		if ep.distance_to(player_pos) > 3.2:
+			var d2 := Vector2(ep.x - player_pos.x, ep.z - player_pos.z)
+			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false)
+	last_hit_attacker = {}
+
+func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, owner_e: Dictionary = {}) -> void:
+	if not world_root:
+		return
+	while enemy_shurikens.size() >= MAX_ENEMY_PROJECTILES:
+		var old: Dictionary = enemy_shurikens.pop_front()
+		var old_n: Node3D = old["node"]
+		if is_instance_valid(old_n):
+			old_n.queue_free()
+	var d := dir2.normalized() if dir2.length_squared() > 0.001 else Vector2(0.0, 1.0)
+	var m := MeshInstance3D.new()
+	var mat := StandardMaterial3D.new()
+	if is_kunai:
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.09, 0.42, 0.045)
+		mat.albedo_color = Color(1.0, 0.48, 0.16)
+		mat.emission_enabled = true; mat.emission = Color(1.0, 0.36, 0.10); mat.emission_energy_multiplier = 2.0
+		pm.material = mat
+		m.mesh = pm
+		m.rotation = Vector3(-PI * 0.5, atan2(-d.x, -d.y), 0.0)
+	else:
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.20; cm.bottom_radius = 0.20; cm.height = 0.03; cm.radial_segments = 6
-		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.98, 0.22, 0.26)
 		mat.emission_enabled = true; mat.emission = Color(1.0, 0.18, 0.20); mat.emission_energy_multiplier = 1.6
 		cm.material = mat
 		m.mesh = cm
-		m.position = origin + Vector3(d.x * 0.6, 1.1, d.y * 0.6)
-		world_root.add_child(m)
-		enemy_shurikens.append({"node": m, "dir": d, "life": 1.4})
+	m.position = origin + Vector3(d.x * 0.6, 1.1, d.y * 0.6)
+	world_root.add_child(m)
+	enemy_shurikens.append({
+		"node": m, "dir": d, "life": 1.5 if is_kunai else 1.4,
+		"speed": 16.0 if is_kunai else 18.0, "dmg": 10.0 if is_kunai else 11.0,
+		"is_kunai": is_kunai, "owner": owner_e,
+	})
+
+func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2, owner_e: Dictionary = {}) -> void:
+	for ang_off in [-0.22, 0.0, 0.22]:
+		_spawn_enemy_projectile(origin, dir2.rotated(float(ang_off)), false, owner_e)
 
 func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 	for i in range(enemy_shurikens.size() - 1, -1, -1):
 		var s: Dictionary = enemy_shurikens[i]
 		var n: MeshInstance3D = s["node"]
+		if not is_instance_valid(n):
+			enemy_shurikens.remove_at(i)
+			continue
 		var d: Vector2 = s["dir"]
 		s["life"] -= dt
-		n.position += Vector3(d.x, 0.0, d.y) * 18.0 * dt
-		n.rotation.y += dt * 18.0
+		n.position += Vector3(d.x, 0.0, d.y) * float(s.get("speed", 18.0)) * dt
+		if s.get("is_kunai", false):
+			n.rotate_object_local(Vector3.UP, dt * 16.0)
+		else:
+			n.rotation.y += dt * 18.0
 		var hit_p := Vector2(n.position.x - player_pos.x, n.position.z - player_pos.z).length() < 0.85 and absf(n.position.y - (player_pos.y + 0.9)) < 1.2
 		if hit_p:
-			player_hit.emit(11.0, d)
+			_emit_player_hit(float(s.get("dmg", 11.0)), d, s.get("owner", {}))
 			n.queue_free(); enemy_shurikens.remove_at(i)
 		elif s["life"] <= 0.0 or city.is_blocked(n.position.x, n.position.z, 0.15, n.position.y):
 			n.queue_free(); enemy_shurikens.remove_at(i)
 
-func _enemy_title(is_boss: bool, landmark: String, idx: int) -> String:
+func _enemy_title(is_boss: bool, landmark: String, idx: int, kind: String = "melee") -> String:
 	var prefix := "Boss" if lang_code == "en" else "Thủ Lĩnh"
-	var mob := "Rogue Ninja" if lang_code == "en" else "Ninja Lưu Vong"
+	var mob := ("Ranged Ninja" if kind == "ranged" else "Rogue Ninja") if lang_code == "en" else ("Ninja Tầm Xa" if kind == "ranged" else "Ninja Lưu Vong")
 	return ("%s %s" % [prefix, landmark]) if is_boss else ("%s #%d" % [mob, idx + 1])
 
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
 	for e in enemies:
-		var title := _enemy_title(e["is_boss"], e["landmark"], e["idx"])
+		var title := _enemy_title(e["is_boss"], e["landmark"], e["idx"], e.get("kind", "melee"))
 		e["boss_title"] = title
 		if is_instance_valid(e["tag"]):
 			e["tag"].text = title
@@ -531,6 +625,8 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["state"] = "dead"
 		e["state_t"] = 0.0
 		e["hp_root"].visible = false
+		if is_instance_valid(e["tag"]):
+			e["tag"].modulate = e.get("tag_col", Color.WHITE)
 		hc.trigger_action("Knockdown")
 		defeated_count += 1
 		spawn_orb(e["pos"])
@@ -538,6 +634,8 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	else:
 		e["state"] = "stagger"
 		e["state_t"] = 0.55 if heavy else 0.34
+		if is_instance_valid(e["tag"]):
+			e["tag"].modulate = e.get("tag_col", Color.WHITE)
 		hc.trigger_action("Knockdown" if heavy else "Hit_Stagger")
 
 func get_nearest_enemy_pos(from: Vector3, max_range: float = 24.0) -> Variant:

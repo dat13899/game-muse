@@ -29,8 +29,12 @@ var is_grounded := true
 var air_jumps := 1
 var was_sprinting := 0.0
 var is_climbing := false
+const PARRY_STREAK_WINDOW := 4.0
+
 var is_blocking := false
 var parry_window_t := 0.0
+var parry_streak := 0
+var parry_streak_t := 0.0
 var on_water := false
 
 var dash_timer := 0.0
@@ -86,6 +90,8 @@ var sun: DirectionalLight3D
 var cam_mode := 0
 var cam_zoom := 1.0
 var cam_yaw := 0.0
+var cam_yaw_smooth := 0.0
+var cam_dist_smooth := 24.0
 var cam_pitch := 0.56
 var drone_target := Vector3(32.0, 0.0, 32.0)
 var cam_look_pos := Vector3(12.0, 0.8, 108.0)
@@ -205,6 +211,12 @@ func _compute_wave_rank(sec: float, dmg_taken: float, m_combo: int) -> String:
 		return "B"
 	return "C"
 
+func compute_parry_reward(streak: int) -> Dictionary:
+	var s := maxi(1, streak)
+	var extra_ck := 5.0 * float(mini(s, 4)) if s >= 2 else 0.0
+	var pts := 100 * s if s >= 2 else 0
+	return {"ck": 15.0 + extra_ck, "score": pts}
+
 func _gain_exp(amount: int, pos: Vector3) -> void:
 	exp_cur += amount
 	if vfx:
@@ -295,15 +307,28 @@ func _connect_gameplay_signals() -> void:
 		if is_blocking and parry_window_t > 0.0:
 			parry_window_t = 0.0
 			invuln_t = 0.35
-			ck = minf(max_ck, ck + 15.0)
+			parry_streak = (parry_streak + 1) if parry_streak_t > 0.0 else 1
+			parry_streak_t = PARRY_STREAK_WINDOW
+			var reward := compute_parry_reward(parry_streak)
+			var ck_gain: float = float(reward["ck"])
+			var bonus_pts: int = int(reward["score"])
+			ck = minf(max_ck, ck + ck_gain)
+			score += bonus_pts
 			if vfx:
 				vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.35)
-				vfx.spawn_damage_num(char_pos, "PARRY! +15 CK", Color(1.0, 0.9, 0.3), 1.1)
+				var p_txt := ("PARRY x%d! +%d CK" % [parry_streak, int(ck_gain)]) if parry_streak >= 2 else "PARRY! +15 CK"
+				vfx.spawn_damage_num(char_pos, p_txt, Color(1.0, 0.9, 0.3), 1.2 if parry_streak >= 2 else 1.1)
+			if parry_streak >= 2 and missions:
+				var fb := ("PARRY STREAK x%d! (+%d CK / +%d pts)" if lang_code == "en" else "CHUỖI PHẢN ĐÒN x%d! (+%d CK / +%d điểm)") % [parry_streak, int(ck_gain), bonus_pts]
+				var msg := (pause_menu.tr_loc("TOAST_PARRY_STREAK", fb) % [parry_streak, int(ck_gain), bonus_pts]) if pause_menu else fb
+				missions.show_toast(msg, Color(1.0, 0.86, 0.25))
 			if sfx:
 				sfx.play("pickup")
 			if enemies:
-				enemies.apply_aoe_hit(char_pos, 3.2, 10.0, 6.0, false)
+				enemies.handle_parry(char_pos)
 			return
+		parry_streak = 0
+		parry_streak_t = 0.0
 		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0)
 		hp = maxf(0.0, hp - actual_dmg)
 		wave_dmg_taken += actual_dmg
@@ -420,6 +445,9 @@ func _soft_lock(max_r: float) -> Dictionary:
 	var tgt := enemies.get_lock_target(char_pos, max_r, facing_dir)
 	if not tgt.is_empty():
 		facing_dir = tgt["dir2"]
+		if cam_mode == 0 and not rmb_held and not mouse_look:
+			var lock_yaw := atan2(-facing_dir.x, -facing_dir.y)
+			cam_yaw = lerp_angle(cam_yaw, lock_yaw, 0.22)
 	return tgt
 
 func _do_dash() -> void:
@@ -591,13 +619,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				cam_zoom = clampf(cam_zoom, 0.55, 2.2)
 		elif event.keycode == KEY_F5:
-			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_pitch = 0.56
+			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_dist_smooth = 24.0; cam_pitch = 0.56
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
+			parry_streak = 0; parry_streak_t = 0.0
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
 			_clear_clones()
-			if enemies: enemies.clear_orbs()
+			if enemies:
+				enemies.clear_orbs()
+				enemies.clear_projectiles()
 			_ensure_clear_spawn()
 		elif event.keycode == KEY_SPACE and cam_mode == 0:
 			if is_grounded or is_climbing:
@@ -665,7 +696,7 @@ func _process(delta: float) -> void:
 			if OS.get_environment("HERO_SHOW_HUD") != "":
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env == "parry_orb")
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -676,6 +707,10 @@ func _process(delta: float) -> void:
 		cam_shake = maxf(0.0, cam_shake - dt * 1.4)
 	if invuln_t > 0.0:
 		invuln_t = maxf(0.0, invuln_t - dt)
+	if parry_streak_t > 0.0:
+		parry_streak_t = maxf(0.0, parry_streak_t - dt)
+		if parry_streak_t <= 0.0:
+			parry_streak = 0
 	for k in skill_cds:
 		skill_cds[k] = maxf(0.0, skill_cds[k] - dt)
 	if ripple_cd > 0.0: ripple_cd -= dt
@@ -924,21 +959,46 @@ func _update_companion(dt: float) -> void:
 		hop = absf(sin(comp_phase)) * 0.16
 	companion_mesh.position = Vector3(comp_pos.x, comp_pos.y + 0.18 + hop, comp_pos.z)
 
+func compute_safe_camera_dist(look_pt: Vector3, desired_pos: Vector3, target_dist: float) -> float:
+	if not city:
+		return target_dist
+	var steps := 8
+	var prev_t := 0.22
+	for i in range(1, steps + 1):
+		var t := lerpf(0.22, 1.0, float(i) / float(steps))
+		var p := look_pt.lerp(desired_pos, t)
+		if city.is_blocked(p.x, p.z, 0.45, p.y):
+			return maxf(3.2, target_dist * maxf(0.22, prev_t - 0.04))
+		prev_t = t
+	return target_dist
+
 func _update_camera(dt: float) -> void:
 	var target: Vector3 = char_pos if cam_mode == 0 else drone_target
-	var dist := 24.0 * cam_zoom
-	var horiz := cos(cam_pitch) * dist
-	var vert := sin(cam_pitch) * dist
-	var desired_cam := target + Vector3(sin(cam_yaw) * horiz, vert, cos(cam_yaw) * horiz)
+	var target_dist := 24.0 * cam_zoom
+	cam_yaw_smooth = lerp_angle(cam_yaw_smooth, cam_yaw, 1.0 - exp(-10.0 * dt))
 	var desired_look := target + Vector3(0.0, 1.0, 0.0)
-	var smooth := 1.0 - exp(-7.0 * dt)
+	var probe_h := cos(cam_pitch) * target_dist
+	var probe_v := sin(cam_pitch) * target_dist
+	var probe_cam := target + Vector3(sin(cam_yaw_smooth) * probe_h, probe_v, cos(cam_yaw_smooth) * probe_h)
+	if cam_mode == 0:
+		var safe_dist := compute_safe_camera_dist(desired_look, probe_cam, target_dist)
+		var dist_rate := 14.0 if safe_dist < cam_dist_smooth else 6.5
+		cam_dist_smooth = lerpf(cam_dist_smooth, safe_dist, 1.0 - exp(-dist_rate * dt))
+	else:
+		cam_dist_smooth = lerpf(cam_dist_smooth, target_dist, 1.0 - exp(-8.0 * dt))
+	var horiz := cos(cam_pitch) * cam_dist_smooth
+	var vert := sin(cam_pitch) * cam_dist_smooth
+	var desired_cam := target + Vector3(sin(cam_yaw_smooth) * horiz, vert, cos(cam_yaw_smooth) * horiz)
+	if cam_mode == 0 and city:
+		desired_cam.y = maxf(desired_cam.y, city.get_floor_height(desired_cam.x, desired_cam.z, desired_cam.y) + 0.65)
+	var smooth := 1.0 - exp(-(11.0 if cam_mode == 0 else 7.0) * dt)
 	cam.near = 0.25 if (cam_mode == 0 and cam_zoom < 2.5) else 1.8
 	if cam_mode == 1 or cam_zoom > 2.8:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		sun.directional_shadow_max_distance = clampf(dist * 2.4, 380.0, 1050.0)
+		sun.directional_shadow_max_distance = clampf(cam_dist_smooth * 2.4, 380.0, 1050.0)
 	else:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = clampf(dist * 3.2, 140.0, 260.0)
+		sun.directional_shadow_max_distance = clampf(cam_dist_smooth * 3.2, 140.0, 260.0)
 	cam.position = cam.position.lerp(desired_cam, smooth)
 	cam_look_pos = cam_look_pos.lerp(desired_look, smooth)
 	if cam_shake > 0.01:
@@ -1087,6 +1147,7 @@ func _capture() -> void:
 			await get_tree().process_frame
 	elif pose_env == "parry_orb":
 		cam_zoom = 0.54
+		cam_dist_smooth = 24.0 * cam_zoom
 		hp = 82.0; ck = 65.0; score = 480; combo_hits = 6
 		for _w in 16:
 			await get_tree().process_frame
@@ -1098,6 +1159,35 @@ func _capture() -> void:
 		if missions:
 			missions.show_toast("Chakra Orb: +12 HP / +20 CK", Color(0.38, 1.0, 0.75))
 		for i in 5:
+			await get_tree().process_frame
+	elif pose_env == "sprint5_streak":
+		cam_zoom = 0.62
+		cam_dist_smooth = 24.0 * cam_zoom
+		hp = 90.0; ck = 75.0; score = 720; combo_hits = 8; parry_streak = 2; parry_streak_t = 3.5
+		var re_cap: Dictionary = {}
+		if enemies:
+			var r_list: Array = enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged" and not x["dead"])
+			if not r_list.is_empty():
+				re_cap = r_list[0]
+				var r_xz: Vector2 = city.find_clear_ground(Vector2(char_pos.x + 2.4, char_pos.z - 5.2), 0.0, 8.0)
+				var r_fy: float = city.get_floor_height(r_xz.x, r_xz.y, char_pos.y)
+				re_cap["pos"] = Vector3(r_xz.x, r_fy, r_xz.y)
+				re_cap["node"].position = re_cap["pos"]
+				re_cap["facing"] = Vector2(char_pos.x - r_xz.x, char_pos.z - r_xz.y).normalized()
+				facing_dir = -re_cap["facing"]
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not re_cap.is_empty():
+			re_cap["node"].trigger_action("Throw")
+			enemies._spawn_enemy_projectile(re_cap["pos"], re_cap["facing"], true, re_cap)
+		if vfx:
+			vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.55)
+			vfx.spawn_damage_num(char_pos, "PARRY x2! +25 CK", Color(1.0, 0.9, 0.3), 1.2)
+		if missions:
+			var fb := "PARRY STREAK x2! (+25 CK / +200 pts)"
+			var msg := (pause_menu.tr_loc("TOAST_PARRY_STREAK", fb) % [2, 25, 200]) if pause_menu else fb
+			missions.show_toast(msg, Color(1.0, 0.86, 0.25))
+		for i in 4:
 			await get_tree().process_frame
 	else:
 		for i in 25:

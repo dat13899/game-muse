@@ -1,6 +1,8 @@
 extends SceneTree
 ## Persistent headless integration test suite for Millbrook Hokage 3D.
 
+const Helpers = preload("res://tests/helpers/test_helpers.gd")
+
 func _init() -> void:
 	create_timer(15.0).timeout.connect(func(): push_error("TEST_TIMEOUT"); quit(1))
 	var m: Node = load("res://main.tscn").instantiate()
@@ -133,7 +135,93 @@ func _run_suite(m: Node) -> void:
 	assert(m.enemies.orbs.size() == m.enemies.MAX_ORBS, "Orb cap MAX_ORBS not enforced")
 
 	m.enemies.respawn_wave(2)
-	assert(m.enemies.wave_level == 2 and m.enemies.total_enemies >= 5 and m.enemies.orbs.is_empty(), "Wave respawn or orb cleanup failed")
+	if not Helpers.check(self, m.enemies.wave_level == 2 and m.enemies.total_enemies >= 5 and m.enemies.orbs.is_empty(), "Wave respawn or orb cleanup failed"): return
+
+	# 9. Ranged Kunai Rogue Ninjas: spawn, VI/EN titles, kunai projectile, parry stagger & cap/cleanup
+	var ranged_list: Array = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged" and not x["dead"])
+	if not Helpers.check(self, ranged_list.size() >= 1, "Expected >= 1 Ranged Rogue Ninja"): return
+	var re: Dictionary = ranged_list[0]
+	m.enemies.set_language("vi")
+	if not Helpers.check(self, "Ninja Tầm Xa" in str(re["tag"].text), "Ranged Ninja VI title missing"): return
+	m.enemies.set_language("en")
+	if not Helpers.check(self, "Ranged Ninja" in str(re["tag"].text), "Ranged Ninja EN title missing"): return
+	m.enemies.set_language("vi")
+	m.enemies.clear_projectiles()
+	var re_hp_before: float = re["hp"]
+	m.char_pos = re["pos"] + Vector3(0.0, 0.0, 8.0)
+	re["shuriken_cd"] = 0.0
+	m.enemies.update_enemies(0.02, m.char_pos)
+	if not Helpers.check(self, re["state"] == "kunai_windup", "Ranged Ninja should enter kunai_windup telegraph"): return
+	for _kstep in 10:
+		m.enemies.update_enemies(0.05, m.char_pos)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() >= 1, "Ranged Ninja did not spawn Kunai projectile"): return
+
+	# Parry incoming Ranged Kunai from 8m away -> staggers & damages thrower
+	m.parry_streak = 0; m.parry_streak_t = 0.0; m.invuln_t = 0.0; m.dash_timer = 0.0; m.rasengan_state = 0
+	m.is_blocking = true; m.parry_window_t = 0.26; m.hp = 90.0; m.ck = 20.0
+	var proj: Dictionary = m.enemies.enemy_shurikens[0]
+	proj["node"].position = m.char_pos + Vector3(0.0, 0.9, -0.2)
+	m.enemies.update_enemies(0.01, m.char_pos)
+	if not Helpers.check(self, m.hp == 90.0 and m.ck == 35.0, "Parrying ranged Kunai should negate dmg and grant +15 CK"): return
+	if not Helpers.check(self, re["state"] == "stagger" and re["hp"] < re_hp_before, "Parrying ranged Kunai should stagger and damage thrower"): return
+
+	# Cap & cleanup of enemy projectiles
+	for _pk in 30:
+		m.enemies._spawn_enemy_projectile(m.char_pos + Vector3(14.0, 0.0, 0.0), Vector2(1.0, 0.0), true, re)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == m.enemies.MAX_ENEMY_PROJECTILES, "Enemy projectile cap MAX_ENEMY_PROJECTILES not enforced"): return
+	m.enemies.respawn_wave(3)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "respawn_wave should clear enemy projectiles"): return
+
+	# 10. Consecutive Perfect Parry Streak & VI/EN localized toast
+	if not Helpers.check(self, m.pause_menu.loc_table.has("TOAST_PARRY_STREAK"), "TOAST_PARRY_STREAK missing in strings.csv"): return
+	var vi_streak_str: String = str(m.pause_menu.loc_table["TOAST_PARRY_STREAK"]["vi"])
+	var en_streak_str: String = str(m.pause_menu.loc_table["TOAST_PARRY_STREAK"]["en"])
+	if not Helpers.check(self, "CHUỖI PHẢN ĐÒN" in vi_streak_str and "PARRY STREAK" in en_streak_str, "TOAST_PARRY_STREAK VI/EN mismatch"): return
+
+	m.parry_streak = 0; m.parry_streak_t = 0.0; m.score = 0; m.ck = 10.0; m.hp = 90.0
+	m.invuln_t = 0.0; m.dash_timer = 0.0; m.rasengan_state = 0
+	m.is_blocking = true; m.parry_window_t = 0.26
+	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0)) # x1 (+15 CK)
+	if not Helpers.check(self, m.parry_streak == 1 and m.ck == 25.0 and m.score == 0, "Parry x1 failed"): return
+	m.invuln_t = 0.0; m.parry_window_t = 0.26
+	m.pause_menu.set_language("en")
+	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0)) # x2 (+25 CK, +200 score)
+	if not Helpers.check(self, m.parry_streak == 2 and m.ck == 50.0 and m.score == 200, "Parry x2 streak bonus failed"): return
+	if not Helpers.check(self, "PARRY STREAK x2!" in m.missions.toast_label.text, "EN Parry Streak toast missing"): return
+	m.invuln_t = 0.0; m.parry_window_t = 0.26
+	m.pause_menu.set_language("vi")
+	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0)) # x3 (+30 CK, +300 score)
+	if not Helpers.check(self, m.parry_streak == 3 and m.ck == 80.0 and m.score == 500, "Parry x3 streak bonus failed"): return
+	if not Helpers.check(self, "CHUỖI PHẢN ĐÒN x3!" in m.missions.toast_label.text, "VI Parry Streak toast missing"): return
+
+	# Streak resets on hit and on 4.0s timeout
+	m.invuln_t = 0.0; m.is_blocking = false; m.parry_window_t = 0.0
+	m.enemies.player_hit.emit(5.0, Vector2(0.0, 1.0))
+	if not Helpers.check(self, m.parry_streak == 0 and m.parry_streak_t == 0.0, "Parry streak should reset when hit"): return
+	m.invuln_t = 0.0; m.is_blocking = true; m.parry_window_t = 0.26
+	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0))
+	if not Helpers.check(self, m.parry_streak == 1 and m.parry_streak_t > 3.5, "Parry streak timer not started"): return
+	m.hitstop_t = 0.0
+	m.parry_streak_t = 0.03
+	m._process(0.05)
+	if not Helpers.check(self, m.parry_streak == 0, "Parry streak should reset after 4.0s timeout"): return
+
+	# 11. Camera Wall Clamp check (if buildings exist)
+	var test_b_pt := Vector2.ZERO
+	var found_b := false
+	for cell_arr in m.city.grid_buildings.values():
+		for b0 in cell_arr:
+			if float(b0["min_h"]) <= 1.8 and float(b0["h"]) >= 2.5 and not (b0["ring"] as Array).is_empty():
+				var r0: Array = b0["ring"][0]
+				if m.city.is_blocked(float(r0[0]), float(r0[1]), 0.45, 1.2):
+					test_b_pt = Vector2(float(r0[0]), float(r0[1]))
+					found_b = true
+					break
+		if found_b:
+			break
+	if found_b:
+		var clamped_d: float = m.compute_safe_camera_dist(Vector3(test_b_pt.x + 25.0, 1.2, test_b_pt.y), Vector3(test_b_pt.x, 1.2, test_b_pt.y), 25.0)
+		if not Helpers.check(self, clamped_d < 25.0, "Camera safe distance should clamp when building blocks view"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	quit(0)
