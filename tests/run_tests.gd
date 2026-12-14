@@ -2353,5 +2353,49 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 47 KEY_F5 must restore HUD and reset cam_roll_deg to 0.0"): return
 
+	# 43. Sprint 48: Photo Mode Tele/Wide FOV [/] & Reset E2E
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_BRACKETLEFT, true)
+	m._process(0.25)
+	send_key_state.call(KEY_BRACKETLEFT, false)
+	send_key_state.call(KEY_BRACKETRIGHT, true)
+	m._process(0.25)
+	send_key_state.call(KEY_BRACKETRIGHT, false)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "E2E Sprint 48 [/] while HUD visible must not change FOV"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_BRACKETLEFT, true)
+	m._process(0.25)
+	if not Helpers.check(self, m.cam_fov_deg > m.CAM_DEFAULT_FOV and m.cam_fov_deg <= 85.0 and is_equal_approx(m.cam.fov, m.cam_fov_deg), "E2E Sprint 48 KEY_BRACKETLEFT in Photo Mode must widen FOV and update cam.fov"): return
+	for _f48 in 35:
+		m._process(0.05)
+	send_key_state.call(KEY_BRACKETLEFT, false)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, 85.0) and is_equal_approx(m.cam.fov, 85.0), "E2E Sprint 48 KEY_BRACKETLEFT hold must clamp at 85.0"): return
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_BRACKETRIGHT, true)
+	for _f48b in 40:
+		m._process(0.05)
+	send_key_state.call(KEY_BRACKETRIGHT, false)
+	if not Helpers.check(self, m.photo_frozen and is_equal_approx(m.cam_fov_deg, 35.0) and is_equal_approx(m.cam.fov, 35.0), "E2E Sprint 48 KEY_BRACKETRIGHT hold while photo_frozen must narrow FOV to 35.0"): return
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	send_key_state.call(KEY_C, false)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "E2E Sprint 48 KEY_C in Photo Mode must reset cam_fov_deg and cam.fov to CAM_DEFAULT_FOV"): return
+	send_key_state.call(KEY_BRACKETRIGHT, true)
+	m._process(0.2)
+	send_key_state.call(KEY_BRACKETRIGHT, false)
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "E2E Sprint 48 KEY_H restoring HUD must reset cam_fov_deg and cam.fov"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_BRACKETLEFT, true)
+	m._process(0.25)
+	send_key_state.call(KEY_BRACKETLEFT, false)
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "E2E Sprint 48 KEY_F5 must restore HUD and reset cam_fov_deg and cam.fov"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

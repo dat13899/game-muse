@@ -123,6 +123,10 @@ const PLAY_ZOOM_MAX := 3.0
 const PHOTO_ZOOM_MIN := 3.5 / 24.0
 const PHOTO_ROLL_MAX_DEG := 25.0
 const PHOTO_ROLL_SPEED := 36.0
+const CAM_DEFAULT_FOV := 42.0
+const PHOTO_FOV_MIN := 35.0
+const PHOTO_FOV_MAX := 85.0
+const PHOTO_FOV_SPEED := 32.0
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -134,6 +138,7 @@ var cam_yaw_smooth := 0.0
 var cam_dist_smooth := 24.0
 var cam_pitch := 0.56
 var cam_roll_deg: float = 0.0
+var cam_fov_deg: float = CAM_DEFAULT_FOV
 var drone_target := Vector3(32.0, 0.0, 32.0)
 var drone_dist := 76.8
 var cam_look_pos := Vector3(12.0, 0.8, 108.0)
@@ -241,6 +246,9 @@ func set_hud_visible(on: bool) -> void:
 	if on:
 		set_photo_frozen(false, false)
 		cam_roll_deg = 0.0
+		cam_fov_deg = CAM_DEFAULT_FOV
+		if cam:
+			cam.fov = cam_fov_deg
 		cam_zoom = maxf(cam_zoom, PLAY_ZOOM_MIN)
 	if rpg_hud:
 		rpg_hud.set_visible_all(on)
@@ -1088,7 +1096,7 @@ func _build_environment() -> void:
 	add_child(fill)
 
 	cam = Camera3D.new()
-	cam.fov = 42.0
+	cam.fov = CAM_DEFAULT_FOV
 	cam.near = 1.8
 	cam.far = 3200.0
 	if is_capture_mode and OS.get_environment("HERO_CLOSEUP") == "":
@@ -1297,7 +1305,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var max_p := DRONE_PITCH_MAX if cam_mode == 1 else 1.22
 		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens * y_sign, min_p, max_p)
 	elif event is InputEventKey and not event.echo:
-		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT, KEY_E, KEY_Q, KEY_SPACE, KEY_C, KEY_Z, KEY_X]:
+		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT, KEY_E, KEY_Q, KEY_SPACE, KEY_C, KEY_Z, KEY_X, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]:
 			if event.pressed:
 				_held_keys[event.keycode] = true
 			else:
@@ -1331,6 +1339,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_photo_frozen(not photo_frozen)
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
+			cam_fov_deg = CAM_DEFAULT_FOV
+			if cam:
+				cam.fov = cam_fov_deg
 		elif event.keycode == KEY_F12:
 			take_user_screenshot()
 		elif event.keycode == KEY_M and sfx:
@@ -1453,7 +1464,7 @@ func _process(delta: float) -> void:
 		return
 	var dt := minf(delta, 0.05)
 	if photo_frozen:
-		_update_photo_roll(dt)
+		_update_photo_camera_adjust(dt)
 		if cam_mode == 1:
 			_update_drone(dt)
 		if missions:
@@ -1499,11 +1510,11 @@ func _process(delta: float) -> void:
 			hero.update_hero(dt, facing_dir, 0.0, true)
 	if missions:
 		missions.update_missions(dt, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-	_update_photo_roll(dt)
+	_update_photo_camera_adjust(dt)
 	_update_camera(dt)
 	_update_hud()
 
-func _update_photo_roll(dt: float) -> void:
+func _update_photo_camera_adjust(dt: float) -> void:
 	if hud_visible or get_tree().paused:
 		return
 	var roll_dir := 0.0
@@ -1513,6 +1524,13 @@ func _update_photo_roll(dt: float) -> void:
 		roll_dir += 1.0
 	if roll_dir != 0.0:
 		cam_roll_deg = clampf(cam_roll_deg + roll_dir * PHOTO_ROLL_SPEED * dt, -PHOTO_ROLL_MAX_DEG, PHOTO_ROLL_MAX_DEG)
+	var fov_dir := 0.0
+	if _is_key_held(KEY_BRACKETLEFT):
+		fov_dir += 1.0
+	if _is_key_held(KEY_BRACKETRIGHT):
+		fov_dir -= 1.0
+	if fov_dir != 0.0:
+		cam_fov_deg = clampf(cam_fov_deg + fov_dir * PHOTO_FOV_SPEED * dt, PHOTO_FOV_MIN, PHOTO_FOV_MAX)
 
 func _is_key_held(kc: Key) -> bool:
 	return Input.is_key_pressed(kc) or bool(_held_keys.get(kc, false))
@@ -1797,6 +1815,8 @@ func _update_camera(dt: float) -> void:
 	cam_look_pos = cam_look_pos.lerp(desired_look, smooth)
 	if cam_shake > 0.01:
 		cam.position += Vector3(randf_range(-cam_shake, cam_shake), randf_range(-cam_shake, cam_shake) * 0.6, randf_range(-cam_shake, cam_shake))
+	if not is_equal_approx(cam.fov, cam_fov_deg):
+		cam.fov = cam_fov_deg
 	cam.look_at(cam_look_pos, Vector3.UP)
 	if absf(cam_roll_deg) > 0.01:
 		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(cam_roll_deg))
@@ -3261,6 +3281,37 @@ func _capture() -> void:
 		cam_look_pos = char_pos + Vector3(0.0, 1.05, 0.0)
 		cam.look_at(cam_look_pos, Vector3.UP)
 		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(cam_roll_deg))
+		if hero:
+			hero.set_rasengan_visible(true)
+			hero.trigger_action("Rasengan")
+			hero.update_hero(0.05, facing_dir, 0.85, true)
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.8, 0.0), Color(0.28, 0.85, 1.0), 2.8, 0.85)
+		for _w in 8:
+			await get_tree().process_frame
+		set_hud_visible(false)
+		set_photo_frozen(true, false)
+		for _w2 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint48_photo_fov":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.24
+		cam_zoom = PHOTO_ZOOM_MIN
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.34
+		cam_yaw_smooth = 0.34
+		cam_roll_deg = 0.0
+		cam_fov_deg = 38.0
+		cam.fov = cam_fov_deg
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c48 := cos(cam_pitch) * cam_dist_smooth
+		var v_c48 := sin(cam_pitch) * cam_dist_smooth
+		cam.near = 0.25
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c48, v_c48, cos(cam_yaw) * h_c48)
+		cam_look_pos = char_pos + Vector3(0.0, 1.05, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
 		if hero:
 			hero.set_rasengan_visible(true)
 			hero.trigger_action("Rasengan")

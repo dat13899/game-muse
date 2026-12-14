@@ -1631,16 +1631,16 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(m.PHOTO_ROLL_MAX_DEG, 25.0) and is_equal_approx(m.PHOTO_ROLL_SPEED, 36.0) and is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 roll constants/initial state mismatch"): return
 	m.set_hud_visible(true)
 	m._held_keys[KEY_X] = true
-	m._update_photo_roll(0.25)
+	m._update_photo_camera_adjust(0.25)
 	m._held_keys.erase(KEY_X)
-	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 _update_photo_roll must be ignored while HUD visible"): return
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 _update_photo_camera_adjust must be ignored while HUD visible"): return
 	m.set_hud_visible(false)
 	m._held_keys[KEY_X] = true
-	m._update_photo_roll(1.0)
+	m._update_photo_camera_adjust(1.0)
 	m._held_keys.erase(KEY_X)
 	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 25.0), "Sprint 47 roll right must clamp to +25.0"): return
 	m._held_keys[KEY_Z] = true
-	m._update_photo_roll(2.0)
+	m._update_photo_camera_adjust(2.0)
 	m._held_keys.erase(KEY_Z)
 	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, -25.0), "Sprint 47 roll left must clamp to -25.0"): return
 	m.cam_roll_deg = 16.0
@@ -1648,6 +1648,31 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, absf(m.cam.rotation.z) > 0.1, "Sprint 47 _update_camera must apply cam_roll_deg to cam"): return
 	m.set_hud_visible(true)
 	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 set_hud_visible(true) must reset cam_roll_deg to 0.0"): return
+
+	# Sprint 48: Photo Mode Tele/Wide FOV [/] & Reset
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[/]" in m.rpg_hud.help_label.text and "FOV" in m.rpg_hud.help_label.text, "Sprint 48 [F1] EN help must include [/] FOV"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[/]" in m.rpg_hud.help_label.text and "FOV" in m.rpg_hud.help_label.text, "Sprint 48 [F1] VI help must include [/] FOV"): return
+	if not Helpers.check(self, is_equal_approx(m.CAM_DEFAULT_FOV, 42.0) and is_equal_approx(m.PHOTO_FOV_MIN, 35.0) and is_equal_approx(m.PHOTO_FOV_MAX, 85.0) and is_equal_approx(m.PHOTO_FOV_SPEED, 32.0) and is_equal_approx(m.cam_fov_deg, 42.0), "Sprint 48 FOV constants/initial state mismatch"): return
+	m.set_hud_visible(true)
+	m._held_keys[KEY_BRACKETLEFT] = true
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.erase(KEY_BRACKETLEFT)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV), "Sprint 48 FOV adjust must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m._held_keys[KEY_BRACKETLEFT] = true
+	m._update_photo_camera_adjust(2.0)
+	m._held_keys.erase(KEY_BRACKETLEFT)
+	m._update_camera(0.05)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, 85.0) and is_equal_approx(m.cam.fov, 85.0), "Sprint 48 wide FOV must clamp to 85.0 and update cam.fov"): return
+	m._held_keys[KEY_BRACKETRIGHT] = true
+	m._update_photo_camera_adjust(2.0)
+	m._held_keys.erase(KEY_BRACKETRIGHT)
+	m._update_camera(0.05)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, 35.0) and is_equal_approx(m.cam.fov, 35.0), "Sprint 48 tele FOV must clamp to 35.0 and update cam.fov"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "Sprint 48 set_hud_visible(true) must reset cam_fov_deg and cam.fov to CAM_DEFAULT_FOV"): return
 
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
