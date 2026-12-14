@@ -8,6 +8,7 @@ signal scroll_collected(collected: int, total: int, pos: Vector3)
 signal landmark_visited(landmark_name: String, visited: int, total: int, pos: Vector3)
 signal all_missions_completed
 signal waypoint_changed(active: bool, pos: Vector3)
+signal drone_jump_requested
 
 var city: CityBuilder
 var world_root: Node3D
@@ -1280,9 +1281,14 @@ func _on_mission_card_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.alt_pressed:
+				if has_waypoint:
+					drone_jump_requested.emit()
+				mission_card.accept_event()
+				return
 			var ml_bottom: float = (mission_label.position.y + mission_label.size.y) if is_instance_valid(mission_label) else (mission_card.size.y * 0.6)
 			var ichi_y_min: float = maxf(mission_card.size.y * 0.5, ml_bottom - 22.0)
-			if low_hp_aid and (mb.shift_pressed or mb.alt_pressed or mb.position.y >= ichi_y_min):
+			if low_hp_aid and (mb.shift_pressed or mb.position.y >= ichi_y_min):
 				ping_ichiraku_ramen()
 			else:
 				ping_nearest_objective()
@@ -1539,7 +1545,9 @@ func _refresh_tracker() -> void:
 	var best_hint := ""
 	var nearest_col := "#b8c2d8"
 	if not nearest_obj.is_empty():
-		best_hint = "%s (~%dm)" % [str(nearest_obj.get("label", "")), int(nearest_obj.get("dist_m", 0))]
+		var n_pos: Vector3 = nearest_obj.get("pos", Vector3.ZERO)
+		var n_elev := get_elevation_suffix(n_pos.y, player_y)
+		best_hint = "%s (~%dm%s)" % [str(nearest_obj.get("label", "")), int(nearest_obj.get("dist_m", 0)), n_elev]
 		if bool(nearest_obj.get("is_boss", false)):
 			nearest_col = "#ff9a8a"
 
@@ -1565,7 +1573,8 @@ func _refresh_tracker() -> void:
 	if has_waypoint:
 		var wp_dist := int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
 		var wp_fb := "• WP ~%dm" if en else "• Điểm Hẹn ~%dm"
-		lines += "\n[color=#2ef2ff][b]%s[/b][/color]" % (_tr_msg("HUD_WAYPOINT_DIST", wp_fb) % wp_dist)
+		var wp_elev := get_elevation_suffix(waypoint_pos.y, player_y)
+		lines += "\n[color=#2ef2ff][b]%s%s[/b][/color]" % [_tr_msg("HUD_WAYPOINT_DIST", wp_fb) % wp_dist, wp_elev]
 	if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
 		var r_dist := int(player_xz.distance_to(Vector2(city.ramen_pos.x, city.ramen_pos.z)))
 		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["[lb]R[rb] Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]
@@ -1579,6 +1588,9 @@ func _refresh_tracker() -> void:
 			if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
 				var ichi_hint := _tr_msg("HUD_CARD_PING_ICHIRAKU", "[lb]Click Ichiraku[rb]")
 				lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#ff9e38]%s[/color][/font_size]" % [near_hint, ichi_hint]
+			elif has_waypoint:
+				var drone_hint := _tr_msg("HUD_CARD_ALT_DRONE", "[lb]Alt+Click: Drone[rb]")
+				lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#2ef2ff]%s[/color][/font_size]" % [near_hint, drone_hint]
 			else:
 				lg_txt += "\n[color=#5ee6ff]%s[/color]" % near_hint
 		minimap_legend.text = lg_txt

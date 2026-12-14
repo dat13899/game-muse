@@ -1131,6 +1131,32 @@ func _test_unit(m: Node) -> void:
 	m.missions.update_compass(m.cam)
 	var wp_mk28: Array = m.missions.compass_widget.markers.filter(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp")
 	if not Helpers.check(self, wp_mk28.size() == 1 and str(wp_mk28[0]["label"]).ends_with(" ▲"), "Offscreen WP compass marker must end with ▲ when elevated"): return
+
+	# Sprint 29: Tracker Elevation (▲/▼) & card_hovered [Alt+Click: Drone] hint
+	m.pause_menu.set_language("en")
+	m.missions.player_y = 0.0
+	m.missions.waypoint_pos.y = 12.0
+	m.missions._refresh_tracker()
+	var tr29_en: String = m.missions.mission_label.get_parsed_text()
+	if not Helpers.check(self, "• WP ~" in tr29_en and "m ▲" in tr29_en, "EN tracker WP line above >= 3.5m must show ▲"): return
+	m.missions.set_card_hovered(true)
+	if not Helpers.check(self, "[Alt+Click: Drone]" in m.missions.minimap_legend.get_parsed_text(), "Hovered mission_card with active WP must show [Alt+Click: Drone]"): return
+	m.missions.clear_card_hover()
+	m.pause_menu.set_language("vi")
+	m.missions.player_y = 24.0
+	m.missions._refresh_tracker()
+	var tr29_vi: String = m.missions.mission_label.get_parsed_text()
+	if not Helpers.check(self, "• Điểm Hẹn ~" in tr29_vi and "m ▼" in tr29_vi, "VI tracker WP line below <= -3.5m must show ▼"): return
+	var near29: Dictionary = m.missions.get_nearest_objective()
+	if not near29.is_empty():
+		var npos29: Vector3 = near29["pos"]
+		m.missions.player_y = npos29.y - 6.0
+		m.missions._refresh_tracker()
+		if not Helpers.check(self, "m ▲)" in m.missions.mission_label.get_parsed_text(), "Tracker Nearest line >= 3.5m above player must show ▲"): return
+		m.missions.player_y = npos29.y + 6.0
+		m.missions._refresh_tracker()
+		if not Helpers.check(self, "m ▼)" in m.missions.mission_label.get_parsed_text(), "Tracker Nearest line <= -3.5m below player must show ▼"): return
+
 	m.missions.clear_waypoint()
 	m.missions.player_y = 0.0
 

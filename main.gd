@@ -731,6 +731,7 @@ func _connect_gameplay_signals() -> void:
 		if sfx:
 			sfx.play("pickup", 0.03, -10.0, 1.18 if active else 0.88)
 	)
+	missions.drone_jump_requested.connect(jump_drone_to_waypoint)
 	enemies.enemy_damaged.connect(func(pos, dmg, heavy):
 		hitstop_t = 0.055 if heavy else 0.028
 		cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
@@ -2510,7 +2511,7 @@ func _capture() -> void:
 			await get_tree().process_frame
 			if missions and missions.card_hovered:
 				break
-	elif pose_env == "sprint28_elevation_drone_jump":
+	elif pose_env == "sprint28_elevation_drone_jump" or pose_env == "sprint29_tracker_alt_jump":
 		if pause_menu and lang_env == "":
 			pause_menu.set_language("en")
 		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
@@ -2537,7 +2538,16 @@ func _capture() -> void:
 			missions.player_y = char_pos.y
 			missions.set_minimap_zoom(210.0)
 			missions.set_waypoint(roof_wp)
-			jump_drone_to_waypoint()
+			if pose_env == "sprint29_tracker_alt_jump":
+				for sc29 in missions.scrolls:
+					if sc29.get("pos", Vector3.ZERO).distance_to(roof_wp) > 1.0:
+						sc29["done"] = true
+				for lm29 in missions.landmark_goals:
+					lm29["done"] = true
+				missions.drone_jump_requested.emit()
+				missions.set_card_hovered(true)
+			else:
+				jump_drone_to_waypoint()
 		cam_yaw = -0.45; cam_yaw_smooth = -0.45; cam_pitch = 0.48; drone_dist = 46.0
 		clamp_drone_view()
 		var h_c := cos(cam_pitch) * drone_dist

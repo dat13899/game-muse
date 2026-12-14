@@ -1640,6 +1640,52 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, "Drone jumped" in m.missions.toast_label.text, "E2E Alt+G must show EN TOAST_DRONE_JUMP_WP"): return
 	m.missions.clear_waypoint()
 
+	# 36. Sprint 29: Tracker Elevation (▲/▼) & Alt+Left-Click Mission Card Drone Jump E2E
+	m.cam_mode = 0
+	m.action_lock = 0.0
+	m.combo_step = 0
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(false)
+	m.pause_menu.set_language("en")
+	await process_frame
+	var card_r29: Rect2 = m.missions.mission_card.get_global_rect()
+	var win_pt29: Vector2 = root.get_final_transform() * (card_r29.position + card_r29.size * 0.5)
+	var send_alt_card_click := func() -> void:
+		for is_down in [true, false]:
+			var amb := InputEventMouseButton.new()
+			amb.button_index = MOUSE_BUTTON_LEFT
+			amb.alt_pressed = true
+			amb.pressed = is_down
+			amb.position = win_pt29
+			amb.global_position = win_pt29
+			root.push_input(amb)
+	send_alt_card_click.call()
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0 and m.action_lock == 0.0, "E2E Alt+Left-Click on mission_card without waypoint must keep cam_mode == 0 and action_lock == 0"): return
+
+	var wp29_target := Vector3(m.char_pos.x + 70.0, m.char_pos.y + 12.0, m.char_pos.z - 35.0)
+	for sc29 in m.missions.scrolls:
+		var sp29: Vector3 = sc29.get("pos", Vector3.ZERO)
+		if sp29.y >= 3.5:
+			wp29_target = sp29
+			break
+	m.missions.set_waypoint(wp29_target)
+	if m.missions.waypoint_pos.y - m.char_pos.y < 3.5:
+		m.missions.waypoint_pos.y = m.char_pos.y + 12.0
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	m.missions._refresh_tracker()
+	if not Helpers.check(self, "• WP ~" in m.missions.mission_label.get_parsed_text() and "m ▲" in m.missions.mission_label.get_parsed_text(), "E2E EN tracker WP line must show ▲ when elevated"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "• Điểm Hẹn ~" in m.missions.mission_label.get_parsed_text() and "m ▲" in m.missions.mission_label.get_parsed_text(), "E2E VI tracker WP line must show ▲ when elevated"): return
+	m.pause_menu.set_language("en")
+
+	send_alt_card_click.call()
+	await process_frame
+	var exp_wp29: Vector3 = m.missions.waypoint_pos
+	if not Helpers.check(self, m.cam_mode == 1 and m.missions.has_waypoint and m.action_lock == 0.0 and m.combo_step == 0, "E2E Alt+Left-Click on mission_card with active waypoint must switch to cam_mode == 1 without melee or clearing waypoint"): return
+	if not Helpers.check(self, absf(m.drone_target.x - clampf(exp_wp29.x, -bnd28, bnd28)) < 0.05 and absf(m.drone_target.z - clampf(exp_wp29.z, -bnd28, bnd28)) < 0.05 and absf(m.drone_target.y - clampf(exp_wp29.y, m.DRONE_ALT_MIN, m.DRONE_ALT_MAX)) < 0.05, "E2E Alt+Left-Click on mission_card must jump drone_target to clamped waypoint_pos"): return
+	m.missions.clear_waypoint()
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
