@@ -119,7 +119,45 @@ class MinimapCanvas extends Control:
 	var has_waypoint := false
 	var nearest_label := ""
 	var radar_pings: Array[Dictionary] = []
+	var hover_active := false
+	var hover_local := Vector2.ZERO
 	const MAX_RADAR_PINGS := 8
+
+	func _ready() -> void:
+		mouse_exited.connect(clear_hover)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PAUSED or what == NOTIFICATION_VISIBILITY_CHANGED:
+			if not is_visible_in_tree() or (is_inside_tree() and get_tree().paused):
+				clear_hover()
+
+	func clear_hover() -> void:
+		if not hover_active:
+			return
+		hover_active = false
+		queue_redraw()
+
+	func get_hover_info() -> Dictionary:
+		var w := minimap_to_world(hover_local)
+		var dist_m := int(roundf(p_xz.distance_to(Vector2(w.x, w.z))))
+		return {"active": hover_active, "local": hover_local, "world": w, "dist_m": dist_m, "label": "~%dm" % dist_m}
+
+	func get_hover_label_rect(font: Font, h_txt: String) -> Rect2:
+		var sz := size
+		var txt_w := font.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x if font else float(h_txt.length()) * 6.5
+		var box_w := maxf(30.0, txt_w + 8.0)
+		var box_h := 15.0
+		var bx := hover_local.x + 10.0
+		if bx + box_w > sz.x - 5.0:
+			bx = hover_local.x - 10.0 - box_w
+		var by := hover_local.y - 17.0
+		if by < 5.0:
+			by = hover_local.y + 8.0
+		if bx < 43.0 and by < 22.0:
+			by = 22.0
+		bx = clampf(bx, 5.0, maxf(5.0, sz.x - 5.0 - box_w))
+		by = clampf(by, 5.0, maxf(5.0, sz.y - 5.0 - box_h))
+		return Rect2(Vector2(bx, by), Vector2(box_w, box_h))
 
 	func trigger_radar_ping(world_pos: Vector3, color: Color = Color(1.0, 0.46, 0.12), duration: float = 1.6) -> void:
 		if duration <= 0.0:
@@ -135,9 +173,10 @@ class MinimapCanvas extends Control:
 		queue_redraw()
 
 	func clear_radar_pings() -> void:
-		if radar_pings.is_empty():
+		if radar_pings.is_empty() and not hover_active:
 			return
 		radar_pings.clear()
+		hover_active = false
 		queue_redraw()
 
 	func get_ping_radius(ping: Dictionary) -> float:
@@ -189,8 +228,17 @@ class MinimapCanvas extends Control:
 
 	func _gui_input(event: InputEvent) -> void:
 		if not is_visible_in_tree() or get_tree().paused:
+			clear_hover()
 			return
-		if event is InputEventMouseButton:
+		if event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			if Rect2(Vector2.ZERO, size).has_point(mm.position):
+				hover_local = mm.position
+				hover_active = true
+				queue_redraw()
+			else:
+				clear_hover()
+		elif event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
 			if mb.pressed and (mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE):
 				ping_requested.emit(mb.position)
@@ -362,6 +410,23 @@ class MinimapCanvas extends Control:
 			draw_rect(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0)), Color(0.06, 0.08, 0.13, 0.84), true)
 			draw_rect(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0)), z_col, false, 1.0)
 			draw_string(font, Vector2(6.0, 16.0), z_txt, HORIZONTAL_ALIGNMENT_CENTER, 34.0, 10, Color(0.92, 0.97, 1.0))
+
+		if hover_active and is_visible_in_tree() and (not is_inside_tree() or not get_tree().paused):
+			var hp := hover_local
+			var dark_col := Color(0.03, 0.10, 0.16, 0.90)
+			var cyan_col := Color(0.18, 0.96, 1.0, 0.96)
+			draw_arc(hp, 7.5, 0.0, TAU, 24, dark_col, 2.4, true)
+			draw_arc(hp, 7.5, 0.0, TAU, 24, cyan_col, 1.3, true)
+			for seg in [[Vector2(-10.5, 0.0), Vector2(-3.0, 0.0)], [Vector2(3.0, 0.0), Vector2(10.5, 0.0)], [Vector2(0.0, -10.5), Vector2(0.0, -3.0)], [Vector2(0.0, 3.0), Vector2(0.0, 10.5)]]:
+				draw_line(hp + (seg[0] as Vector2), hp + (seg[1] as Vector2), dark_col, 2.4, true)
+				draw_line(hp + (seg[0] as Vector2), hp + (seg[1] as Vector2), cyan_col, 1.2, true)
+			var h_info := get_hover_info()
+			var h_txt := str(h_info["label"])
+			var l_rect := get_hover_label_rect(font, h_txt)
+			draw_rect(l_rect, Color(0.04, 0.08, 0.14, 0.90), true)
+			draw_rect(l_rect, Color(0.18, 0.94, 1.0, 0.88), false, 1.0)
+			if font:
+				draw_string(font, Vector2(l_rect.position.x, l_rect.position.y + 11.0), h_txt, HORIZONTAL_ALIGNMENT_CENTER, l_rect.size.x, 10, Color(0.88, 0.99, 1.0))
 
 func setup(p_city: CityBuilder, p_root: Node3D, hud_layer: CanvasLayer) -> void:
 	city = p_city
@@ -653,6 +718,10 @@ func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
 		toast_label.add_theme_color_override("font_color", col)
 		toast_label.visible = true
 		toast_timer = 2.8
+
+func trigger_radar_ping(world_pos: Vector3, color: Color = Color(1.0, 0.46, 0.12), duration: float = 1.6) -> void:
+	if minimap_widget:
+		(minimap_widget as MinimapCanvas).trigger_radar_ping(world_pos, color, duration)
 
 func set_minimap_ramen_pos(pos: Vector3) -> void:
 	if minimap_widget:

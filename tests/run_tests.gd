@@ -1271,5 +1271,80 @@ func _run_suite(m: Node) -> void:
 	mc.clear_radar_pings()
 	m.missions.clear_waypoint()
 
+	# 31. Sprint 24: Minimap Hover Crosshair + ~XXm Readout & Boss Defeat / Wave Clear Gold Ripple E2E
+	var send_minimap_motion := func(local_pt: Vector2) -> void:
+		var mm := InputEventMouseMotion.new()
+		var win_pos: Vector2 = root.get_final_transform() * (mc.get_global_rect().position + local_pt)
+		mm.position = win_pos
+		mm.global_position = win_pos
+		root.push_input(mm)
+
+	m.pause_menu.set_language("en")
+	m.missions.set_minimap_zoom(210.0)
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var h_pt24: Vector2 = mc.size * 0.5 + Vector2(42.5, 0.0)
+	send_minimap_motion.call(h_pt24)
+	await process_frame
+	if not Helpers.check(self, mc.hover_active and int(mc.get_hover_info()["dist_m"]) == 105 and str(mc.get_hover_info()["label"]) == "~105m", "E2E Minimap hover at 210m must display ~105m"): return
+
+	send_key_state.call(KEY_N, true)
+	await process_frame
+	if not Helpers.check(self, mc.view_radius_m > 300.0 and int(mc.get_hover_info()["dist_m"]) == 210 and str(mc.get_hover_info()["label"]) == "~210m", "E2E KEY_N 420m zoom must update hover distance to ~210m"): return
+	send_key_state.call(KEY_N, true)
+	await process_frame
+
+	mc.mouse_exited.emit()
+	if not Helpers.check(self, not mc.hover_active, "E2E mouse_exited must disable Minimap hover_active"): return
+
+	send_minimap_motion.call(mc.size * 0.5 + Vector2(20.0, -20.0))
+	await process_frame
+	if not Helpers.check(self, mc.hover_active, "E2E Minimap re-hover must re-enable hover_active"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, paused and not mc.hover_active, "E2E pausing via Esc must clear Minimap hover_active"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+
+	send_minimap_motion.call(mc.size * 0.5 + Vector2(20.0, -20.0))
+	await process_frame
+	mc.visible = false
+	if not Helpers.check(self, not mc.hover_active, "E2E hiding Minimap must clear hover_active"): return
+	mc.visible = true
+
+	send_minimap_motion.call(mc.size * 0.5 + Vector2(20.0, -20.0))
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, not mc.hover_active, "E2E KEY_F5 must clear Minimap hover_active"): return
+
+	# Boss defeat gold ripple E2E
+	mc.clear_radar_pings()
+	var boss24: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	boss24["hp"] = 1.0
+	m.enemies._damage_enemy(boss24, 25.0, Vector2(0, 1), 0.0, false, 0.0)
+	if not Helpers.check(self, mc.radar_pings.size() == 1 and mc.radar_pings[0]["color"].is_equal_approx(Color(1.0, 0.85, 0.25)) and is_equal_approx(float(mc.radar_pings[0]["duration"]), 1.4), "E2E Boss defeat must trigger gold 1.4s Minimap ripple"): return
+	if not Helpers.check(self, mc.radar_pings[0]["xz"].is_equal_approx(Vector2(boss24["pos"].x, boss24["pos"].z)), "E2E Boss defeat gold ripple XZ must match Boss pos"): return
+
+	# Wave clear gold ripple E2E
+	m.enemies.respawn_wave(1)
+	mc.clear_radar_pings()
+	var alive24: Array = m.enemies.enemies.filter(func(x): return not x["dead"] and not x["is_boss"])
+	var last_e24: Dictionary = alive24[0]
+	for e24 in m.enemies.enemies:
+		if e24 != last_e24:
+			e24["dead"] = true
+			e24["hp"] = 0.0
+	m.enemies.defeated_count = m.enemies.total_enemies - 1
+	last_e24["hp"] = 1.0
+	m.enemies._damage_enemy(last_e24, 25.0, Vector2(0, 1), 0.0, false, 0.0)
+	if not Helpers.check(self, mc.radar_pings.size() == 1 and mc.radar_pings[0]["color"].is_equal_approx(Color(1.0, 0.85, 0.25)) and is_equal_approx(float(mc.radar_pings[0]["duration"]), 1.4), "E2E Wave clear must trigger gold 1.4s Minimap ripple"): return
+	if not Helpers.check(self, mc.radar_pings[0]["xz"].is_equal_approx(Vector2(last_e24["pos"].x, last_e24["pos"].z)), "E2E Wave clear gold ripple XZ must match final enemy pos"): return
+
+	m.pause_menu.set_language("vi")
+	m._save_records()
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -858,6 +858,56 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, mc21.radar_pings[0]["xz"].is_equal_approx(bosses_w2[0]["pos"]), "Wave Boss spawn ripple XZ must match active Boss position"): return
 	mc21.clear_radar_pings()
 
+	# Sprint 24: Minimap Hover Crosshair & ~XXm Readout + Boss/Wave Clear Gold Ripple
+	m.pause_menu.toggle_open(false)
+	mc21.clear_radar_pings()
+	m.missions.set_minimap_zoom(210.0)
+	mc21.p_xz = Vector2(20.0, -10.0)
+	var mm24_in := InputEventMouseMotion.new()
+	mm24_in.position = mc21.size * 0.5 + Vector2(42.5, 0.0)
+	mc21._gui_input(mm24_in)
+	var h24_210: Dictionary = mc21.get_hover_info()
+	if not Helpers.check(self, mc21.hover_active and bool(h24_210["active"]) and int(h24_210["dist_m"]) == 105 and str(h24_210["label"]) == "~105m", "Minimap hover at 210m must activate and compute ~105m"): return
+	if not Helpers.check(self, (h24_210["world"] as Vector3).is_equal_approx(mc21.minimap_to_world(mc21.hover_local)), "get_hover_info world must match minimap_to_world"): return
+
+	m.missions.set_minimap_zoom(420.0)
+	var h24_420: Dictionary = mc21.get_hover_info()
+	if not Helpers.check(self, int(h24_420["dist_m"]) == 210 and str(h24_420["label"]) == "~210m", "Minimap hover at 420m must double distance to ~210m"): return
+	m.missions.set_minimap_zoom(210.0)
+
+	var mc_safe_rect := Rect2(Vector2(4.0, 4.0), mc21.size - Vector2(8.0, 8.0))
+	var zoom_badge_rect := Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0))
+	var f24: Font = ThemeDB.fallback_font
+	for edge_pt in [Vector2(174.0, 12.0), Vector2(12.0, 12.0), Vector2(174.0, 174.0), Vector2(10.0, 174.0)]:
+		mc21.hover_local = edge_pt
+		var lr: Rect2 = mc21.get_hover_label_rect(f24, "~420m")
+		if not Helpers.check(self, mc_safe_rect.encloses(lr) and not lr.intersects(zoom_badge_rect), "Hover ~XXm badge must stay inside radar bezel and avoid zoom badge"): return
+
+	mc21.mouse_exited.emit()
+	if not Helpers.check(self, not mc21.hover_active, "mouse_exited must clear Minimap hover_active"): return
+	mc21._gui_input(mm24_in)
+	mc21.clear_radar_pings()
+	if not Helpers.check(self, not mc21.hover_active, "clear_radar_pings must clear Minimap hover_active"): return
+	mc21._gui_input(mm24_in)
+	mc21.visible = false
+	if not Helpers.check(self, not mc21.hover_active, "Hiding MinimapCanvas must clear hover_active"): return
+	mc21.visible = true
+	mc21._gui_input(mm24_in)
+	paused = true
+	if not Helpers.check(self, not mc21.hover_active, "Pausing SceneTree must clear Minimap hover_active"): return
+	paused = false
+
+	# Boss defeat / Wave clear gold ripple Color(1.0, 0.85, 0.25), 1.4s
+	mc21.clear_radar_pings()
+	m.enemies.enemy_defeated.emit(1, m.enemies.total_enemies, Vector3(12.0, 0.0, -18.0), false)
+	if not Helpers.check(self, mc21.radar_pings.is_empty(), "Regular enemy defeat before wave clear must not emit gold ripple"): return
+	m.enemies.enemy_defeated.emit(2, m.enemies.total_enemies, Vector3(45.0, 0.0, -30.0), true)
+	if not Helpers.check(self, mc21.radar_pings.size() == 1 and mc21.radar_pings[0]["color"].is_equal_approx(Color(1.0, 0.85, 0.25)) and is_equal_approx(float(mc21.radar_pings[0]["duration"]), 1.4) and mc21.radar_pings[0]["xz"].is_equal_approx(Vector2(45.0, -30.0)), "Boss defeat must trigger gold 1.4s Minimap ripple at boss XZ"): return
+	mc21.clear_radar_pings()
+	m.enemies.enemy_defeated.emit(m.enemies.total_enemies, m.enemies.total_enemies, Vector3(-25.0, 0.0, 14.0), false)
+	if not Helpers.check(self, mc21.radar_pings.size() == 1 and mc21.radar_pings[0]["color"].is_equal_approx(Color(1.0, 0.85, 0.25)) and is_equal_approx(float(mc21.radar_pings[0]["duration"]), 1.4) and mc21.radar_pings[0]["xz"].is_equal_approx(Vector2(-25.0, 14.0)), "Wave clear must trigger gold 1.4s Minimap ripple at final defeat XZ"): return
+	mc21.clear_radar_pings()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

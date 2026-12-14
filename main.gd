@@ -608,7 +608,7 @@ func _ping_boss_spawns(clear_first: bool = true) -> void:
 	for em in enemies.get_minimap_markers():
 		if bool(em.get("is_boss", false)):
 			var b_xz: Vector2 = em["pos"]
-			mc.trigger_radar_ping(Vector3(b_xz.x, 0.0, b_xz.y), Color(1.0, 0.25, 0.2), 1.2)
+			missions.trigger_radar_ping(Vector3(b_xz.x, 0.0, b_xz.y), Color(1.0, 0.25, 0.2), 1.2)
 
 func _start_wave(next_wave: int = -1) -> void:
 	if not enemies:
@@ -714,8 +714,8 @@ func _connect_gameplay_signals() -> void:
 		if active:
 			if vfx:
 				vfx.spawn_shockwave(pos + Vector3(0.0, 0.25, 0.0), Color(0.25, 0.95, 1.0), 4.2, 0.45)
-			if missions and missions.minimap_widget:
-				(missions.minimap_widget as MissionSystem.MinimapCanvas).trigger_radar_ping(pos, Color(0.25, 0.95, 1.0), 1.1)
+			if missions:
+				missions.trigger_radar_ping(pos, Color(0.25, 0.95, 1.0), 1.1)
 		if sfx:
 			sfx.play("pickup", 0.03, -10.0, 1.18 if active else 0.88)
 	)
@@ -737,7 +737,10 @@ func _connect_gameplay_signals() -> void:
 		score += int(roundf(float(250 if is_boss else 100) * _wave_score_mult()))
 		sfx.play("poof", 0.06, -5.0)
 		_gain_exp(90 if is_boss else 35, pos)
-		if done >= total and total > 0:
+		var wave_cleared: bool = done >= total and total > 0
+		if missions and (is_boss or wave_cleared):
+			missions.trigger_radar_ping(pos, Color(1.0, 0.85, 0.25), 1.4)
+		if wave_cleared:
 			ramen_buff_t = 0.0
 			var sec := float(Time.get_ticks_msec() - wave_start_ms) / 1000.0
 			var rnk := _compute_wave_rank(sec, wave_dmg_taken, max_combo)
@@ -777,8 +780,7 @@ func _connect_gameplay_signals() -> void:
 			vfx.spawn_shockwave(pos + Vector3(0.0, 0.2, 0.0), Color(1.0, 0.84, 0.20), 3.8, 0.48)
 		if missions:
 			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
-			if missions.minimap_widget:
-				(missions.minimap_widget as MissionSystem.MinimapCanvas).trigger_radar_ping(pos, Color(1.0, 0.46, 0.12), 1.6)
+			missions.trigger_radar_ping(pos, Color(1.0, 0.46, 0.12), 1.6)
 		_play_fanfare("phase2_roar", 1.4, SfxManager.BGM_EVENT_DUCK_DB, -2.5, 0.03)
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
@@ -2292,6 +2294,63 @@ func _capture() -> void:
 		for _w2 in 24:
 			await get_tree().process_frame
 			if mc23 and mc23.radar_pings.size() >= 2 and float(mc23.radar_pings[0]["t"]) >= 0.34:
+				break
+	elif pose_env == "sprint24_minimap_hover_ripple":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.82
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.22; cam_yaw_smooth = -0.22; cam_pitch = 0.44
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 112.0; ramen_cd = 0.0; score = 5120; combo_hits = 14; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 5120; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 82.0, city.ramen_pos.z - 42.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.28, -0.96).normalized()
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		var mc24 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		if mc24:
+			mc24.clear_radar_pings()
+			var defeat_pos := char_pos + Vector3(-42.0, 0.0, 32.0)
+			if enemies:
+				var b_list24: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+				if not b_list24.is_empty():
+					var boss_cap24: Dictionary = b_list24[0]
+					boss_cap24["hp"] = 1.0
+					var b_xz24: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 42.0, char_pos.z + 32.0), 0.0, 8.0)
+					var b_fy24: float = city.get_floor_height(b_xz24.x, b_xz24.y, char_pos.y)
+					boss_cap24["pos"] = Vector3(b_xz24.x, b_fy24, b_xz24.y)
+					boss_cap24["node"].position = boss_cap24["pos"]
+					defeat_pos = boss_cap24["pos"]
+					enemies._damage_enemy(boss_cap24, 50.0, Vector2(0, 1), 0.0, false, 0.0)
+				else:
+					missions.trigger_radar_ping(defeat_pos, Color(1.0, 0.85, 0.25), 1.4)
+			else:
+				missions.trigger_radar_ping(defeat_pos, Color(1.0, 0.85, 0.25), 1.4)
+			var mm24 := InputEventMouseMotion.new()
+			var hover_pt24 := Vector2(142.0, 52.0)
+			var win_pt24: Vector2 = get_viewport().get_final_transform() * (mc24.get_global_rect().position + hover_pt24)
+			mm24.position = win_pt24
+			mm24.global_position = win_pt24
+			get_viewport().push_input(mm24)
+		for _w2 in 24:
+			await get_tree().process_frame
+			if mc24 and not mc24.radar_pings.is_empty() and float(mc24.radar_pings[0]["t"]) >= 0.36 and mc24.hover_active:
 				break
 	else:
 		for i in 25:
