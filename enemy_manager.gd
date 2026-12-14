@@ -11,6 +11,7 @@ signal boss_stance_recovered(pos: Vector3)
 signal boss_stance_vulnerable(pos: Vector3)
 signal stance_finisher_landed(pos: Vector3, dmg: float)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
+signal boss_regen_interrupted(pos: Vector3)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
 signal projectile_deflected(pos: Vector3, count: int)
 signal player_hit(dmg: float, knock_dir: Vector2)
@@ -23,6 +24,7 @@ const BOSS_STANCE_BROKEN_DUR := 2.8
 const BOSS_STANCE_REGEN_RATE := 10.0
 const BOSS_STANCE_REGEN_P2_MULT := 1.35
 const BOSS_STANCE_REGEN_DELAY := 1.2
+const BOSS_STANCE_REGEN_INTERRUPT_CHIP := 4.0
 const BOSS_STANCE_GRACE_DUR := 1.5
 const BOSS_STANCE_GRACE_P2_DUR := 1.0
 const BOSS_STANCE_GRACE_CUE_WIN := 0.4
@@ -1123,6 +1125,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
 	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
 	e["hit_pending"] = false
+	var regen_interrupted := is_p2_stance_regen_active(e)
 	if e["is_boss"]:
 		e["stance_regen_delay"] = BOSS_STANCE_REGEN_DELAY
 	_hide_kunai_telegraph(e)
@@ -1166,9 +1169,11 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		boss_phase2_entered.emit(e["pos"], e["boss_title"])
 
 	if e["is_boss"] and not was_broken and float(e.get("stance_grace_t", 0.0)) <= 0.0:
-		var s_dmg := stance_dmg if stance_dmg >= 0.0 else (30.0 if heavy else 10.0)
+		var s_dmg := (stance_dmg if stance_dmg >= 0.0 else (30.0 if heavy else 10.0)) + (BOSS_STANCE_REGEN_INTERRUPT_CHIP if regen_interrupted else 0.0)
 		e["stance"] = maxf(0.0, float(e["stance"]) - s_dmg)
 		_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
+		if regen_interrupted:
+			boss_regen_interrupted.emit(e["pos"])
 		if float(e["stance"]) <= 0.0:
 			e["broken_t"] = BOSS_STANCE_BROKEN_DUR
 			e["finisher_ready"] = true

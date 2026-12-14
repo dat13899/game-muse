@@ -1310,6 +1310,14 @@ func _connect_gameplay_signals() -> void:
 		if sfx:
 			sfx.play("kunai", 0.03, -4.5, 1.85)
 	)
+	enemies.boss_regen_interrupted.connect(func(pos: Vector3):
+		if vfx:
+			vfx.spawn_shockwave(pos + Vector3(0.0, 0.25, 0.0), Color(1.0, 0.72, 0.16), 1.6, 0.28)
+			var ri_lbl := "REGEN INTERRUPTED!" if lang_code == "en" else "NGẮT HỒI THẾ!"
+			vfx.spawn_damage_num(pos + Vector3(0.0, 1.98, 0.0), ri_lbl, Color(1.0, 0.80, 0.22), 1.05)
+		if sfx:
+			sfx.play("kunai", 0.03, -6.5, 1.65)
+	)
 	enemies.attack_telegraph_cue.connect(func(_pos: Vector3, is_boss: bool):
 		if sfx:
 			sfx.play("kunai", 0.03, -8.0 if is_boss else -11.0, 1.45 if is_boss else 1.65)
@@ -2620,7 +2628,7 @@ func _capture() -> void:
 			boss_cap70["broken_t"] = 0.03
 			for _w2 in 4:
 				await get_tree().process_frame
-	elif pose_env in ["sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d"]:
+	elif pose_env in ["sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt"]:
 		cam_zoom = 0.70
 		cam_dist_smooth = 24.0 * cam_zoom
 		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
@@ -2638,25 +2646,29 @@ func _capture() -> void:
 				boss_cap71["node"].position = boss_cap71["pos"]
 				boss_cap71["facing"] = Vector2(char_pos.x - b_xz71.x, char_pos.z - b_xz71.y).normalized()
 				facing_dir = -boss_cap71["facing"]
-				boss_cap71["hp"] = boss_cap71["max_hp"] * (0.38 if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d"] else 0.72)
-				if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d"]:
+				boss_cap71["hp"] = boss_cap71["max_hp"] * (0.38 if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt"] else 0.72)
+				if pose_env in ["sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt"]:
 					boss_cap71["phase2"] = true
 					enemies._sync_boss_aura(true, boss_cap71["pos"], 0.0)
 				boss_cap71["broken_t"] = 0.0
-				boss_cap71["stance"] = 42.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d"] else 18.0
-				boss_cap71["stance_grace_t"] = 0.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d"] else (0.02 if pose_env in ["sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse"] else 1.25)
+				boss_cap71["stance"] = 42.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt"] else 18.0
+				boss_cap71["stance_grace_t"] = 0.0 if pose_env in ["sprint76_p2_stance_regen", "sprint77_p2_regen_3d", "sprint78_regen_interrupt"] else (0.02 if pose_env in ["sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse"] else 1.25)
 				boss_cap71["stance_regen_delay"] = 0.0
 				enemies._refresh_boss_tag(boss_cap71)
-		if pose_env in ["sprint72_3d_grace", "sprint75_p2_grace_pulse", "sprint77_p2_regen_3d"]:
+		if pose_env in ["sprint72_3d_grace", "sprint75_p2_grace_pulse", "sprint77_p2_regen_3d", "sprint78_regen_interrupt"]:
 			cam_mode = 0
-			cam_zoom = 0.28 if pose_env == "sprint72_3d_grace" else (0.44 if pose_env == "sprint77_p2_regen_3d" else 0.46)
+			cam_zoom = 0.28 if pose_env == "sprint72_3d_grace" else (0.44 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt"] else 0.46)
 			cam_dist_smooth = 24.0 * cam_zoom
-			cam_yaw = 0.35 if pose_env == "sprint72_3d_grace" else (0.24 if pose_env == "sprint77_p2_regen_3d" else 0.22)
+			cam_yaw = 0.35 if pose_env == "sprint72_3d_grace" else (0.24 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt"] else 0.22)
 			cam_yaw_smooth = cam_yaw
-			cam_pitch = 0.24 if pose_env == "sprint72_3d_grace" else (0.25 if pose_env == "sprint77_p2_regen_3d" else 0.26)
+			cam_pitch = 0.24 if pose_env == "sprint72_3d_grace" else (0.25 if pose_env in ["sprint77_p2_regen_3d", "sprint78_regen_interrupt"] else 0.26)
 			_update_camera(10.0)
 		for _w71 in 4:
 			await get_tree().process_frame
+		if pose_env == "sprint78_regen_interrupt" and enemies and not boss_cap71.is_empty():
+			enemies._damage_enemy(boss_cap71, 14.0, -boss_cap71["facing"], 0.0, false, 10.0)
+			for _w78 in 2:
+				await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom

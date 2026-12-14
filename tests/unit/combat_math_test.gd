@@ -2393,6 +2393,21 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, "[PHA 2]" in tag77.text and not ("HỒI THẾ" in tag77.text) and smat77.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "Sprint 77 full stance must restore [PHA 2] tag and normal gold stance_mat"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 78: Boss Phase 2 Stance Regen Interrupt Cue (+4 bonus stance chip + boss_regen_interrupted + no double-trigger)
+	var b78: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b78["hp"] = 180.0; b78["max_hp"] = 500.0; b78["phase2"] = true
+	b78["broken_t"] = 0.0; b78["stance_grace_t"] = 0.0; b78["stance_flash_t"] = 0.0; b78["stance_regen_delay"] = 0.0
+	b78["stance"] = 40.0; b78["state"] = "chase"
+	var ri78: Array = []
+	var cb78 := func(pos: Vector3): ri78.append(pos)
+	m.enemies.boss_regen_interrupted.connect(cb78)
+	m.enemies._damage_enemy(b78, 5.0, Vector2(0, -1), 0.0, false, 10.0)
+	if not Helpers.check(self, ri78.size() == 1 and is_equal_approx(float(b78["stance"]), 26.0) and is_equal_approx(float(b78.get("stance_regen_delay", 0.0)), m.enemies.BOSS_STANCE_REGEN_DELAY), "Sprint 78 hit during Phase 2 regen must emit boss_regen_interrupted, deal +4 bonus stance chip, and reset stance_regen_delay"): return
+	m.enemies._damage_enemy(b78, 5.0, Vector2(0, -1), 0.0, false, 10.0)
+	m.enemies.boss_regen_interrupted.disconnect(cb78)
+	if not Helpers.check(self, ri78.size() == 1 and is_equal_approx(float(b78["stance"]), 16.0), "Sprint 78 consecutive 2nd hit must not double-trigger boss_regen_interrupted or +4 bonus chip"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

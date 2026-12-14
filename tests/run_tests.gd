@@ -3468,5 +3468,25 @@ func _run_suite(m: Node) -> void:
 	var smat77_f5 := b77_after_f5.get("stance_mat") as StandardMaterial3D
 	if not Helpers.check(self, tag77_f5 != null and not ("HỒI THẾ" in tag77_f5.text) and not ("REGEN" in tag77_f5.text) and smat77_f5 != null and smat77_f5.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 77 KEY_F5 must restore normal gold stance_mat and clean 3D tag"): return
 
+	# 81. Sprint 78: Boss Phase 2 Stance Regen Interrupt Cue E2E & KEY_F5 cleanup
+	var b78_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b78_e2e["hp"] = 180.0; b78_e2e["max_hp"] = 500.0; b78_e2e["phase2"] = true
+	b78_e2e["stance"] = 40.0; b78_e2e["broken_t"] = 0.0; b78_e2e["stance_grace_t"] = 0.0; b78_e2e["stance_flash_t"] = 0.0; b78_e2e["stance_regen_delay"] = 0.0; b78_e2e["state"] = "chase"
+	var ri78_e2e: Array = []
+	var cb78_e2e := func(pos: Vector3): ri78_e2e.append(pos)
+	m.enemies.boss_regen_interrupted.connect(cb78_e2e)
+	m.enemies._damage_enemy(b78_e2e, 5.0, Vector2(0, -1), 0.0, false, 10.0)
+	await process_frame
+	if not Helpers.check(self, ri78_e2e.size() == 1 and is_equal_approx(float(b78_e2e["stance"]), 26.0) and float(b78_e2e.get("stance_regen_delay", 0.0)) > 0.0, "E2E Sprint 78 hit during Phase 2 regen must emit boss_regen_interrupted, deal +4 bonus stance chip, and reset stance_regen_delay"): return
+	m.enemies._damage_enemy(b78_e2e, 5.0, Vector2(0, -1), 0.0, false, 10.0)
+	m.enemies.boss_regen_interrupted.disconnect(cb78_e2e)
+	if not Helpers.check(self, ri78_e2e.size() == 1 and is_equal_approx(float(b78_e2e["stance"]), 16.0), "E2E Sprint 78 consecutive 2nd hit must not double-trigger boss_regen_interrupted"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b78_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b78_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b78_after_f5.get("phase2", false)), "E2E Sprint 78 KEY_F5 must reset stance_regen_delay and phase2"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
