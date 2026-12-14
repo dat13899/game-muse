@@ -1917,10 +1917,10 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.missions.get_radar_filter() == "scroll" and "[V] Focus: Scrolls" in m.missions.minimap_legend.get_parsed_text() and m.missions.toast_label.text == "Radar Focus: Scrolls", "E2E KEY_V #1 must select 'scroll'"): return
 	var legend_pt35: Vector2 = m.missions.minimap_legend.get_global_rect().position + Vector2(24.0, 12.0)
-	send_ui_left_click.call(legend_pt35)
+	send_ui_left_click.call(m.missions.minimap_legend.get_global_rect().position + Vector2(24.0, 12.0))
 	await process_frame
 	if not Helpers.check(self, m.missions.get_radar_filter() == "boss" and is_equal_approx(m.action_lock, 0.0) and is_equal_approx(mc30_e.get_marker_alpha("boss"), 1.0) and is_equal_approx(mc30_e.get_marker_alpha("scroll"), 0.28), "E2E LMB on minimap_legend must cycle to 'boss' without melee action_lock"): return
-	send_ui_left_click.call(legend_pt35)
+	send_ui_left_click.call(m.missions.minimap_legend.get_global_rect().position + Vector2(24.0, 12.0))
 	await process_frame
 	if not Helpers.check(self, m.missions.get_radar_filter() == "ramen" and is_equal_approx(m.action_lock, 0.0) and "[V] Focus: Ichiraku" in m.missions.minimap_legend.get_parsed_text(), "E2E LMB on minimap_legend must cycle to 'ramen'"): return
 	m.pause_menu.set_language("vi")
@@ -1934,6 +1934,44 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, m.missions.get_radar_filter() == "all", "E2E KEY_F5 must reset radar filter to 'all'"): return
+
+	# 31. Sprint 36: 1-Click Radar Reset (Shift+V / RMB on minimap_legend) & Filter-Aware Nearest Routing E2E
+	m.cam_mode = 0
+	m.rmb_held = false
+	m.pause_menu.set_language("en")
+	m.missions.set_radar_filter("scroll", false)
+	m.missions.toast_label.text = ""
+	var ev_shift_v := InputEventKey.new()
+	ev_shift_v.keycode = KEY_V
+	ev_shift_v.shift_pressed = true
+	ev_shift_v.pressed = true
+	root.push_input(ev_shift_v)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and m.missions.toast_label.text == "Radar Focus: All", "E2E Shift+V must reset radar filter to 'all' with toast"): return
+
+	m.missions.set_radar_filter("boss", true)
+	var boss_e2e: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not boss_e2e.is_empty() and bool(boss_e2e.get("is_boss", false)) and "Nearest: " in m.missions.mission_label.get_parsed_text() and str(boss_e2e.get("label", "")) in m.missions.mission_label.get_parsed_text(), "E2E 'boss' filter must route Nearest tracker line to alive Boss"): return
+	m.missions.clear_waypoint()
+	if not Helpers.check(self, m.missions.ping_nearest_objective() and m.missions.has_waypoint and m.missions.waypoint_pos.distance_to(boss_e2e["pos"] as Vector3) < 0.1, "E2E ping_nearest_objective() under 'boss' filter must place Waypoint on Boss"): return
+	m.missions.clear_waypoint()
+
+	m.missions.set_radar_filter("ramen", true)
+	await process_frame
+	var ramen_e2e: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, str(ramen_e2e.get("label", "")) == "Ichiraku Ramen" and "Ichiraku Ramen" in m.missions.mission_label.get_parsed_text(), "E2E 'ramen' filter must route Nearest tracker line to Ichiraku Ramen"): return
+
+	# RMB on minimap_legend resets filter to 'all' without triggering rmb_held
+	var legend_rmb_pt: Vector2 = root.get_final_transform() * m.missions.minimap_legend.get_global_rect().get_center()
+	for is_down in [true, false]:
+		var rmb36 := InputEventMouseButton.new()
+		rmb36.button_index = MOUSE_BUTTON_RIGHT
+		rmb36.pressed = is_down
+		rmb36.position = legend_rmb_pt
+		rmb36.global_position = legend_rmb_pt
+		root.push_input(rmb36)
+	await process_frame
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and not m.rmb_held and m.missions.toast_label.text == "Radar Focus: All", "E2E RMB on minimap_legend must reset filter to 'all' without setting rmb_held"): return
 
 	m.pause_menu.set_language("vi")
 	m._save_records()

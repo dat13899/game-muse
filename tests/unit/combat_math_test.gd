@@ -1313,6 +1313,43 @@ func _test_unit(m: Node) -> void:
 	m.missions.reset_radar_filter()
 	if not Helpers.check(self, m.missions.get_radar_filter() == "all", "reset_radar_filter() must return to 'all'"): return
 
+	# Sprint 36: 1-Click Radar Reset & Filter-Aware get_nearest_objective()
+	m.pause_menu.set_language("en")
+	m.missions.set_radar_filter("scroll", false)
+	m.missions.toast_label.text = ""
+	m.missions.reset_radar_filter(true)
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and m.missions.toast_label.text == "Radar Focus: All", "reset_radar_filter(true) from 'scroll' must reset to 'all' with EN toast"): return
+	m.missions.toast_label.text = ""
+	m.missions.reset_radar_filter(true)
+	if not Helpers.check(self, m.missions.toast_label.text == "", "reset_radar_filter(true) when already 'all' must not emit redundant toast"): return
+
+	m.missions.set_radar_filter("boss", false)
+	var boss_obj36: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not boss_obj36.is_empty() and bool(boss_obj36.get("is_boss", false)), "Filter 'boss' must prioritize alive Boss in get_nearest_objective()"): return
+	m.missions.clear_waypoint()
+	var ping_b36: bool = m.missions.ping_nearest_objective()
+	if not Helpers.check(self, ping_b36 and m.missions.has_waypoint and m.missions.waypoint_pos.distance_to(boss_obj36["pos"] as Vector3) < 0.1, "ping_nearest_objective() under 'boss' filter must target Boss"): return
+	m.missions.clear_waypoint()
+
+	m.missions.set_radar_filter("ramen", false)
+	var ramen_obj36: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not ramen_obj36.is_empty() and str(ramen_obj36.get("label", "")) == "Ichiraku Ramen" and (ramen_obj36.get("col", Color.BLACK) as Color).is_equal_approx(Color(1.0, 0.62, 0.12)), "Filter 'ramen' must return Ichiraku Ramen with orange Color(1.0, 0.62, 0.12)"): return
+	var ping_r36: bool = m.missions.ping_nearest_objective()
+	if not Helpers.check(self, ping_r36 and m.missions.has_waypoint and m.missions.waypoint_pos.distance_to(m.city.ramen_pos) < 0.1, "ping_nearest_objective() under 'ramen' filter must target Ichiraku"): return
+	m.missions.clear_waypoint()
+
+	# Scroll filter fallback when all scrolls are done
+	var saved_scroll_done: Array[bool] = []
+	for s_item in m.missions.scrolls:
+		saved_scroll_done.append(bool(s_item["done"]))
+		s_item["done"] = true
+	m.missions.set_radar_filter("scroll", false)
+	var fb_obj36: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not fb_obj36.is_empty() and not ("Scroll" in str(fb_obj36.get("label", ""))), "Filter 'scroll' with all scrolls done must fallback to default objective"): return
+	for i_s in m.missions.scrolls.size():
+		m.missions.scrolls[i_s]["done"] = saved_scroll_done[i_s]
+	m.missions.reset_radar_filter()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

@@ -1137,8 +1137,8 @@ func cycle_radar_filter(with_toast: bool = true) -> String:
 	var next_mode := RADAR_FILTERS[(idx + 1) % RADAR_FILTERS.size()]
 	return set_radar_filter(next_mode, with_toast)
 
-func reset_radar_filter() -> void:
-	set_radar_filter("all", false)
+func reset_radar_filter(with_toast: bool = false) -> void:
+	set_radar_filter("all", with_toast)
 
 func _on_minimap_legend_gui_input(event: InputEvent) -> void:
 	if not is_instance_valid(minimap_legend) or not minimap_legend.is_visible_in_tree():
@@ -1149,6 +1149,9 @@ func _on_minimap_legend_gui_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			cycle_radar_filter(true)
+			minimap_legend.accept_event()
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+			reset_radar_filter(true)
 			minimap_legend.accept_event()
 
 func _create_waypoint_beacon() -> Node3D:
@@ -1316,6 +1319,7 @@ func update_compass(cam: Camera3D) -> void:
 			var obj := get_nearest_objective()
 			if not obj.is_empty():
 				var is_boss := bool(obj["is_boss"])
+				var is_ramen := bool(obj.get("is_ramen", false))
 				var obj_d := int(obj["dist_m"])
 				var obj_pos: Vector3 = obj["pos"]
 				specs.append({
@@ -1324,11 +1328,11 @@ func update_compass(cam: Camera3D) -> void:
 					"world": obj_pos + Vector3(0.0, 1.8, 0.0),
 					"dist_m": obj_d,
 					"label": ("[★] %dm" % obj_d) + get_elevation_suffix(obj_pos.y, player_y),
-					"outer_col": Color(0.18, 0.03, 0.04, 0.94) if is_boss else Color(0.16, 0.12, 0.02, 0.94),
-					"fill_col": Color(1.0, 0.26, 0.28, 0.98) if is_boss else Color(1.0, 0.86, 0.18, 0.98),
-					"pill_bg": Color(0.16, 0.04, 0.06, 0.90) if is_boss else Color(0.14, 0.10, 0.03, 0.90),
-					"pill_border": Color(1.0, 0.30, 0.32, 0.90) if is_boss else Color(1.0, 0.86, 0.24, 0.90),
-					"text_col": Color(1.0, 0.88, 0.88) if is_boss else Color(1.0, 0.96, 0.80),
+					"outer_col": Color(0.18, 0.03, 0.04, 0.94) if is_boss else (Color(0.16, 0.07, 0.02, 0.94) if is_ramen else Color(0.16, 0.12, 0.02, 0.94)),
+					"fill_col": Color(1.0, 0.26, 0.28, 0.98) if is_boss else (Color(1.0, 0.62, 0.12, 0.98) if is_ramen else Color(1.0, 0.86, 0.18, 0.98)),
+					"pill_bg": Color(0.16, 0.04, 0.06, 0.90) if is_boss else (Color(0.14, 0.07, 0.03, 0.90) if is_ramen else Color(0.14, 0.10, 0.03, 0.90)),
+					"pill_border": Color(1.0, 0.30, 0.32, 0.90) if is_boss else (Color(1.0, 0.66, 0.22, 0.90) if is_ramen else Color(1.0, 0.86, 0.24, 0.90)),
+					"text_col": Color(1.0, 0.88, 0.88) if is_boss else (Color(1.0, 0.94, 0.82) if is_ramen else Color(1.0, 0.96, 0.80)),
 				})
 		for sp in specs:
 			var res := project_offscreen_compass(cam, sp["world"], vp)
@@ -1549,7 +1553,7 @@ func set_compass_obj(enabled: bool) -> void:
 		cw.dist_m = int(cw.markers[0]["dist_m"]) if cw.active else 0
 		cw.queue_redraw()
 
-func get_nearest_objective() -> Dictionary:
+func _find_nearest_scroll() -> Dictionary:
 	var en := lang_code == "en"
 	var best_d := 1e9
 	var best_pos := Vector3.ZERO
@@ -1567,48 +1571,71 @@ func get_nearest_objective() -> Dictionary:
 					s_lbl += " " + _tr_msg("HUD_ROOFTOP", "(Rooftop)" if en else "(Nóc nhà)")
 				best_label = s_lbl
 				found = true
+	if not found:
+		return {}
+	return {"pos": best_pos, "dist_m": int(roundf(best_d)), "is_boss": false, "is_enemy": false, "label": best_label}
+
+func _find_nearest_enemy(boss_only: bool = false) -> Dictionary:
+	if not is_instance_valid(enemies_ref):
+		return {}
+	var en := lang_code == "en"
+	var boss_d := 1e9
+	var boss_pos := Vector3.ZERO
+	var boss_label := ""
+	var boss_found := false
+	var enemy_d := 1e9
+	var enemy_pos := Vector3.ZERO
+	var enemy_label := ""
+	var enemy_found := false
+	for e in enemies_ref.enemies:
+		if bool(e.get("dead", true)):
+			continue
+		var ep: Vector3 = e["pos"]
+		var d := player_xz.distance_to(Vector2(ep.x, ep.z))
+		var title := str(e.get("boss_title", ""))
+		if bool(e.get("is_boss", false)):
+			if d < boss_d:
+				boss_d = d
+				boss_pos = ep
+				boss_label = title if title != "" else _tr_msg("HUD_BOSS_TAG", "Boss" if en else "Thủ Lĩnh")
+				boss_found = true
+		elif not boss_only and d < enemy_d:
+			enemy_d = d
+			enemy_pos = ep
+			enemy_label = title if title != "" else _tr_msg("HUD_ENEMY_ONE", "Rogue Ninja" if en else "Ninja Lưu Vong")
+			enemy_found = true
+	if boss_found:
+		return {"pos": boss_pos, "dist_m": int(roundf(boss_d)), "is_boss": true, "is_enemy": true, "label": boss_label}
+	if not boss_only and enemy_found:
+		return {"pos": enemy_pos, "dist_m": int(roundf(enemy_d)), "is_boss": false, "is_enemy": true, "label": enemy_label}
+	return {}
+
+func get_nearest_objective() -> Dictionary:
+	var best_scroll := _find_nearest_scroll()
+	if radar_filter == "scroll" and not best_scroll.is_empty():
+		return best_scroll
+	if radar_filter == "boss":
+		var best_boss := _find_nearest_enemy(true)
+		if not best_boss.is_empty():
+			return best_boss
+	if radar_filter == "ramen":
+		var rpos := minimap_ramen_pos if minimap_ramen_pos != Vector3.ZERO else (city.ramen_pos if is_instance_valid(city) else Vector3.ZERO)
+		if rpos != Vector3.ZERO:
+			var r_d := player_xz.distance_to(Vector2(rpos.x, rpos.z))
+			return {"pos": rpos, "dist_m": int(roundf(r_d)), "is_boss": false, "is_enemy": false, "is_ramen": true, "label": "Ichiraku Ramen", "col": Color(1.0, 0.62, 0.12)}
+
+	var best_obj: Dictionary = best_scroll
+	var best_d := player_xz.distance_to(Vector2((best_scroll["pos"] as Vector3).x, (best_scroll["pos"] as Vector3).z)) if not best_scroll.is_empty() else 1e9
 	for lm in landmark_goals:
 		if not lm["done"]:
 			var lp: Vector3 = lm["pos"]
 			var d := player_xz.distance_to(Vector2(lp.x, lp.z))
 			if d < best_d:
 				best_d = d
-				best_pos = lp
-				best_label = str(lm["name"])
-				found = true
-	if found:
-		return {"pos": best_pos, "dist_m": int(roundf(best_d)), "is_boss": false, "is_enemy": false, "label": best_label}
-	if is_instance_valid(enemies_ref):
-		var boss_d := 1e9
-		var boss_pos := Vector3.ZERO
-		var boss_label := ""
-		var boss_found := false
-		var enemy_d := 1e9
-		var enemy_pos := Vector3.ZERO
-		var enemy_label := ""
-		var enemy_found := false
-		for e in enemies_ref.enemies:
-			if bool(e.get("dead", true)):
-				continue
-			var ep: Vector3 = e["pos"]
-			var d := player_xz.distance_to(Vector2(ep.x, ep.z))
-			var title := str(e.get("boss_title", ""))
-			if bool(e.get("is_boss", false)):
-				if d < boss_d:
-					boss_d = d
-					boss_pos = ep
-					boss_label = title if title != "" else _tr_msg("HUD_BOSS_TAG", "Boss" if en else "Thủ Lĩnh")
-					boss_found = true
-			elif d < enemy_d:
-				enemy_d = d
-				enemy_pos = ep
-				enemy_label = title if title != "" else _tr_msg("HUD_ENEMY_ONE", "Rogue Ninja" if en else "Ninja Lưu Vong")
-				enemy_found = true
-		if boss_found:
-			return {"pos": boss_pos, "dist_m": int(roundf(boss_d)), "is_boss": true, "is_enemy": true, "label": boss_label}
-		if enemy_found:
-			return {"pos": enemy_pos, "dist_m": int(roundf(enemy_d)), "is_boss": false, "is_enemy": true, "label": enemy_label}
-	return {}
+				best_obj = {"pos": lp, "dist_m": int(roundf(d)), "is_boss": false, "is_enemy": false, "label": str(lm["name"])}
+	if not best_obj.is_empty():
+		return best_obj
+	return _find_nearest_enemy(false)
 
 func _exit_tree() -> void:
 	enemies_ref = null
@@ -1748,6 +1775,8 @@ func _refresh_tracker() -> void:
 		best_hint = "%s (~%dm%s)" % [str(nearest_obj.get("label", "")), int(nearest_obj.get("dist_m", 0)), n_elev]
 		if bool(nearest_obj.get("is_boss", false)):
 			nearest_col = "#ff9a8a"
+		elif nearest_obj.has("col"):
+			nearest_col = "#" + (nearest_obj["col"] as Color).to_html(false)
 
 	var c_s := "#7ef58a" if scrolls_done >= scrolls.size() else "#ffd65c"
 	var c_l := "#7ef58a" if landmarks_done >= landmark_goals.size() else "#5ee6ff"

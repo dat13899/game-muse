@@ -1153,7 +1153,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					if save_tamper_detected:
 						_show_tamper_notice()
 		elif event.keycode == KEY_V and missions and not get_tree().paused:
-			missions.cycle_radar_filter(true)
+			if event.shift_pressed:
+				missions.reset_radar_filter(true)
+			else:
+				missions.cycle_radar_filter(true)
 		elif event.keycode == KEY_F1 and rpg_hud:
 			rpg_hud.toggle_help()
 			if rpg_hud.help_visible and mouse_look:
@@ -2817,6 +2820,46 @@ func _capture() -> void:
 			await get_tree().process_frame
 		if missions:
 			missions.set_radar_filter("scroll", true)
+			if missions.minimap_widget:
+				(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
+		for _w2 in 12:
+			await get_tree().process_frame
+	elif pose_env == "sprint36_filter_nearest":
+		cam_mode = 0
+		cam_pitch = 0.42
+		cam_dist_smooth = 18.0
+		if city and hero:
+			var p_xz36 := city.find_clear_ground(Vector2(20.0, -20.0), 0.0, 18.0)
+			var p_fy36 := city.get_floor_height(p_xz36.x, p_xz36.y, 0.25)
+			char_pos = Vector3(p_xz36.x, p_fy36, p_xz36.y)
+			hero.position = char_pos
+		if missions:
+			missions.set_minimap_zoom(420.0, false)
+			missions.clear_waypoint()
+			missions.set_compass_obj(true)
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.player_y = char_pos.y
+			missions.set_radar_filter("boss", false)
+			var obj36 := missions.get_nearest_objective()
+			if not obj36.is_empty():
+				var op36: Vector3 = obj36["pos"]
+				var to_obj36 := Vector2(op36.x - char_pos.x, op36.z - char_pos.z)
+				if to_obj36.length_squared() > 0.1:
+					var away_yaw36 := atan2(to_obj36.x, to_obj36.y) - 0.55
+					cam_yaw = away_yaw36
+					cam_yaw_smooth = away_yaw36
+					facing_dir = Vector2(-sin(away_yaw36), -cos(away_yaw36)).normalized()
+			missions.update_missions(0.016, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
+		var h_c36 := cos(cam_pitch) * cam_dist_smooth
+		var v_c36 := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c36, v_c36, cos(cam_yaw) * h_c36)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		if missions:
+			missions.set_radar_filter("all", false)
+			missions.set_radar_filter("boss", true)
 			if missions.minimap_widget:
 				(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
 		for _w2 in 12:
