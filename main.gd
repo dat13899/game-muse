@@ -1286,10 +1286,13 @@ func _connect_gameplay_signals() -> void:
 		if sfx:
 			sfx.play("kunai", 0.03, -8.0 if is_boss else -11.0, 1.45 if is_boss else 1.65)
 	)
-	enemies.projectile_deflected.connect(func(pos: Vector3):
+	enemies.projectile_deflected.connect(func(pos: Vector3, count: int = 1):
 		if vfx:
-			vfx.spawn_shockwave(pos, Color(1.0, 0.90, 0.28), 1.6, 0.24)
-			vfx.spawn_damage_num(pos + Vector3(0.0, 0.38, 0.0), "DEFLECT!" if lang_code == "en" else "PHẢN ĐÒN!", Color(1.0, 0.92, 0.32), 1.15)
+			vfx.spawn_shockwave(pos, Color(1.0, 0.90, 0.28), 1.6 + 0.25 * float(mini(count - 1, 4)), 0.24)
+			var d_lbl := (("DEFLECT x%d!" % count) if lang_code == "en" else ("PHẢN ĐÒN x%d!" % count)) if count >= 2 else ("DEFLECT!" if lang_code == "en" else "PHẢN ĐÒN!")
+			vfx.spawn_damage_num(pos + Vector3(0.0, 0.38, 0.0), d_lbl, Color(1.0, 0.92, 0.32), 1.28 if count >= 2 else 1.15)
+		if sfx:
+			sfx.play("kunai", 0.03, -4.5, clampf(1.55 + 0.12 * float(mini(count - 1, 4)), 1.55, 2.15))
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
@@ -2658,6 +2661,45 @@ func _capture() -> void:
 			if vfx:
 				vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.35)
 				vfx.spawn_damage_num(char_pos, "PARRY x3! +30 CK", Color(1.0, 0.9, 0.3), 1.2)
+		for i in 2:
+			await get_tree().process_frame
+	elif pose_env == "sprint68_multi_deflect":
+		cam_zoom = 0.68
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 4; exp_cur = 140; exp_next = 230; max_hp = 140.0; max_ck = 140.0
+		hp = 132.0; ck = 125.0; score = 2760; combo_hits = 11; parry_streak = 3; parry_streak_t = 3.5
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap68: Dictionary = {}
+		if enemies:
+			var b_list68: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list68.is_empty():
+				boss_cap68 = b_list68[0]
+				var b_xz68: Vector2 = city.find_clear_ground(Vector2(char_pos.x + 1.6, char_pos.z - 8.2), 0.0, 8.0)
+				var b_fy68: float = city.get_floor_height(b_xz68.x, b_xz68.y, char_pos.y)
+				boss_cap68["pos"] = Vector3(b_xz68.x, b_fy68, b_xz68.y)
+				boss_cap68["node"].position = boss_cap68["pos"]
+				boss_cap68["facing"] = Vector2(char_pos.x - b_xz68.x, char_pos.z - b_xz68.y).normalized()
+				facing_dir = -boss_cap68["facing"]
+				boss_cap68["shuriken_cd"] = 99.0
+				enemies._damage_enemy(boss_cap68, float(boss_cap68["max_hp"]) * 0.60, Vector2(0, -1), 0.0, false, 20.0)
+				enemies._sync_boss_aura(true, boss_cap68["pos"], 0.1)
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not boss_cap68.is_empty():
+			enemies._spawn_boss_shurikens(boss_cap68["pos"], boss_cap68["facing"], boss_cap68)
+			if enemies.enemy_shurikens.size() >= 5:
+				var parry_origin := char_pos + Vector3(facing_dir.x * 1.4, 1.1, facing_dir.y * 1.4)
+				var side_dir := Vector2(-facing_dir.y, facing_dir.x)
+				enemies.enemy_shurikens[1]["node"].position = parry_origin + Vector3(side_dir.x * -0.55, 0.0, side_dir.y * -0.55)
+				enemies.enemy_shurikens[2]["node"].position = parry_origin
+				enemies.enemy_shurikens[3]["node"].position = parry_origin + Vector3(side_dir.x * 0.55, 0.0, side_dir.y * 0.55)
+				for si in [0, 4]:
+					var sn: MeshInstance3D = enemies.enemy_shurikens[si]["node"]
+					var sd: Vector2 = enemies.enemy_shurikens[si]["dir"]
+					sn.position = boss_cap68["pos"] + Vector3(sd.x * 4.2, 1.1, sd.y * 4.2)
+				enemies._deflect_projectile(enemies.enemy_shurikens[2], enemies.enemy_shurikens[2]["node"])
+			if vfx:
+				vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.35)
 		for i in 2:
 			await get_tree().process_frame
 	elif pose_env == "sprint11_clones":

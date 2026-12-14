@@ -2156,6 +2156,46 @@ func _test_unit(m: Node) -> void:
 	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0
 	m.enemies.respawn_wave(1)
 
+	# Sprint 68: Multi-Projectile Parry Chain (1.4m radius) & Deflect SFX
+	var b68: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b68["phase2"] = true; b68["special_cd"] = 99.0; b68["shuriken_cd"] = 99.0; b68["state"] = "chase"
+	b68["hp"] = 300.0; b68["max_hp"] = 300.0; b68["stance"] = 100.0; b68["stance_grace_t"] = 0.0
+	m.enemies.clear_projectiles()
+	m.enemies._spawn_boss_shurikens(b68["pos"], Vector2(0, 1), b68)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 5, "Sprint 68 expected 5 Phase 2 shurikens"): return
+	m.char_pos = (b68["pos"] as Vector3) + Vector3(0.0, 0.0, 8.0)
+	var parry_pt68: Vector3 = (m.char_pos as Vector3) + Vector3(0.0, 0.9, -0.1)
+	# Place indices 1,2,3 within 1.4m; indices 0,4 outside 1.4m (along clear line toward boss)
+	m.enemies.enemy_shurikens[1]["node"].position = parry_pt68 + Vector3(-0.4, 0.0, 0.0)
+	m.enemies.enemy_shurikens[2]["node"].position = parry_pt68
+	m.enemies.enemy_shurikens[3]["node"].position = parry_pt68 + Vector3(0.4, 0.0, 0.0)
+	m.enemies.enemy_shurikens[0]["node"].position = parry_pt68 + Vector3(0.0, 0.0, -2.2)
+	m.enemies.enemy_shurikens[4]["node"].position = parry_pt68 + Vector3(0.0, 0.0, -2.6)
+	var outer_dir0: Vector2 = m.enemies.enemy_shurikens[0]["dir"]
+	var outer_dir4: Vector2 = m.enemies.enemy_shurikens[4]["dir"]
+	var deflect_events68 := []
+	var cb68 := func(_pos: Vector3, cnt: int): deflect_events68.append(cnt)
+	m.enemies.projectile_deflected.connect(cb68)
+	m.ck = 50.0; m.max_ck = 140.0; m.parry_streak = 0; m.parry_streak_t = 0.0
+	m.dash_timer = 0.0; m.rasengan_state = 0; m.invuln_t = 0.0
+	m.is_blocking = true; m.parry_window_t = 0.26
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	m.enemies.projectile_deflected.disconnect(cb68)
+	if not Helpers.check(self, deflect_events68.size() == 1 and int(deflect_events68[0]) == 3, "Sprint 68 must emit projectile_deflected once with count=3"): return
+	if not Helpers.check(self, is_equal_approx(m.ck, 65.0), "Sprint 68 multi-deflect must not double-count chakra (+15 CK once)"): return
+	if not Helpers.check(self, bool(m.enemies.enemy_shurikens[1]["deflected"]) and bool(m.enemies.enemy_shurikens[2]["deflected"]) and bool(m.enemies.enemy_shurikens[3]["deflected"]), "Sprint 68 all 3 shurikens within 1.4m must deflect"): return
+	if not Helpers.check(self, not bool(m.enemies.enemy_shurikens[0]["deflected"]) and not bool(m.enemies.enemy_shurikens[4]["deflected"]) and (m.enemies.enemy_shurikens[0]["dir"] as Vector2).is_equal_approx(outer_dir0) and (m.enemies.enemy_shurikens[4]["dir"] as Vector2).is_equal_approx(outer_dir4), "Sprint 68 outer shurikens (>1.4m) must remain undeflected with original dir"): return
+	var hp_pre68: float = float(b68["hp"])
+	var st_pre68: float = float(b68["stance"])
+	for idx in [1, 2, 3]:
+		m.enemies.enemy_shurikens[idx]["node"].position = (b68["pos"] as Vector3) + Vector3(0.0, 0.95, 0.2)
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	if not Helpers.check(self, absf(float(b68["hp"]) - (hp_pre68 - 19.8 * 3.0)) < 0.05 and absf(float(b68["stance"]) - maxf(0.0, st_pre68 - 24.0 * 3.0)) < 0.05 and m.enemies.enemy_shurikens.size() == 2, "Sprint 68 3 deflected shurikens must stack HP + stance damage and clean up (hp=%s st=%s left=%d)" % [str(b68["hp"]), str(b68["stance"]), m.enemies.enemy_shurikens.size()]): return
+	m.enemies.clear_projectiles()
+	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "Sprint 68 clear_projectiles must leave 0 shurikens"): return
+	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0; m.parry_streak = 0; m.parry_streak_t = 0.0
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

@@ -3189,5 +3189,45 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "E2E Sprint 67 KEY_F5 must leave zero projectiles"): return
 
+	# Sprint 68: Multi-Projectile Parry Chain & Deflect SFX E2E
+	var b68_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	m.enemies.clear_projectiles()
+	b68_e2e["pos"] = m.char_pos + Vector3(0.0, 0.0, -9.0)
+	b68_e2e["node"].position = b68_e2e["pos"]
+	b68_e2e["phase2"] = true; b68_e2e["special_cd"] = 99.0; b68_e2e["shuriken_cd"] = 99.0; b68_e2e["state"] = "chase"
+	b68_e2e["hp"] = 300.0; b68_e2e["max_hp"] = 300.0; b68_e2e["stance"] = 100.0; b68_e2e["stance_grace_t"] = 0.0
+	m.enemies._spawn_boss_shurikens(b68_e2e["pos"], Vector2(0, 1), b68_e2e)
+	var deflect_e2e68 := []
+	var cb68_e2e := func(_pos: Vector3, cnt: int): deflect_e2e68.append(cnt)
+	m.enemies.projectile_deflected.connect(cb68_e2e)
+	m.ck = 50.0; m.max_ck = 140.0; m.parry_streak = 0; m.parry_streak_t = 0.0
+	m.dash_timer = 0.0; m.rasengan_state = 0; m.invuln_t = 0.0
+	send_key_state.call(KEY_B, true)
+	await process_frame
+	m.ck = 50.0; m.max_ck = 140.0; m.parry_streak = 0; m.parry_streak_t = 0.0
+	var parry_pt68_e2e: Vector3 = (m.char_pos as Vector3) + Vector3(0.0, 0.9, -0.1)
+	m.enemies.enemy_shurikens[1]["node"].position = parry_pt68_e2e + Vector3(-0.4, 0.0, 0.0)
+	m.enemies.enemy_shurikens[2]["node"].position = parry_pt68_e2e
+	m.enemies.enemy_shurikens[3]["node"].position = parry_pt68_e2e + Vector3(0.4, 0.0, 0.0)
+	m.enemies.enemy_shurikens[0]["node"].position = parry_pt68_e2e + Vector3(0.0, 0.0, -2.2)
+	m.enemies.enemy_shurikens[4]["node"].position = parry_pt68_e2e + Vector3(0.0, 0.0, -2.6)
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	m.enemies.projectile_deflected.disconnect(cb68_e2e)
+	if not Helpers.check(self, deflect_e2e68.size() == 1 and int(deflect_e2e68[0]) == 3 and absf(m.ck - 65.0) < 0.05, "E2E Sprint 68 KEY_B must chain-deflect 3 inner shurikens once with +15 CK (events=%s ck=%s)" % [str(deflect_e2e68), str(m.ck)]): return
+	if not Helpers.check(self, bool(m.enemies.enemy_shurikens[1]["deflected"]) and bool(m.enemies.enemy_shurikens[2]["deflected"]) and bool(m.enemies.enemy_shurikens[3]["deflected"]) and not bool(m.enemies.enemy_shurikens[0]["deflected"]) and not bool(m.enemies.enemy_shurikens[4]["deflected"]), "E2E Sprint 68 must deflect 3 within 1.4m and leave 2 outer undeflected"): return
+	var hp68_e2e_pre: float = float(b68_e2e["hp"])
+	var st68_e2e_pre: float = float(b68_e2e["stance"])
+	for idx in [1, 2, 3]:
+		m.enemies.enemy_shurikens[idx]["node"].position = (b68_e2e["pos"] as Vector3) + Vector3(0.0, 0.95, 0.2)
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	if not Helpers.check(self, absf(float(b68_e2e["hp"]) - (hp68_e2e_pre - 19.8 * 3.0)) < 0.05 and absf(float(b68_e2e["stance"]) - maxf(0.0, st68_e2e_pre - 24.0 * 3.0)) < 0.05 and m.enemies.enemy_shurikens.size() == 2, "E2E Sprint 68 3 deflected shurikens must stack damage/stance and clean up"): return
+	send_key_state.call(KEY_B, false)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "E2E Sprint 68 KEY_F5 must leave zero projectiles"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

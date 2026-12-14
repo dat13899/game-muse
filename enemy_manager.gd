@@ -9,7 +9,7 @@ signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: 
 signal boss_stance_broken(pos: Vector3, boss_title: String)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
-signal projectile_deflected(pos: Vector3)
+signal projectile_deflected(pos: Vector3, count: int)
 signal player_hit(dmg: float, knock_dir: Vector2)
 signal orb_collected(pos: Vector3)
 
@@ -41,6 +41,7 @@ var enemy_shurikens: Array = []
 var orbs: Array = []
 var last_hit_attacker: Dictionary = {}
 var _last_hit_parried := false
+var _in_shuriken_hit := false
 var total_enemies := 0
 var defeated_count := 0
 var wave_level := 1
@@ -750,6 +751,11 @@ func handle_parry(player_pos: Vector3) -> void:
 			var d2 := Vector2(ep.x - player_pos.x, ep.z - player_pos.z)
 			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, 38.0)
 	last_hit_attacker = {}
+	if not _in_shuriken_hit:
+		var parry_pt := player_pos + Vector3(0.0, 0.9, 0.0)
+		var chained := deflect_nearby_projectiles(parry_pt, 1.4)
+		if chained > 0:
+			projectile_deflected.emit(parry_pt, chained)
 
 func _attach_projectile_trail(parent: MeshInstance3D, col: Color, offset: Vector3, rot: Vector3) -> void:
 	var trail := MeshInstance3D.new()
@@ -813,7 +819,7 @@ func _spawn_shuriken_fan(origin: Vector3, dir2: Vector2, angles: Array, owner_e:
 func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2, owner_e: Dictionary = {}) -> void:
 	_spawn_shuriken_fan(origin, dir2, _boss_shuriken_angles(owner_e), owner_e)
 
-func _deflect_projectile(s: Dictionary, n: MeshInstance3D) -> void:
+func _apply_deflect(s: Dictionary, n: MeshInstance3D) -> void:
 	var rev := -(s["dir"] as Vector2).normalized()
 	if rev.length_squared() < 0.001:
 		rev = Vector2(0.0, -1.0)
@@ -830,7 +836,25 @@ func _deflect_projectile(s: Dictionary, n: MeshInstance3D) -> void:
 		mat.albedo_color = Color(1.0, 0.92, 0.30)
 		mat.emission = Color(1.0, 0.85, 0.20)
 		mat.emission_energy_multiplier = 3.6
-	projectile_deflected.emit(n.position)
+
+func deflect_nearby_projectiles(origin: Vector3, radius: float = 1.4, primary: Dictionary = {}) -> int:
+	var count := 0
+	for other in enemy_shurikens:
+		if other == primary or bool(other.get("deflected", false)):
+			continue
+		var on: MeshInstance3D = other.get("node")
+		if is_instance_valid(on) and on.position.distance_to(origin) <= radius:
+			_apply_deflect(other, on)
+			count += 1
+	return count
+
+func _deflect_projectile(s: Dictionary, n: MeshInstance3D, chain_radius: float = 1.4) -> int:
+	_apply_deflect(s, n)
+	var count := 1
+	if chain_radius > 0.0:
+		count += deflect_nearby_projectiles(n.position, chain_radius, s)
+	projectile_deflected.emit(n.position, count)
+	return count
 
 func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 	for i in range(enemy_shurikens.size() - 1, -1, -1):
@@ -853,7 +877,9 @@ func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 		else:
 			var hit_p := Vector2(n.position.x - player_pos.x, n.position.z - player_pos.z).length() < 0.85 and absf(n.position.y - (player_pos.y + 0.9)) < 1.2
 			if hit_p:
+				_in_shuriken_hit = true
 				_emit_player_hit(float(s.get("dmg", 11.0)), d, s.get("owner", {}))
+				_in_shuriken_hit = false
 				if _last_hit_parried:
 					_last_hit_parried = false
 					_deflect_projectile(s, n)
