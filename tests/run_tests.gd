@@ -2204,5 +2204,52 @@ func _run_suite(m: Node) -> void:
 	m.cam_mode = 0
 	m.set_hud_visible(true)
 
+	# 40. Sprint 45: Photo Mode Shutter Flash & Close-Up Framing (3.5m) E2E
+	m.missions.reset_shutter_flash()
+	m.cam_mode = 0
+	m.cam_zoom = 0.5
+	m.set_hud_visible(true)
+	var send_wheel_s45 := func(btn: MouseButton) -> void:
+		var wb := InputEventMouseButton.new()
+		wb.button_index = btn
+		wb.pressed = true
+		root.push_input(wb)
+	for _i in 4:
+		send_wheel_s45.call(MOUSE_BUTTON_WHEEL_UP)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, m.PLAY_ZOOM_MIN), "E2E Sprint 45 wheel up with HUD visible must clamp at PLAY_ZOOM_MIN"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible, "E2E Sprint 45 KEY_H must enter Photo Mode (hud_visible=false)"): return
+	for _i in 6:
+		send_wheel_s45.call(MOUSE_BUTTON_WHEEL_UP)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, m.PHOTO_ZOOM_MIN) and is_equal_approx(24.0 * m.cam_zoom, 3.5), "E2E Sprint 45 Photo Mode wheel up must zoom to 3.5m (PHOTO_ZOOM_MIN)"): return
+	send_key_state.call(KEY_F12, true)
+	await process_frame
+	var s45_toast: String = m.missions.toast_label.text
+	var s45_file: String = s45_toast.replace("Đã lưu ảnh: ", "").replace("Saved screenshot: ", "")
+	if FileAccess.file_exists("user://screenshots/" + s45_file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://screenshots/" + s45_file))
+	if not Helpers.check(self, m.missions.shutter_flash.visible and m.missions.shutter_flash.color.a > 0.0, "E2E Sprint 45 KEY_F12 must trigger shutter_flash"): return
+	m.missions._process(0.25)
+	if not Helpers.check(self, not m.missions.shutter_flash.visible and is_equal_approx(m.missions.shutter_flash.color.a, 0.0), "E2E Sprint 45 shutter_flash must turn off after 0.25s"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_zoom, m.PLAY_ZOOM_MIN), "E2E Sprint 45 restoring HUD must clamp cam_zoom to PLAY_ZOOM_MIN"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	for _i in 6:
+		send_wheel_s45.call(MOUSE_BUTTON_WHEEL_UP)
+	send_key_state.call(KEY_F12, true)
+	await process_frame
+	var s45_toast2: String = m.missions.toast_label.text
+	var s45_file2: String = s45_toast2.replace("Đã lưu ảnh: ", "").replace("Saved screenshot: ", "")
+	if FileAccess.file_exists("user://screenshots/" + s45_file2):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://screenshots/" + s45_file2))
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_zoom, 1.0) and not m.missions.shutter_flash.visible, "E2E Sprint 45 KEY_F5 must restore hud_visible=true, cam_zoom=1.0, and reset shutter_flash"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

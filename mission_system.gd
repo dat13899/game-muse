@@ -33,10 +33,14 @@ var mission_label: RichTextLabel
 var minimap_legend: RichTextLabel
 var toast_label: Label
 var toast_timer := 0.0
+var shutter_flash: ColorRect = null
+var _shutter_flash_t := 0.0
 var tracker_cd := 0.0
 var loc_menu: Node = null
 var enemies_ref: Node = null
 
+const SHUTTER_FLASH_DUR := 0.18
+const SHUTTER_FLASH_ALPHA := 0.38
 const MINIMAP_ZOOM_TACTICAL := 210.0
 const MINIMAP_ZOOM_DISTRICT := 420.0
 const RADAR_FILTERS: Array[String] = ["all", "scroll", "boss", "ramen"]
@@ -1031,6 +1035,13 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	toast_label.visible = false
 	hud.add_child(toast_label)
 
+	shutter_flash = ColorRect.new()
+	shutter_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shutter_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shutter_flash.color = Color(1.0, 0.98, 0.9, 0.0)
+	shutter_flash.visible = false
+	hud.add_child(shutter_flash)
+
 func _fallback_landmark_name(idx: int) -> String:
 	var fmt := "Intersection %s #%d" if lang_code == "en" else "Ngã tư %s #%d"
 	var loc := city.location_name if city else ""
@@ -1066,6 +1077,28 @@ func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
 		toast_label.add_theme_color_override("font_color", col)
 		toast_label.visible = true
 		toast_timer = 2.8
+
+func trigger_shutter_flash() -> void:
+	_shutter_flash_t = SHUTTER_FLASH_DUR
+	if is_instance_valid(shutter_flash):
+		shutter_flash.color = Color(1.0, 0.98, 0.9, SHUTTER_FLASH_ALPHA)
+		shutter_flash.visible = true
+
+func reset_shutter_flash() -> void:
+	_shutter_flash_t = 0.0
+	if is_instance_valid(shutter_flash):
+		shutter_flash.color.a = 0.0
+		shutter_flash.visible = false
+
+func _process(delta: float) -> void:
+	if _shutter_flash_t > 0.0:
+		_shutter_flash_t = maxf(0.0, _shutter_flash_t - delta)
+		if is_instance_valid(shutter_flash):
+			if _shutter_flash_t <= 0.0:
+				shutter_flash.color.a = 0.0
+				shutter_flash.visible = false
+			else:
+				shutter_flash.color.a = SHUTTER_FLASH_ALPHA * (_shutter_flash_t / SHUTTER_FLASH_DUR)
 
 func trigger_radar_ping(world_pos: Vector3, color: Color = Color(1.0, 0.46, 0.12), duration: float = 1.6) -> void:
 	if minimap_widget:
@@ -1674,6 +1707,8 @@ func _exit_tree() -> void:
 	loc_menu = null
 	mission_card = null
 	_card_style = null
+	shutter_flash = null
+	_shutter_flash_t = 0.0
 	card_hovered = false
 	legend_hovered = false
 	if is_instance_valid(minimap_widget):

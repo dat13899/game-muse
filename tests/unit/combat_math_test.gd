@@ -1588,6 +1588,23 @@ func _test_unit(m: Node) -> void:
 	if FileAccess.file_exists(tmp_shot):
 		DirAccess.remove_absolute(abs_tmp_shot)
 
+	# Sprint 45: Shutter Flash Overlay & Photo Mode Close-Up Framing
+	if not Helpers.check(self, m.missions.shutter_flash != null and m.missions.shutter_flash.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Sprint 45 shutter_flash must exist with MOUSE_FILTER_IGNORE"): return
+	m.missions.reset_shutter_flash()
+	if not Helpers.check(self, not m.missions.shutter_flash.visible, "Sprint 45 reset_shutter_flash must hide shutter_flash"): return
+	m.set_hud_visible(false)
+	m.take_user_screenshot(tmp_shot)
+	if not Helpers.check(self, m.missions.shutter_flash.visible and m.missions.shutter_flash.color.a > 0.0, "Sprint 45 take_user_screenshot must trigger visible shutter_flash even when HUD hidden"): return
+	if FileAccess.file_exists(tmp_shot):
+		DirAccess.remove_absolute(abs_tmp_shot)
+	m.missions._process(0.25)
+	if not Helpers.check(self, not m.missions.shutter_flash.visible and is_equal_approx(m.missions.shutter_flash.color.a, 0.0), "Sprint 45 shutter_flash must fade out after 0.25s"): return
+	if not Helpers.check(self, is_equal_approx(24.0 * m.PHOTO_ZOOM_MIN, 3.5) and is_equal_approx(m.PLAY_ZOOM_MIN, 0.45), "Sprint 45 PHOTO_ZOOM_MIN must equal 3.5m and PLAY_ZOOM_MIN 0.45"): return
+	m.cam_zoom = m.PHOTO_ZOOM_MIN
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.cam_zoom >= m.PLAY_ZOOM_MIN, "Sprint 45 set_hud_visible(true) must clamp cam_zoom to >= PLAY_ZOOM_MIN"): return
+	m.cam_zoom = 1.0
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

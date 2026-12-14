@@ -118,6 +118,9 @@ const DRONE_ALT_MIN := 0.0
 const DRONE_ALT_MAX := 80.0
 const DRONE_PITCH_MIN := 0.34
 const DRONE_PITCH_MAX := 1.24
+const PLAY_ZOOM_MIN := 0.45
+const PLAY_ZOOM_MAX := 3.0
+const PHOTO_ZOOM_MIN := 3.5 / 24.0
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -231,6 +234,8 @@ func _ready() -> void:
 
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
+	if on:
+		cam_zoom = maxf(cam_zoom, PLAY_ZOOM_MIN)
 	if rpg_hud:
 		rpg_hud.set_visible_all(on)
 	if missions:
@@ -259,6 +264,7 @@ func take_user_screenshot(custom_path: String = "") -> String:
 	if sfx:
 		sfx.play("pickup", 0.0, -5.0, 1.65)
 	if missions:
+		missions.trigger_shutter_flash()
 		var file_name := out_path.get_file()
 		var fb := "Saved screenshot: %s" if lang_code == "en" else "Đã lưu ảnh: %s"
 		var msg := (pause_menu.tr_loc("TOAST_SCREENSHOT_SAVED", fb) % file_name) if pause_menu else (fb % file_name)
@@ -1236,14 +1242,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				clamp_drone_view()
 			else:
 				var step := 0.12 if cam_zoom < 2.0 else 0.25
-				cam_zoom = clampf(cam_zoom - step, 0.45, 3.0)
+				var min_zoom: float = PLAY_ZOOM_MIN if hud_visible else PHOTO_ZOOM_MIN
+				cam_zoom = clampf(cam_zoom - step, min_zoom, PLAY_ZOOM_MAX)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			if cam_mode == 1:
 				drone_dist += maxf(2.5, drone_dist * 0.14)
 				clamp_drone_view()
 			else:
 				var step := 0.12 if cam_zoom < 2.0 else 0.25
-				cam_zoom = clampf(cam_zoom + step, 0.45, 3.0)
+				var min_zoom: float = PLAY_ZOOM_MIN if hud_visible else PHOTO_ZOOM_MIN
+				cam_zoom = clampf(cam_zoom + step, min_zoom, PLAY_ZOOM_MAX)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			if not mb.pressed:
 				if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -1332,6 +1340,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				missions.clear_card_hover()
 				missions.clear_minimap_hover()
 				missions.reset_radar_filter()
+				missions.reset_shutter_flash()
 			set_hud_visible(true)
 			if sfx:
 				sfx.bgm_duck_t = 0.0
@@ -3130,6 +3139,25 @@ func _capture() -> void:
 		if FileAccess.file_exists(tmp_shot):
 			DirAccess.remove_absolute(abs_tmp)
 		for _w2 in 6:
+			await get_tree().process_frame
+	elif pose_env == "sprint45_photo_zoom_flash":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		set_hud_visible(false)
+		cam_pitch = 0.30
+		cam_zoom = PHOTO_ZOOM_MIN
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.32
+		cam_yaw_smooth = 0.32
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		for _w in 12:
+			await get_tree().process_frame
+		var tmp_shot := take_user_screenshot()
+		var abs_tmp := ProjectSettings.globalize_path(tmp_shot)
+		if FileAccess.file_exists(tmp_shot):
+			DirAccess.remove_absolute(abs_tmp)
+		for _w2 in 2:
 			await get_tree().process_frame
 	else:
 		for i in 25:
