@@ -32,7 +32,7 @@ var is_climbing := false
 const PARRY_STREAK_WINDOW := 4.0
 
 var is_blocking := false
-var _block_input_held := false
+var _held_keys: Dictionary = {}
 var parry_window_t := 0.0
 var parry_streak := 0
 var parry_streak_t := 0.0
@@ -58,7 +58,7 @@ var max_ck := 100.0
 var lv := 1
 var exp_cur := 0
 var exp_next := 100
-var mouse_sens := 1.0
+var cam_sens: float = 1.0
 var ripple_cd := 0.0
 var ramen_cd := 0.0
 var score := 0
@@ -176,6 +176,7 @@ func _ready() -> void:
 	wave_start_ms = Time.get_ticks_msec()
 	_load_records()
 	pause_menu.set_language(lang_code)
+	pause_menu.sync_sensitivity(cam_sens)
 	_apply_language(lang_code)
 	_connect_gameplay_signals()
 
@@ -250,7 +251,7 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 				int(item.get("streak", 0)),
 				str(item.get("rank", "-")),
 			])
-	var payload := "%s|%d|%s|%d|%d|%d|%s|%s" % [
+	var payload := "%s|%d|%s|%d|%d|%d|%s|%.2f|%s" % [
 		SAVE_SALT,
 		int(rec.get("best_score", 0)),
 		str(rec.get("best_rank", "-")),
@@ -258,6 +259,7 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 		int(rec.get("best_combo", 0)),
 		int(rec.get("best_wave", 0)),
 		str(rec.get("lang", "vi")),
+		float(rec.get("cam_sens", 1.0)),
 		",".join(run_parts),
 	]
 	return payload.sha256_text()
@@ -285,13 +287,18 @@ func _load_records() -> void:
 	if not (parsed is Dictionary):
 		push_warning("Save integrity: invalid hokage_records.json format, resetting records to 0.")
 		save_tamper_detected = true
+		cam_sens = 1.0
 		_reset_records()
+		if pause_menu:
+			pause_menu.sync_sensitivity(cam_sens)
 		if not is_capture_mode:
 			_show_tamper_notice()
 		return
 	var d: Dictionary = parsed
 	var r := str(d.get("best_rank", "-"))
 	var lc := str(d.get("lang", "vi"))
+	var raw_sens: Variant = d.get("cam_sens", 1.0)
+	var sens_ok := (raw_sens is int or raw_sens is float) and not is_nan(float(raw_sens)) and not is_inf(float(raw_sens))
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []
 	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
@@ -304,6 +311,7 @@ func _load_records() -> void:
 			clean_runs.append(clean)
 	var bounds_ok := (
 		runs_ok
+		and sens_ok
 		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
@@ -314,7 +322,10 @@ func _load_records() -> void:
 	if not bounds_ok:
 		push_warning("Save integrity: out-of-bounds or invalid values in hokage_records.json, resetting records to 0.")
 		save_tamper_detected = true
+		cam_sens = 1.0
 		_reset_records()
+		if pause_menu:
+			pause_menu.sync_sensitivity(cam_sens)
 		if not is_capture_mode:
 			_show_tamper_notice()
 		return
@@ -325,13 +336,17 @@ func _load_records() -> void:
 		"best_combo": int(d.get("best_combo", 0)),
 		"best_wave": int(d.get("best_wave", 0)),
 		"lang": lc,
+		"cam_sens": float(raw_sens),
 		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
 	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical):
 		push_warning("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
 		save_tamper_detected = true
+		cam_sens = 1.0
 		_reset_records()
+		if pause_menu:
+			pause_menu.sync_sensitivity(cam_sens)
 		if not is_capture_mode:
 			_show_tamper_notice()
 		return
@@ -341,6 +356,9 @@ func _load_records() -> void:
 	best_combo = clampi(int(canonical["best_combo"]), 0, MAX_BEST_COMBO)
 	best_wave = clampi(int(canonical["best_wave"]), 0, MAX_BEST_WAVE)
 	lang_code = canonical["lang"]
+	cam_sens = snappedf(clampf(float(canonical["cam_sens"]), 0.5, 2.0), 0.01)
+	if pause_menu:
+		pause_menu.sync_sensitivity(cam_sens)
 	top_runs = clean_runs
 	_sort_and_cap_top_runs()
 	if legacy_no_sig:
@@ -355,6 +373,7 @@ func _save_records() -> void:
 	best_wave = clampi(best_wave, 0, MAX_BEST_WAVE)
 	best_rank = best_rank if best_rank in ["S", "A", "B", "C", "-"] else "-"
 	lang_code = "en" if lang_code == "en" else "vi"
+	cam_sens = snappedf(clampf(cam_sens, 0.5, 2.0), 0.01)
 	var clean_runs: Array = []
 	for item in top_runs:
 		var clean := _sanitize_run_entry(item)
@@ -369,6 +388,7 @@ func _save_records() -> void:
 		"best_combo": best_combo,
 		"best_wave": best_wave,
 		"lang": lang_code,
+		"cam_sens": cam_sens,
 		"top_runs": top_runs,
 	}
 	rec["sig"] = _compute_record_sig(rec)
@@ -513,7 +533,8 @@ func _connect_gameplay_signals() -> void:
 		sfx.set_muted(m)
 	)
 	pause_menu.sensitivity_changed.connect(func(v: float):
-		mouse_sens = v
+		cam_sens = snappedf(clampf(v, 0.5, 2.0), 0.01)
+		_save_records()
 	)
 	pause_menu.language_changed.connect(func(code: String):
 		_apply_language(code)
@@ -543,7 +564,7 @@ func _connect_gameplay_signals() -> void:
 	)
 	pause_menu.resumed.connect(func():
 		save_tamper_detected = false
-		_block_input_held = false
+		_held_keys.clear()
 	)
 	missions.scroll_collected.connect(func(_c, _t, p):
 		hp = minf(max_hp, hp + 15.0)
@@ -927,11 +948,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_do_melee()
 	elif event is InputEventMouseMotion and (rmb_held or mouse_look):
 		var mm := event as InputEventMouseMotion
-		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * mouse_sens, -PI, PI)
-		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * mouse_sens, 0.22, 1.22)
+		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * cam_sens, -PI, PI)
+		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens, 0.22, 1.22)
 	elif event is InputEventKey and not event.echo:
-		if event.keycode == KEY_B or event.keycode == KEY_CTRL:
-			_block_input_held = event.pressed
+		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT]:
+			if event.pressed:
+				_held_keys[event.keycode] = true
+			else:
+				_held_keys.erase(event.keycode)
 		if not event.pressed:
 			return
 		if event.keycode == KEY_ESCAPE:
@@ -963,6 +987,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_F5:
 			if score > 0:
 				_record_run()
+			_held_keys.clear()
 			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_dist_smooth = 24.0; cam_pitch = 0.56
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
@@ -1037,6 +1062,7 @@ func _process(delta: float) -> void:
 		if OS.get_environment("HERO_BENCH") != "" or OS.get_environment("HERO_SHOW_HUD") != "":
 			_update_hud()
 			if OS.get_environment("HERO_SHOW_HUD") != "":
+				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
 				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2"])
@@ -1082,12 +1108,15 @@ func _process(delta: float) -> void:
 	_update_camera(dt)
 	_update_hud()
 
+func _is_key_held(kc: Key) -> bool:
+	return Input.is_key_pressed(kc) or bool(_held_keys.get(kc, false))
+
 func _read_move_input(dt: float) -> Vector2:
 	var ix := 0.0; var iz := 0.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): ix -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): ix += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): iz -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): iz += 1.0
+	if _is_key_held(KEY_A) or _is_key_held(KEY_LEFT): ix -= 1.0
+	if _is_key_held(KEY_D) or _is_key_held(KEY_RIGHT): ix += 1.0
+	if _is_key_held(KEY_W) or _is_key_held(KEY_UP): iz -= 1.0
+	if _is_key_held(KEY_S) or _is_key_held(KEY_DOWN): iz += 1.0
 	# Gentle auto-follow camera when turning laterally without dragging mouse
 	if cam_mode == 0 and not rmb_held and not mouse_look and absf(ix) > 0.1:
 		cam_yaw = wrapf(cam_yaw - ix * 0.72 * dt, -PI, PI)
@@ -1098,12 +1127,12 @@ func _update_player(dt: float) -> void:
 	var prev_pos := char_pos
 	var prev_vy := char_vy
 	var world_dir := facing_dir
-	var sprinting := Input.is_key_pressed(KEY_SHIFT)
+	var sprinting := _is_key_held(KEY_SHIFT)
 	# Brisk run speed by default so exploring a 2km2 city feels snappy without holding Shift!
 	var speed := 13.2 if sprinting else 9.6
 
 	var prev_blocking := is_blocking
-	is_blocking = (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_CTRL) or _block_input_held) and is_grounded and rasengan_state == 0
+	is_blocking = (_is_key_held(KEY_B) or _is_key_held(KEY_CTRL)) and is_grounded and rasengan_state == 0
 	if is_blocking and not prev_blocking:
 		parry_window_t = get_parry_window()
 	elif not is_blocking:
@@ -1643,6 +1672,36 @@ func _capture() -> void:
 				pn.position += Vector3(pd.x, 0.0, pd.y) * 1.1
 		for i in 5:
 			await get_tree().process_frame
+	elif pose_env == "sprint11_clones":
+		cam_zoom = 0.68
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 65; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 80.0; score = 2180; combo_hits = 8; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		facing_dir = Vector2(0.0, -1.0)
+		if enemies:
+			var melee_list: Array = enemies.enemies.filter(func(x): return not x["dead"] and not x["is_boss"])
+			var spots := [Vector2(-1.8, -4.4), Vector2(1.9, -4.8), Vector2(0.2, -5.8)]
+			for si in mini(melee_list.size(), spots.size()):
+				var ec: Dictionary = melee_list[si]
+				var exz: Vector2 = city.find_clear_ground(Vector2(char_pos.x, char_pos.z) + spots[si], 0.0, 8.0)
+				var efy: float = city.get_floor_height(exz.x, exz.y, char_pos.y)
+				ec["pos"] = Vector3(exz.x, efy, exz.y)
+				ec["node"].position = ec["pos"]
+				ec["facing"] = Vector2(char_pos.x - exz.x, char_pos.z - exz.y).normalized()
+		for _w in 14:
+			await get_tree().process_frame
+		_spawn_clones()
+		skill_cds["clones"] = 7.6
+		for _cstep in 8:
+			await get_tree().process_frame
+		if vfx:
+			vfx.spawn_hiraishin_flash(char_pos + Vector3(-1.4, 0.0, 0.4), char_pos + Vector3(0.4, 0.0, -2.0))
+			vfx.spawn_shockwave(char_pos, Color(1.0, 0.94, 0.68), 3.4, 0.45)
+		if missions:
+			missions.show_toast("Shadow Clone Jutsu! (x3 Clones)" if lang_code == "en" else "Ảnh Phân Thân! (x3 Phân thân)", Color(1.0, 0.88, 0.34))
+		for _w2 in 4:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
@@ -1688,9 +1747,20 @@ func _update_kunais(dt: float) -> void:
 			kn.queue_free()
 			kunais.remove_at(i)
 
+func _exit_tree() -> void:
+	_clear_clones()
+	for item in kunais:
+		var kn: Variant = item.get("node")
+		if is_instance_valid(kn):
+			(kn as Node).queue_free()
+	kunais.clear()
+
 func _spawn_clones() -> void:
 	_clear_clones()
 	var offsets := [-1.5, 1.5, 0.0] if lv >= 3 else [-1.5, 1.5]
+	var spawn_yaw := atan2(-facing_dir.x, -facing_dir.y)
+	if vfx:
+		vfx.spawn_shockwave(char_pos, Color(1.0, 0.94, 0.68), 2.8, 0.36)
 	for lat_val in offsets:
 		var lat: float = float(lat_val)
 		var cl := HeroController.new()
@@ -1698,29 +1768,40 @@ func _spawn_clones() -> void:
 		var off: Vector2 = right * lat - facing_dir * 0.9
 		var cx: float = char_pos.x + off.x
 		var cz: float = char_pos.z + off.y
-		if city.is_blocked(cx, cz, 0.35, char_pos.y):
+		if city and city.is_blocked(cx, cz, 0.35, char_pos.y):
 			cx = char_pos.x; cz = char_pos.z
-		cl.position = Vector3(cx, char_pos.y, cz)
-		cl.scale = hero.scale
+		var cy: float = city.get_floor_height(cx, cz, char_pos.y) if city else char_pos.y
+		cl.position = Vector3(cx, cy, cz)
+		cl.scale = hero.scale if hero else Vector3(1.18, 1.18, 1.18)
+		cl.current_yaw = spawn_yaw
+		cl.prev_yaw = spawn_yaw
 		add_child(cl)
 		cl.trigger_smoke_burst()
 		cl.trigger_action("KageBunshin")
-		clones.append({"node": cl, "lat": lat, "life": 14.0, "atk_cd": 0.4})
+		if vfx:
+			vfx.spawn_shockwave(cl.position, Color(1.0, 0.96, 0.80), 1.5, 0.25)
+		clones.append({"node": cl, "lat": lat, "life": 14.0, "atk_cd": 0.4, "atk_step": 0})
 
 func _update_clones(dt: float) -> void:
 	var right := Vector2(-facing_dir.y, facing_dir.x)
 	var spd_n := hero.blend_speed if hero else 0.0
 	for i in range(clones.size() - 1, -1, -1):
 		var item: Dictionary = clones[i]
-		var cl: HeroController = item["node"]
+		var cl := item.get("node") as HeroController
+		if not is_instance_valid(cl):
+			clones.remove_at(i)
+			continue
 		item["life"] -= dt
 		if item["atk_cd"] > 0.0:
 			item["atk_cd"] -= dt
 		if item["life"] <= 0.0:
+			if vfx:
+				vfx.spawn_shockwave(cl.position, Color(0.96, 0.94, 0.78), 1.4, 0.24)
 			cl.queue_free()
 			clones.remove_at(i)
 			continue
 
+		var on_water_cl := city.is_in_water(cl.position.x, cl.position.z) if city else false
 		var near_e: Variant = enemies.get_nearest_enemy_pos(cl.position, 16.0) if enemies else null
 		if near_e != null:
 			var ep: Vector3 = near_e
@@ -1730,27 +1811,45 @@ func _update_clones(dt: float) -> void:
 			if d_e > 1.7:
 				var nx := cl.position.x + e_dir.x * 8.5 * dt
 				var nz := cl.position.z + e_dir.y * 8.5 * dt
-				if not city.is_blocked(nx, cl.position.z, 0.35, cl.position.y): cl.position.x = nx
-				if not city.is_blocked(cl.position.x, nz, 0.35, cl.position.y): cl.position.z = nz
-				cl.position.y = lerpf(cl.position.y, city.get_floor_height(cl.position.x, cl.position.z, cl.position.y), 1.0 - exp(-10.0 * dt))
-				cl.update_hero(dt, e_dir, 0.85, true, 0.0, city.is_in_water(cl.position.x, cl.position.z), false, false)
+				var moved := false
+				if not city or not city.is_blocked(nx, cl.position.z, 0.35, cl.position.y):
+					cl.position.x = nx
+					moved = true
+				if not city or not city.is_blocked(cl.position.x, nz, 0.35, cl.position.y):
+					cl.position.z = nz
+					moved = true
+				var fy := city.get_floor_height(cl.position.x, cl.position.z, cl.position.y) if city else cl.position.y
+				cl.position.y = lerpf(cl.position.y, fy, 1.0 - exp(-10.0 * dt))
+				cl.update_hero(dt, e_dir, 0.85 if moved else 0.0, true, 0.0, on_water_cl, false, false)
 			else:
 				if item["atk_cd"] <= 0.0:
 					item["atk_cd"] = 1.05
-					cl.trigger_action("Attack_1")
-					enemies.apply_melee_hit(cl.position, e_dir, 2.2, 12.0, 3.0, false, 6.0)
-				cl.update_hero(dt, e_dir, 0.0, true, 0.0, city.is_in_water(cl.position.x, cl.position.z), false, false)
+					var step_i: int = int(item.get("atk_step", 0)) % 2
+					item["atk_step"] = step_i + 1
+					cl.trigger_action("Attack_1" if step_i == 0 else "Attack_2")
+					if vfx:
+						vfx.spawn_slash(cl.position, e_dir, step_i)
+					if enemies:
+						enemies.apply_melee_hit(cl.position, e_dir, 2.2, 12.0, 3.0, false, 6.0)
+				var fy_m := city.get_floor_height(cl.position.x, cl.position.z, cl.position.y) if city else cl.position.y
+				cl.position.y = lerpf(cl.position.y, fy_m, 1.0 - exp(-10.0 * dt))
+				cl.update_hero(dt, e_dir, 0.0, true, 0.0, on_water_cl, false, false)
 		else:
 			var target_xz := Vector2(char_pos.x, char_pos.z) + right * float(item["lat"]) - facing_dir * 0.9
 			var cur_xz := Vector2(cl.position.x, cl.position.z)
 			var next_xz := cur_xz.lerp(target_xz, 1.0 - exp(-7.0 * dt))
-			if not city.is_blocked(next_xz.x, next_xz.y, 0.32, char_pos.y):
+			if not city or not city.is_blocked(next_xz.x, cl.position.z, 0.32, cl.position.y):
 				cl.position.x = next_xz.x
+			if not city or not city.is_blocked(cl.position.x, next_xz.y, 0.32, cl.position.y):
 				cl.position.z = next_xz.y
-			cl.position.y = lerpf(cl.position.y, char_pos.y, 1.0 - exp(-10.0 * dt))
-			cl.update_hero(dt, facing_dir, spd_n, is_grounded, char_vy, city.is_in_water(cl.position.x, cl.position.z), is_climbing, is_blocking)
+			var fy_f := city.get_floor_height(cl.position.x, cl.position.z, cl.position.y) if city else char_pos.y
+			cl.position.y = lerpf(cl.position.y, fy_f, 1.0 - exp(-10.0 * dt))
+			var catchup_spd := maxf(spd_n, 0.75 if cur_xz.distance_to(target_xz) > 0.65 else 0.0)
+			cl.update_hero(dt, facing_dir, catchup_spd, is_grounded, char_vy, on_water_cl, is_climbing, is_blocking)
 
 func _clear_clones() -> void:
 	for item in clones:
-		item["node"].queue_free()
+		var cl: Variant = item.get("node")
+		if is_instance_valid(cl):
+			(cl as Node).queue_free()
 	clones.clear()

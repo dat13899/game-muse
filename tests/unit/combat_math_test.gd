@@ -196,5 +196,51 @@ func _test_unit(m: Node) -> void:
 	m.vfx.cleanup()
 	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.is_empty() and m.vfx._label_pool.is_empty(), "VFX cleanup failed"): return
 
+	# Sprint 11: cam_sens (0.5..2.0 clamp), PauseMenu slider/VI-EN sync, SHA-256 roundtrip & tamper detect
+	m.is_capture_mode = false
+	m.cam_sens = 1.0
+	m.pause_menu.sync_sensitivity(1.0)
+	if not Helpers.check_near(self, m.cam_sens, 1.0, 0.001, "Default cam_sens should be 1.0"): return
+	m.pause_menu.sens_slider.value = 1.6
+	if not Helpers.check_near(self, m.cam_sens, 1.6, 0.01, "PauseMenu slider should emit sensitivity_changed -> cam_sens=1.6"): return
+	if not Helpers.check(self, m.pause_menu.sens_val_lbl.text == "1.6x", "PauseMenu sens_val_lbl should show 1.6x"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.sens_lbl.text == "Mouse Sensitivity" and m.pause_menu.sens_val_lbl.text == "1.6x", "PauseMenu EN sensitivity label mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.sens_lbl.text == "Độ nhạy Chuột" and m.pause_menu.sens_val_lbl.text == "1.6x", "PauseMenu VI sensitivity label mismatch"): return
+
+	# Clamp & SHA-256 roundtrip
+	m.cam_sens = 5.0
+	m._save_records()
+	if not Helpers.check_near(self, m.cam_sens, 2.0, 0.001, "cam_sens should clamp upper bound to 2.0"): return
+	m.cam_sens = 0.1
+	m._save_records()
+	if not Helpers.check_near(self, m.cam_sens, 0.5, 0.001, "cam_sens should clamp lower bound to 0.5"): return
+	m.cam_sens = 1.6
+	m._save_records()
+	m.cam_sens = 0.8
+	m.pause_menu.sync_sensitivity(0.8)
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and absf(m.cam_sens - 1.6) < 0.01 and absf(m.pause_menu.sens_slider.value - 1.6) < 0.01, "cam_sens SHA-256 save/load + slider sync failed"): return
+
+	# Tamper cam_sens in JSON -> must reject and reset
+	var tam_sens: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam_sens["cam_sens"] = 1.9
+	var fw_s := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw_s.store_string(JSON.stringify(tam_sens))
+	fw_s.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and absf(m.cam_sens - 1.0) < 0.001, "Tampering cam_sens must fail SHA-256 and reset to 1.0"): return
+
+	# Capture mode guard must not overwrite cam_sens on disk
+	m.cam_sens = 1.4
+	m._save_records()
+	m.is_capture_mode = true
+	m.cam_sens = 2.0
+	m._save_records()
+	m.is_capture_mode = false
+	m._load_records()
+	if not Helpers.check_near(self, m.cam_sens, 1.4, 0.01, "Capture mode must not overwrite cam_sens on disk"): return
+
 	print("UNIT_TESTS_PASSED")
 	await Helpers.quit_clean(self, m, 0)

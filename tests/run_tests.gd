@@ -510,13 +510,76 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.skill_cds["chidori"] > 0.0 and m.ck < 60.0, "E2E KEY_4 at Lv.2+ should trigger Chidori"): return
 
 	# KEY_B rising edge -> Perfect Parry window
-	m.is_grounded = true; m.rasengan_state = 0; m.is_blocking = false; m._block_input_held = false; m.parry_window_t = 0.0
+	m.is_grounded = true; m.rasengan_state = 0; m.is_blocking = false; m._held_keys.clear(); m.parry_window_t = 0.0
 	send_key_state.call(KEY_B, true)
 	await process_frame
 	if not Helpers.check(self, m.is_blocking and m.parry_window_t > 0.0, "E2E KEY_B rising edge should activate parry_window_t > 0"): return
 	send_key_state.call(KEY_B, false)
 	await process_frame
 	if not Helpers.check(self, not m.is_blocking and m.parry_window_t == 0.0, "E2E KEY_B release should clear blocking"): return
+
+	# 18. Sprint 11: Full Movement/Melee/Clone Input E2E & Camera Sensitivity Input
+	m._ensure_clear_spawn()
+	m.is_capture_mode = false
+	m.cam_mode = 0
+	m.action_lock = 0.0; m.rasengan_state = 0; m.dash_timer = 0.0; m.slide_timer = 0.0
+	m.is_blocking = false; m._held_keys.clear()
+
+	# KEY_W movement -> actual Naruto displacement
+	var pos_before_w: Vector3 = m.char_pos
+	send_key_state.call(KEY_W, true)
+	for _mw in 4:
+		await process_frame
+	send_key_state.call(KEY_W, false)
+	await process_frame
+	if not Helpers.check(self, m.char_pos.distance_to(pos_before_w) > 0.05, "E2E KEY_W movement should displace Naruto"): return
+
+	# MouseButton LEFT -> Taijutsu Melee combo + Slash VFX
+	m.combo_step = 0; m.action_lock = 0.0; m.vfx.cleanup()
+	var mb_left := InputEventMouseButton.new()
+	mb_left.button_index = MOUSE_BUTTON_LEFT
+	mb_left.pressed = true
+	root.push_input(mb_left)
+	await process_frame
+	if not Helpers.check(self, m.combo_step == 1 and m.action_lock > 0.0 and m.vfx.fx_items.size() >= 1, "E2E MOUSE_BUTTON_LEFT should trigger melee combo and slash VFX"): return
+	m.action_lock = 0.0
+
+	# MouseMotion with cam_sens -> camera yaw scales by cam_sens
+	m.rmb_held = true; m.cam_sens = 2.0
+	var yaw_before: float = m.cam_yaw
+	var mm_ev := InputEventMouseMotion.new()
+	mm_ev.relative = Vector2(20.0, 0.0)
+	root.push_input(mm_ev)
+	await process_frame
+	m.rmb_held = false
+	if not Helpers.check(self, absf(wrapf(m.cam_yaw - yaw_before, -PI, PI)) > 0.15, "E2E MouseMotion should rotate cam_yaw scaled by cam_sens"): return
+
+	# KEY_R -> Kage Bunshin clones + gold shockwave + AI frames + F5 cleanup
+	m._clear_clones()
+	m.vfx.cleanup()
+	m.ck = 100.0; m.skill_cds["clones"] = 0.0; m.lv = 3
+	send_key_state.call(KEY_R, true)
+	await process_frame
+	if not Helpers.check(self, m.clones.size() == 3 and m.skill_cds["clones"] > 0.0 and m.ck < 70.0, "E2E KEY_R at Lv.3 should spawn 3 Kage Bunshin clones and spend 35 CK"): return
+	if not Helpers.check(self, m.vfx.fx_items.size() >= 1, "KEY_R should spawn gold-white summon shockwave VFX"): return
+	for _cf in 4:
+		await process_frame
+	for cl_item in m.clones:
+		var cl_node: Node3D = cl_item["node"]
+		if not Helpers.check(self, is_instance_valid(cl_node) and not m.city.is_blocked(cl_node.position.x, cl_node.position.z, 0.25, cl_node.position.y), "Clone AI must remain valid and unblocked"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.clones.is_empty(), "E2E KEY_F5 should clear all active clones"): return
+
+	# Clone expiry cleanup check
+	m.ck = 100.0; m.skill_cds["clones"] = 0.0
+	send_key_state.call(KEY_R, true)
+	await process_frame
+	if not Helpers.check(self, m.clones.size() >= 2, "Clones should spawn before expiry check"): return
+	for cl_item in m.clones:
+		cl_item["life"] = 0.01
+	m._update_clones(0.05)
+	if not Helpers.check(self, m.clones.is_empty(), "Expired clones should be removed cleanly"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -22,6 +22,8 @@ var status_key := ""
 var status_fallback := ""
 var status_arg := ""
 var sens_lbl: Label
+var sens_slider: HSlider
+var sens_val_lbl: Label
 var map_hdr: Label
 var quit_btn: Button
 var reset_btn: Button
@@ -105,19 +107,34 @@ func _build_ui() -> void:
 	)
 	vb.add_child(lang_btn)
 
-	sens_lbl = Label.new()
-	sens_lbl.text = "Độ nhạy xoay chuột: 1.0x"
-	sens_lbl.add_theme_font_size_override("font_size", 13)
-	vb.add_child(sens_lbl)
+	var sens_row := HBoxContainer.new()
+	sens_row.add_theme_constant_override("separation", 8)
+	vb.add_child(sens_row)
 
-	var slider := HSlider.new()
-	slider.min_value = 0.5; slider.max_value = 2.0; slider.step = 0.1; slider.value = 1.0
-	slider.value_changed.connect(func(v: float):
-		sens_val = v
-		sens_lbl.text = "%s: %.1fx" % [tr_loc("MENU_SENS", "Độ nhạy xoay chuột"), v]
-		sensitivity_changed.emit(v)
+	sens_lbl = Label.new()
+	sens_lbl.text = "Độ nhạy Chuột"
+	sens_lbl.add_theme_font_size_override("font_size", 13)
+	sens_row.add_child(sens_lbl)
+
+	sens_slider = HSlider.new()
+	sens_slider.min_value = 0.5; sens_slider.max_value = 2.0; sens_slider.step = 0.1; sens_slider.value = 1.0
+	sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sens_slider.custom_minimum_size = Vector2(110, 20)
+	sens_slider.value_changed.connect(func(v: float):
+		sens_val = clampf(v, 0.5, 2.0)
+		if sens_val_lbl:
+			sens_val_lbl.text = "%.1fx" % sens_val
+		sensitivity_changed.emit(sens_val)
 	)
-	vb.add_child(slider)
+	sens_row.add_child(sens_slider)
+
+	sens_val_lbl = Label.new()
+	sens_val_lbl.text = "1.0x"
+	sens_val_lbl.custom_minimum_size = Vector2(38, 0)
+	sens_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sens_val_lbl.add_theme_font_size_override("font_size", 13)
+	sens_val_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	sens_row.add_child(sens_val_lbl)
 
 	map_hdr = Label.new()
 	map_hdr.text = "Đổi khu vực bản đồ OSM:"
@@ -189,6 +206,13 @@ func tr_loc(key: String, fallback: String) -> String:
 		return str(loc_table[key].get(lang_code, fallback))
 	return fallback
 
+func sync_sensitivity(val: float) -> void:
+	sens_val = clampf(val, 0.5, 2.0)
+	if sens_slider:
+		sens_slider.set_value_no_signal(sens_val)
+	if sens_val_lbl:
+		sens_val_lbl.text = "%.1fx" % sens_val
+
 func sync_mute(muted: bool) -> void:
 	is_muted = muted
 	if mute_btn:
@@ -228,7 +252,9 @@ func set_language(code: String) -> void:
 		lang_btn.text = ("Language / Ngôn ngữ: %s" if lang_code == "en" else "Ngôn ngữ / Language: %s") % lang_code.to_upper()
 	sync_mute(is_muted)
 	if sens_lbl:
-		sens_lbl.text = "%s: %.1fx" % [tr_loc("MENU_SENS", "Độ nhạy xoay chuột"), sens_val]
+		sens_lbl.text = tr_loc("MENU_SENS", "Mouse Sensitivity" if lang_code == "en" else "Độ nhạy Chuột")
+	if sens_val_lbl:
+		sens_val_lbl.text = "%.1fx" % sens_val
 	if map_hdr:
 		map_hdr.text = tr_loc("MENU_MAP_HDR", "Đổi khu vực bản đồ OSM:")
 	if quit_btn:
