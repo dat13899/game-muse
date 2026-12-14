@@ -30,16 +30,18 @@ void fragment() {
 	if (mode_val < 0.5) {
 		// Clean F4Map pale warm cream ground (slightly warmer than white buildings so buildings pop)
 		float n = vnoise(w_pos.xz * 0.04);
-		col = mix(vec3(0.64, 0.61, 0.54), vec3(0.69, 0.66, 0.59), n);
+		col = mix(vec3(0.55, 0.52, 0.44), vec3(0.63, 0.59, 0.49), n);
 	} else if (mode_val < 1.5) {
 		// Fresh sage-olive park & Ba Dinh square lawn with gentle mowing stripes
 		float n = vnoise(w_pos.xz * 0.09);
 		float stripe = step(0.5, fract(w_pos.x * 0.12)) * 0.025;
-		col = mix(vec3(0.24, 0.42, 0.12), vec3(0.32, 0.50, 0.16), n) + stripe;
+		col = mix(vec3(0.13, 0.42, 0.10), vec3(0.22, 0.56, 0.14), n) + stripe;
 	} else if (mode_val < 2.5) {
 		// Clean pale warm sandstone courtyard inside Van Mieu
 		float n = vnoise(w_pos.xz * 0.18);
-		col = mix(vec3(0.66, 0.63, 0.56), vec3(0.72, 0.69, 0.62), n);
+		col = mix(vec3(0.48, 0.44, 0.36), vec3(0.58, 0.53, 0.42), n);
+		vec2 tile = abs(fract(w_pos.xz / 2.4) - 0.5);
+		col *= mix(0.78, 1.0, smoothstep(0.46, 0.5, max(tile.x, tile.y)));
 	} else if (mode_val < 3.5) {
 		// Stadium football turf with subtle mowing stripes
 		float stripe = step(0.5, fract(w_pos.z * 0.18));

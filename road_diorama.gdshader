@@ -16,10 +16,10 @@ void fragment() {
 	vec3 col = v_col.rgb;
 	if (v_col.a < 0.5) {
 		// Pedestrian / courtyard footpath stone (linear)
-		col = vec3(0.62, 0.59, 0.53);
+		col = vec3(0.52, 0.49, 0.42);
 	} else {
 		// Clean F4Map medium-light cool grey road (linear ~0.27 -> sRGB ~0.55)
-		col = vec3(0.27, 0.29, 0.32);
+		col = vec3(0.16, 0.17, 0.20);
 		float edge_white = 1.0 - smoothstep(0.02, 0.08, min(UV.x, 1.0 - UV.x));
 		col = mix(col, vec3(0.76, 0.76, 0.74), edge_white * 0.72);
 		if (v_col.r > 0.30) {

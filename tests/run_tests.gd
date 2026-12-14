@@ -2463,7 +2463,7 @@ func _run_suite(m: Node) -> void:
 	m.set_hud_visible(true)
 	send_key_state.call(KEY_K, true)
 	await process_frame
-	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "E2E Sprint 51 KEY_K while HUD visible must keep photo_filter_idx 0"): return
+	if not Helpers.check(self, m.photo_filter_idx == 0 and env51.adjustment_enabled, "E2E Sprint 51 KEY_K while HUD visible must keep photo_filter_idx 0"): return
 	send_key_state.call(KEY_H, true)
 	await process_frame
 	send_key_state.call(KEY_T, true)
@@ -2472,7 +2472,7 @@ func _run_suite(m: Node) -> void:
 		{"id": "vivid", "enabled": true, "tag": "· Vivid"},
 		{"id": "drama", "enabled": true, "tag": "· Drama"},
 		{"id": "noir", "enabled": true, "tag": "· Noir"},
-		{"id": "normal", "enabled": false, "tag": ""},
+		{"id": "normal", "enabled": true, "tag": ""},
 	]:
 		send_key_state.call(KEY_K, true)
 		await process_frame
@@ -2489,19 +2489,19 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	send_key_state.call(KEY_C, true)
 	await process_frame
-	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled and not ("· Vivid" in m.missions.photo_overlay.lens_text), "E2E Sprint 51 KEY_C in Photo Mode must reset filter to normal"): return
+	if not Helpers.check(self, m.photo_filter_idx == 0 and env51.adjustment_enabled and not ("· Vivid" in m.missions.photo_overlay.lens_text), "E2E Sprint 51 KEY_C in Photo Mode must reset filter to normal"): return
 	send_key_state.call(KEY_K, true)
 	await process_frame
 	send_key_state.call(KEY_H, true)
 	await process_frame
-	if not Helpers.check(self, m.hud_visible and m.photo_filter_idx == 0 and not env51.adjustment_enabled, "E2E Sprint 51 KEY_H restoring HUD must reset filter to normal"): return
+	if not Helpers.check(self, m.hud_visible and m.photo_filter_idx == 0 and env51.adjustment_enabled, "E2E Sprint 51 KEY_H restoring HUD must reset filter to normal"): return
 	send_key_state.call(KEY_H, true)
 	await process_frame
 	send_key_state.call(KEY_K, true)
 	await process_frame
 	send_key_state.call(KEY_F5, true)
 	await process_frame
-	if not Helpers.check(self, m.hud_visible and m.photo_filter_idx == 0 and not env51.adjustment_enabled, "E2E Sprint 51 KEY_F5 must restore HUD and reset filter to normal"): return
+	if not Helpers.check(self, m.hud_visible and m.photo_filter_idx == 0 and env51.adjustment_enabled, "E2E Sprint 51 KEY_F5 must restore HUD and reset filter to normal"): return
 
 	# 47. Sprint 52: Photo Mode Exposure EV [-]/[=] & Reset E2E
 	m.set_hud_visible(true)
@@ -2509,7 +2509,7 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	send_key_state.call(KEY_MINUS, true)
 	await process_frame
-	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "E2E Sprint 52 KEY_MINUS/KEY_EQUAL while HUD visible must keep photo_ev_stops 0"): return
+	if not Helpers.check(self, m.photo_ev_stops == 0 and env51.adjustment_enabled, "E2E Sprint 52 KEY_MINUS/KEY_EQUAL while HUD visible must keep photo_ev_stops 0"): return
 	send_key_state.call(KEY_H, true)
 	await process_frame
 	send_key_state.call(KEY_T, true)
@@ -2527,19 +2527,19 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.get_photo_filter_name() == "vivid" and is_equal_approx(env51.adjustment_saturation, 1.32) and is_equal_approx(env51.adjustment_brightness, 0.76) and "· Vivid" in m.missions.photo_overlay.lens_text and "· -0.5 EV" in m.missions.photo_overlay.lens_text, "E2E Sprint 52 KEY_K vivid + -0.5 EV must keep both filter saturation and EV brightness"): return
 	send_key_state.call(KEY_C, true)
 	await process_frame
-	if not Helpers.check(self, m.photo_ev_stops == 0 and m.photo_filter_idx == 0 and not env51.adjustment_enabled and not ("EV" in m.missions.photo_overlay.lens_text), "E2E Sprint 52 KEY_C in Photo Mode must reset EV and filter"): return
+	if not Helpers.check(self, m.photo_ev_stops == 0 and m.photo_filter_idx == 0 and env51.adjustment_enabled and not ("EV" in m.missions.photo_overlay.lens_text), "E2E Sprint 52 KEY_C in Photo Mode must reset EV and filter"): return
 	send_key_state.call(KEY_EQUAL, true)
 	await process_frame
 	send_key_state.call(KEY_H, true)
 	await process_frame
-	if not Helpers.check(self, m.hud_visible and m.photo_ev_stops == 0 and not env51.adjustment_enabled, "E2E Sprint 52 KEY_H restoring HUD must reset EV to 0"): return
+	if not Helpers.check(self, m.hud_visible and m.photo_ev_stops == 0 and env51.adjustment_enabled, "E2E Sprint 52 KEY_H restoring HUD must reset EV to 0"): return
 	send_key_state.call(KEY_H, true)
 	await process_frame
 	send_key_state.call(KEY_MINUS, true)
 	await process_frame
 	send_key_state.call(KEY_F5, true)
 	await process_frame
-	if not Helpers.check(self, m.hud_visible and m.photo_ev_stops == 0 and not env51.adjustment_enabled, "E2E Sprint 52 KEY_F5 must restore HUD and reset EV to 0"): return
+	if not Helpers.check(self, m.hud_visible and m.photo_ev_stops == 0 and env51.adjustment_enabled, "E2E Sprint 52 KEY_F5 must restore HUD and reset EV to 0"): return
 
 	# 48. Sprint 53: Photo Mode Cinema Letterbox [L] E2E
 	m.set_hud_visible(true)

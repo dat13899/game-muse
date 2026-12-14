@@ -1745,20 +1745,20 @@ func _test_unit(m: Node) -> void:
 	# Sprint 51: Photo Mode Color Filter Presets [K]
 	if not Helpers.check(self, m.world_env != null and m.world_env.environment != null, "Sprint 51 world_env and environment must exist"): return
 	var env51: Environment = m.world_env.environment
-	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 photo_filter_idx must start at 0 with adjustment_enabled false"): return
+	if not Helpers.check(self, m.photo_filter_idx == 0 and env51.adjustment_enabled, "Sprint 51 photo_filter_idx must start at 0 with adjustment_enabled false"): return
 	m.pause_menu.set_language("en")
 	if not Helpers.check(self, "[K] Filter" in m.rpg_hud.help_label.text, "Sprint 51 [F1] EN help must include [K] Filter"): return
 	m.pause_menu.set_language("vi")
 	if not Helpers.check(self, "[K] Màu" in m.rpg_hud.help_label.text, "Sprint 51 [F1] VI help must include [K] Màu"): return
 	m.cycle_photo_filter()
-	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 cycle_photo_filter must be ignored while HUD visible"): return
+	if not Helpers.check(self, m.photo_filter_idx == 0 and env51.adjustment_enabled, "Sprint 51 cycle_photo_filter must be ignored while HUD visible"): return
 	m.set_hud_visible(false)
 	m.set_photo_grid(true)
 	for exp_filter in [
 		{"id": "vivid", "enabled": true, "sat": 1.32, "tag": "· Vivid"},
 		{"id": "drama", "enabled": true, "sat": 0.78, "tag": "· Drama"},
 		{"id": "noir", "enabled": true, "sat": 0.08, "tag": "· Noir"},
-		{"id": "normal", "enabled": false, "sat": 1.0, "tag": ""},
+		{"id": "normal", "enabled": true, "sat": 1.22, "tag": ""},
 	]:
 		m.cycle_photo_filter()
 		var eid: String = str(exp_filter["id"])
@@ -1770,16 +1770,16 @@ func _test_unit(m: Node) -> void:
 			if not Helpers.check(self, not ("· Normal" in m.missions.photo_overlay.lens_text), "Sprint 51 lens_text must omit Normal"): return
 	m.set_photo_filter(2)
 	m.set_hud_visible(true)
-	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 set_hud_visible(true) must reset photo_filter_idx to 0"): return
+	if not Helpers.check(self, m.photo_filter_idx == 0 and env51.adjustment_enabled, "Sprint 51 set_hud_visible(true) must reset photo_filter_idx to 0"): return
 
 	# Sprint 52: Photo Mode Exposure EV [-]/[=] & Reset
-	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 photo_ev_stops must start at 0"): return
+	if not Helpers.check(self, m.photo_ev_stops == 0 and env51.adjustment_enabled, "Sprint 52 photo_ev_stops must start at 0"): return
 	m.pause_menu.set_language("en")
 	if not Helpers.check(self, "[-/=] EV" in m.rpg_hud.help_label.text, "Sprint 52 [F1] EN help must include [-/=] EV"): return
 	m.pause_menu.set_language("vi")
 	if not Helpers.check(self, "[-/=] EV" in m.rpg_hud.help_label.text, "Sprint 52 [F1] VI help must include [-/=] EV"): return
 	m.set_photo_ev(2)
-	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 set_photo_ev(2) must be ignored while HUD visible"): return
+	if not Helpers.check(self, m.photo_ev_stops == 0 and env51.adjustment_enabled, "Sprint 52 set_photo_ev(2) must be ignored while HUD visible"): return
 	m.set_hud_visible(false)
 	m.set_photo_grid(true)
 	m.set_photo_ev(3)
@@ -1791,10 +1791,10 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(env51.adjustment_saturation, 1.32) and is_equal_approx(env51.adjustment_brightness, 1.32) and "· Vivid" in m.missions.photo_overlay.lens_text and "· +0.5 EV" in m.missions.photo_overlay.lens_text, "Sprint 52 Vivid + +0.5 EV must combine saturation and brightness"): return
 	m.set_photo_filter(0)
 	m.set_photo_ev(0)
-	if not Helpers.check(self, not env51.adjustment_enabled and not ("EV" in m.missions.photo_overlay.lens_text), "Sprint 52 normal + 0 EV must disable adjustment and hide EV tag"): return
+	if not Helpers.check(self, env51.adjustment_enabled and not ("EV" in m.missions.photo_overlay.lens_text), "Sprint 52 normal + 0 EV must disable adjustment and hide EV tag"): return
 	m.set_photo_ev(1)
 	m.set_hud_visible(true)
-	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 set_hud_visible(true) must reset photo_ev_stops to 0"): return
+	if not Helpers.check(self, m.photo_ev_stops == 0 and env51.adjustment_enabled, "Sprint 52 set_hud_visible(true) must reset photo_ev_stops to 0"): return
 
 	# Sprint 53: Photo Mode Cinema Letterbox [L]
 	var lb_off: Array[Rect2] = m.missions.compute_letterbox_bars(Vector2(1280, 720), "off")

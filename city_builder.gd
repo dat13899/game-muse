@@ -478,6 +478,11 @@ func _build_buildings(parent: Node3D, buildings: Array) -> void:
 
 		var w_col := Color(wc[0], wc[1], wc[2], 0.2 if hist == 1 else 1.0)
 		var r_col := Color(rc[0], rc[1], rc[2], 1.0)
+		if hist == 0:
+			var wall_pal := [Color(0.96, 0.84, 0.62), Color(0.94, 0.72, 0.55), Color(0.72, 0.82, 0.90), Color(0.98, 0.90, 0.74), Color(0.80, 0.88, 0.72), Color(0.92, 0.76, 0.80), Color(0.98, 0.80, 0.48), Color(0.78, 0.80, 0.92)]
+			var roof_pal := [Color(0.62, 0.24, 0.16), Color(0.30, 0.38, 0.52), Color(0.18, 0.48, 0.46), Color(0.55, 0.32, 0.20), Color(0.42, 0.26, 0.38)]
+			w_col = wall_pal[b_idx % wall_pal.size()]
+			r_col = roof_pal[b_idx % roof_pal.size()]
 
 		if b.get("name", "") != "":
 			landmarks.append({"name": b["name"], "pos": Vector2(center[0], center[1])})

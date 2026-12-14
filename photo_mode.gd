@@ -209,7 +209,7 @@ func _apply_photo_post() -> void:
 	var p: Dictionary = m.PHOTO_FILTERS[m.photo_filter_idx]
 	if m.world_env and m.world_env.environment:
 		var env = m.world_env.environment
-		env.adjustment_enabled = (m.photo_filter_idx != 0 or m.photo_ev_stops != 0)
+		env.adjustment_enabled = true
 		env.adjustment_saturation = float(p["sat"])
 		env.adjustment_contrast = float(p["con"])
 		var base_bright = float(p["bri"])

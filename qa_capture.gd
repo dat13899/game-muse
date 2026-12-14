@@ -67,7 +67,14 @@ func capture() -> void:
 		m.pause_menu.show_screen("pause", m.format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	if pose_env == "akatsuki":
+	if pose_env == "gfx99":
+		for _w in 14:
+			await get_tree().process_frame
+		m.char_pos += Vector3(55.0, 6.0, -55.0)
+		m.cam_zoom = 1.9
+		for i in 6:
+			await get_tree().process_frame
+	elif pose_env == "akatsuki":
 		for _w in 14:
 			await get_tree().process_frame
 		m.enemies.respawn_wave(6)
