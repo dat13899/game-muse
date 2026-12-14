@@ -570,20 +570,23 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 	mat_bark.roughness = 0.94
 
 	var cy := CylinderMesh.new()
-	cy.top_radius = 0.14; cy.bottom_radius = 0.22; cy.height = 1.0; cy.radial_segments = 6
+	cy.top_radius = 0.10; cy.bottom_radius = 0.30; cy.height = 1.0; cy.radial_segments = 8
 	cy.material = mat_bark
 
 	# Low-poly 3D multi-lobe volumetric crown (144 tris vs 480: 3.3x faster with smooth wrap shading)
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lobe_specs := [
-		[Vector3(0.0, 0.62, 0.0), Vector3(1.15, 0.95, 1.15)],
-		[Vector3(-0.55, 0.36, 0.32), Vector3(0.85, 0.72, 0.85)],
-		[Vector3(0.55, 0.38, 0.25), Vector3(0.82, 0.70, 0.82)],
-		[Vector3(0.05, 0.36, -0.52), Vector3(0.85, 0.72, 0.85)]
+		[Vector3(0.0, 0.72, 0.0), Vector3(1.25, 1.0, 1.25)],
+		[Vector3(-0.62, 0.42, 0.30), Vector3(0.92, 0.78, 0.92)],
+		[Vector3(0.62, 0.45, 0.22), Vector3(0.90, 0.76, 0.90)],
+		[Vector3(0.05, 0.40, -0.60), Vector3(0.94, 0.78, 0.94)],
+		[Vector3(-0.35, 0.85, -0.35), Vector3(0.78, 0.66, 0.78)],
+		[Vector3(0.40, 0.88, 0.38), Vector3(0.74, 0.62, 0.74)],
+		[Vector3(0.0, 0.28, 0.55), Vector3(0.80, 0.64, 0.80)]
 	]
 	for ls in lobe_specs:
 		var off: Vector3 = ls[0]; var sc: Vector3 = ls[1]
-		var rings := 3; var segs := 6
+		var rings := 4; var segs := 8
 		for r_i in rings:
 			var p0 := float(r_i) / rings * PI
 			var p1 := float(r_i + 1) / rings * PI
@@ -618,7 +621,7 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 	for ck in chunk_buckets:
 		var items: Array = chunk_buckets[ck]
 		var mm_t := MultiMesh.new(); mm_t.transform_format = MultiMesh.TRANSFORM_3D; mm_t.mesh = cy; mm_t.instance_count = items.size()
-		var mm_c := MultiMesh.new(); mm_c.transform_format = MultiMesh.TRANSFORM_3D; mm_c.mesh = crown_mesh; mm_c.instance_count = items.size()
+		var mm_c := MultiMesh.new(); mm_c.transform_format = MultiMesh.TRANSFORM_3D; mm_c.use_colors = true; mm_c.mesh = crown_mesh; mm_c.instance_count = items.size()
 		for j in items.size():
 			var idx: int = items[j][0]
 			var tr: Array = items[j][1]
@@ -626,7 +629,13 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 			var trunk_h := th * 0.45
 			mm_t.set_instance_transform(j, Transform3D(Basis().scaled(Vector3(1.0, trunk_h, 1.0)), Vector3(tx, trunk_h * 0.5, tz)))
 			var cs := th * 0.52
-			mm_c.set_instance_transform(j, Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs, cs, cs)), Vector3(tx, trunk_h, tz)))
+			var rng := RandomNumberGenerator.new(); rng.seed = idx * 7919 + 13
+			var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)) * Basis(Vector3.FORWARD, rng.randf_range(-0.06, 0.06))
+			mm_c.set_instance_transform(j, Transform3D((Basis(Vector3.UP, float(idx) * 1.37) * tilt).scaled(Vector3(cs * rng.randf_range(0.9, 1.18), cs * rng.randf_range(0.92, 1.22), cs * rng.randf_range(0.9, 1.18))), Vector3(tx, trunk_h, tz)))
+			if idx % 9 == 4:
+				mm_c.set_instance_color(j, Color(1.0, 0.62, 0.72))  # sakura
+			else:
+				mm_c.set_instance_color(j, Color(rng.randf_range(0.82, 1.12), rng.randf_range(0.95, 1.18), rng.randf_range(0.78, 1.0)))
 		var mmi_t := MultiMeshInstance3D.new(); mmi_t.multimesh = mm_t
 		mmi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi_t.visibility_range_end = 260.0

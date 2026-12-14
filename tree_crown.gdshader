@@ -3,6 +3,7 @@ render_mode cull_back, diffuse_lambert_wrap, specular_disabled;
 
 // Fast natural forest-green 3D tree crown optimized for thousands of instances on iGPU
 varying vec3 loc_pos;
+varying vec4 inst_col;
 
 float hash2(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -18,6 +19,7 @@ float vnoise(vec2 p) {
 
 void vertex() {
 	loc_pos = VERTEX;
+	inst_col = COLOR;
 	NORMAL = normalize(MODEL_NORMAL_MATRIX * normalize(VERTEX - vec3(0.0, 0.55, 0.0)));
 }
 
@@ -25,12 +27,21 @@ void fragment() {
 	float t = clamp(vnoise(loc_pos.xz * 7.5 + loc_pos.y * 6.0), 0.0, 1.0);
 	float up = clamp(loc_pos.y * 0.7 + 0.3, 0.0, 1.0);
 
-	vec3 deep_green = vec3(0.07, 0.18, 0.06);
-	vec3 mid_green = vec3(0.15, 0.32, 0.10);
-	vec3 sunlit_tip = vec3(0.30, 0.48, 0.16);
+	vec3 deep_green = vec3(0.05, 0.22, 0.07);
+	vec3 mid_green = vec3(0.11, 0.38, 0.12);
+	vec3 sunlit_tip = vec3(0.34, 0.58, 0.18);
 
 	vec3 col = mix(deep_green, mid_green, t);
-	col = mix(col, sunlit_tip, up * t * 0.75);
+	col = mix(col, sunlit_tip, up * t * 0.8);
+	float leaf = vnoise(loc_pos.xz * 22.0 + loc_pos.y * 18.0);
+	col *= 0.86 + leaf * 0.30;
+	if (inst_col.r > 0.98 && inst_col.g < 0.7) {
+		col = mix(vec3(0.92, 0.52, 0.62), vec3(1.0, 0.78, 0.84), t * up + leaf * 0.25);
+	} else {
+		col *= inst_col.rgb;
+	}
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	col += vec3(0.35, 0.55, 0.18) * fres * 0.35;
 	ALBEDO = col;
 	ROUGHNESS = 0.88;
 }
