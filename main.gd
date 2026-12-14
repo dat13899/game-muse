@@ -168,6 +168,8 @@ func _ready() -> void:
 			cam.position = char_pos + Vector3(0.0, 15.0, 22.0)
 			cam_look_pos = char_pos + Vector3(0.0, 1.0, -4.0)
 		cam.look_at(cam_look_pos, Vector3.UP)
+	if missions and cam:
+		missions.update_compass(cam)
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 180.0
 	_build_overlay()
@@ -1479,6 +1481,8 @@ func _update_camera(dt: float) -> void:
 	if cam_shake > 0.01:
 		cam.position += Vector3(randf_range(-cam_shake, cam_shake), randf_range(-cam_shake, cam_shake) * 0.6, randf_range(-cam_shake, cam_shake))
 	cam.look_at(cam_look_pos, Vector3.UP)
+	if missions and cam:
+		missions.update_compass(cam)
 
 func _update_hud() -> void:
 	if fps_label:
@@ -1495,6 +1499,8 @@ func _update_hud() -> void:
 		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t)
 		if missions:
 			missions.set_low_hp_aid(hp < max_hp * 0.45 and ramen_cd <= 0.0)
+			if cam:
+				missions.update_compass(cam)
 		if missions and missions.toast_label:
 			var t_top := 126.0 if (rpg_hud.boss_panel and rpg_hud.boss_panel.visible) else 52.0
 			missions.toast_label.offset_top = t_top
@@ -1907,6 +1913,34 @@ func _capture() -> void:
 			var v_c := sin(cam_pitch) * cam_dist_smooth
 			cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
 			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		for _w in 18:
+			await get_tree().process_frame
+	elif pose_env == "sprint17_waypoint_compass":
+		cam_mode = 0
+		cam_zoom = 1.0
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.25; cam_yaw_smooth = -0.25; cam_pitch = 0.45
+		lv = 3; exp_cur = 110; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 112.0; score = 3450; combo_hits = 8; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 3450; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 96.0, city.ramen_pos.z - 54.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.55, -0.83).normalized()
+			var h_c := cos(cam_pitch) * cam_dist_smooth
+			var v_c := sin(cam_pitch) * cam_dist_smooth
+			cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+			cam.look_at(cam_look_pos, Vector3.UP)
+			if missions:
+				missions.player_xz = Vector2(char_pos.x, char_pos.z)
+				missions.set_minimap_zoom(210.0)
+				# Place waypoint behind & left of camera so offscreen compass arrow + XXm appears cleanly on screen edge
+				var wp_off := Vector3(char_pos.x - 74.0, 0.3, char_pos.z + 52.0)
+				missions.set_waypoint(wp_off)
+				missions.update_compass(cam)
 		for _w in 18:
 			await get_tree().process_frame
 	else:

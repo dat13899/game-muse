@@ -22,6 +22,7 @@ var enemies_done := 0
 var completed_fired := false
 
 var minimap_widget: Control
+var compass_widget: Control
 var mission_label: RichTextLabel
 var minimap_legend: RichTextLabel
 var toast_label: Label
@@ -32,6 +33,9 @@ var loc_menu: Node = null
 const MINIMAP_ZOOM_TACTICAL := 210.0
 const MINIMAP_ZOOM_DISTRICT := 420.0
 const WAYPOINT_CLEAR_DIST := 12.0
+const WAYPOINT_ARRIVE_DIST := 8.0
+const WAYPOINT_ARM_DIST := 10.0
+const WAYPOINT_GRACE_SEC := 1.5
 
 var player_xz := Vector2.ZERO
 var player_facing := Vector2(0.0, -1.0)
@@ -42,7 +46,48 @@ var wave_mod: Dictionary = {}
 var waypoint_pos := Vector3.ZERO
 var has_waypoint := false
 var waypoint_node: Node3D = null
+var waypoint_label: Label3D = null
+var waypoint_armed := false
+var waypoint_grace_t := 0.0
 var low_hp_aid := false
+
+class WaypointCompassCanvas extends Control:
+	var active := false
+	var arrow_pos := Vector2.ZERO
+	var arrow_dir := Vector2(0.0, 1.0)
+	var dist_m := 0
+
+	func _draw() -> void:
+		if not active or arrow_dir.length_squared() < 0.0001:
+			return
+		var f := arrow_dir.normalized()
+		var p := Vector2(-f.y, f.x)
+		var outer := PackedVector2Array([
+			arrow_pos + f * 15.0,
+			arrow_pos - f * 11.0 + p * 12.0,
+			arrow_pos - f * 5.0,
+			arrow_pos - f * 11.0 - p * 12.0,
+		])
+		draw_colored_polygon(outer, Color(0.03, 0.10, 0.16, 0.92))
+		var inner := PackedVector2Array([
+			arrow_pos + f * 12.5,
+			arrow_pos - f * 8.5 + p * 9.5,
+			arrow_pos - f * 3.5,
+			arrow_pos - f * 8.5 - p * 9.5,
+		])
+		draw_colored_polygon(inner, Color(0.16, 0.96, 1.0, 0.98))
+
+		var font := get_theme_default_font()
+		if font == null:
+			font = ThemeDB.fallback_font
+		if font:
+			var txt := "%dm" % dist_m
+			var pill_c := arrow_pos - f * 25.0
+			var box_sz := Vector2(44.0, 17.0)
+			var rect := Rect2(pill_c - box_sz * 0.5, box_sz)
+			draw_rect(rect, Color(0.05, 0.09, 0.15, 0.88), true)
+			draw_rect(rect, Color(0.18, 0.94, 1.0, 0.82), false, 1.0)
+			draw_string(font, Vector2(rect.position.x + 2.0, rect.position.y + 13.0), txt, HORIZONTAL_ALIGNMENT_CENTER, box_sz.x - 4.0, 11, Color(0.88, 0.99, 1.0))
 
 class MinimapCanvas extends Control:
 	signal ping_requested(local_pos: Vector2)
@@ -401,6 +446,13 @@ func _create_landmark_beacon(wpos: Vector3, nm: String) -> Node3D:
 	return root
 
 func _build_hud_widgets(hud: CanvasLayer) -> void:
+	var cw := WaypointCompassCanvas.new()
+	cw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cw.z_index = 10
+	hud.add_child(cw)
+	compass_widget = cw
+
 	# Top-right: Circular Minimap + Compact Mission Card right below it
 	var wrap := Control.new()
 	wrap.anchor_left = 1.0; wrap.anchor_right = 1.0
@@ -490,6 +542,7 @@ func set_language(code: String) -> void:
 				var lbl := n.get_child(2) as Label3D
 				if lbl:
 					lbl.text = nm
+	_update_waypoint_label()
 	_refresh_tracker()
 
 func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
@@ -555,7 +608,91 @@ func _create_waypoint_beacon() -> Node3D:
 	ring.mesh = tm
 	ring.position = Vector3(0.0, 0.10, 0.0)
 	root.add_child(ring)
+
+	var lbl := Label3D.new()
+	lbl.text = "WP ~0m" if lang_code == "en" else "Đ.Hẹn ~0m"
+	lbl.font_size = 36
+	lbl.pixel_size = 0.020
+	lbl.modulate = Color(0.28, 0.98, 1.0)
+	lbl.outline_modulate = Color(0.03, 0.12, 0.20)
+	lbl.outline_size = 10
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = Vector3(0.0, 4.2, 0.0)
+	lbl.visibility_range_end = 260.0
+	root.add_child(lbl)
+	waypoint_label = lbl
 	return root
+
+func _update_waypoint_label() -> void:
+	if has_waypoint and is_instance_valid(waypoint_label):
+		var wp_dist := int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
+		var txt := ("WP ~%dm" if lang_code == "en" else "Đ.Hẹn ~%dm") % wp_dist
+		if waypoint_label.text != txt:
+			waypoint_label.text = txt
+
+static func project_offscreen_compass(cam: Camera3D, wp_pos: Vector3, view_size: Vector2) -> Dictionary:
+	var hidden := {"visible": false, "pos": Vector2.ZERO, "dir": Vector2.ZERO, "behind": false}
+	if cam == null or view_size.x < 120.0 or view_size.y < 120.0:
+		return hidden
+	var behind := cam.is_position_behind(wp_pos)
+	var center := view_size * 0.5
+	var dir_2d := Vector2.ZERO
+	if not behind:
+		var sp := cam.unproject_position(wp_pos)
+		var safe_view := Rect2(Vector2(18.0, 18.0), view_size - Vector2(36.0, 36.0))
+		if safe_view.has_point(sp):
+			return hidden
+		dir_2d = sp - center
+	else:
+		var local_p := cam.global_transform.affine_inverse() * wp_pos
+		dir_2d = Vector2(local_p.x, -local_p.y)
+	if dir_2d.length_squared() < 0.0001:
+		dir_2d = Vector2(0.0, 1.0)
+	else:
+		dir_2d = dir_2d.normalized()
+
+	var margin := 56.0
+	var hx := maxf(1.0, center.x - margin)
+	var hy := maxf(1.0, center.y - margin)
+	var tx := hx / absf(dir_2d.x) if absf(dir_2d.x) > 0.0001 else 1e9
+	var ty := hy / absf(dir_2d.y) if absf(dir_2d.y) > 0.0001 else 1e9
+	var edge_pos := center + dir_2d * minf(tx, ty)
+
+	if edge_pos.x < 520.0 and edge_pos.y < 76.0:
+		edge_pos.y = 76.0
+	if edge_pos.x > view_size.x - 265.0 and edge_pos.y < 435.0:
+		if edge_pos.y <= margin + 2.0:
+			edge_pos.x = view_size.x - 265.0
+		else:
+			edge_pos.y = 435.0
+	if edge_pos.x < 560.0 and edge_pos.y > view_size.y - 245.0:
+		if edge_pos.y >= view_size.y - margin - 2.0:
+			edge_pos.x = 560.0
+		else:
+			edge_pos.y = view_size.y - 245.0
+
+	return {"visible": true, "pos": edge_pos, "dir": dir_2d, "behind": behind}
+
+func update_compass(cam: Camera3D) -> void:
+	if not is_instance_valid(compass_widget):
+		return
+	var cw := compass_widget as WaypointCompassCanvas
+	var wrap := minimap_widget.get_parent() as Control if minimap_widget != null else null
+	var hud_hidden := wrap != null and not wrap.visible
+	if not has_waypoint or cam == null or hud_hidden:
+		if cw.active:
+			cw.active = false
+			cw.queue_redraw()
+		return
+	var vp := compass_widget.get_viewport_rect().size
+	if vp.x < 1.0 or vp.y < 1.0:
+		vp = Vector2(1280.0, 720.0)
+	var res := project_offscreen_compass(cam, waypoint_pos + Vector3(0.0, 2.0, 0.0), vp)
+	cw.active = bool(res["visible"])
+	cw.arrow_pos = res["pos"]
+	cw.arrow_dir = res["dir"]
+	cw.dist_m = int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
+	cw.queue_redraw()
 
 func set_waypoint(wpos: Vector3) -> Vector3:
 	var px := wpos.x
@@ -567,11 +704,15 @@ func set_waypoint(wpos: Vector3) -> Vector3:
 	var fy := city.get_floor_height(px, pz, wpos.y) if city else wpos.y
 	waypoint_pos = Vector3(px, fy, pz)
 	has_waypoint = true
+	var d_xz := player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))
+	waypoint_armed = d_xz >= WAYPOINT_ARM_DIST
+	waypoint_grace_t = 0.0 if waypoint_armed else WAYPOINT_GRACE_SEC
 	if not is_instance_valid(waypoint_node) and world_root:
 		waypoint_node = _create_waypoint_beacon()
 		world_root.add_child(waypoint_node)
 	if is_instance_valid(waypoint_node):
 		waypoint_node.position = waypoint_pos
+	_update_waypoint_label()
 	if minimap_widget:
 		var mc := minimap_widget as MinimapCanvas
 		mc.waypoint_pos = waypoint_pos
@@ -583,6 +724,9 @@ func set_waypoint(wpos: Vector3) -> Vector3:
 func clear_waypoint() -> void:
 	has_waypoint = false
 	waypoint_pos = Vector3.ZERO
+	waypoint_armed = false
+	waypoint_grace_t = 0.0
+	waypoint_label = null
 	if is_instance_valid(waypoint_node):
 		waypoint_node.queue_free()
 	waypoint_node = null
@@ -591,6 +735,10 @@ func clear_waypoint() -> void:
 		mc.has_waypoint = false
 		mc.waypoint_pos = Vector3.ZERO
 		mc.queue_redraw()
+	if is_instance_valid(compass_widget):
+		var cw := compass_widget as WaypointCompassCanvas
+		cw.active = false
+		cw.queue_redraw()
 	_refresh_tracker()
 
 func _tr_msg(key: String, fb: String) -> String:
@@ -700,8 +848,24 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 			show_toast(("Patrolled: %s (%d/%d)" if lang_code == "en" else "Đã tuần tra: %s (%d/%d)") % [lm["name"], landmarks_done, landmark_goals.size()], Color(0.32, 0.94, 1.0))
 			landmark_visited.emit(lm["name"], landmarks_done, landmark_goals.size(), lm["pos"])
 
-	if has_waypoint and is_instance_valid(waypoint_node) and waypoint_node.get_child_count() >= 2:
-		(waypoint_node.get_child(1) as Node3D).scale = Vector3.ONE * (1.0 + 0.10 * sin(t * 4.5))
+	if has_waypoint:
+		var wp_d := player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))
+		if not waypoint_armed:
+			if wp_d > WAYPOINT_ARM_DIST:
+				waypoint_armed = true
+				waypoint_grace_t = 0.0
+			else:
+				waypoint_grace_t = maxf(0.0, waypoint_grace_t - dt)
+				if waypoint_grace_t <= 0.0:
+					waypoint_armed = true
+		if waypoint_armed and wp_d < WAYPOINT_ARRIVE_DIST:
+			clear_waypoint()
+			var r_fb := "Reached Waypoint!" if lang_code == "en" else "Đã tới Điểm Hẹn!"
+			show_toast(_tr_msg("TOAST_WAYPOINT_REACHED", r_fb), Color(0.24, 0.98, 1.0))
+			waypoint_changed.emit(false, Vector3.ZERO)
+		elif is_instance_valid(waypoint_node) and waypoint_node.get_child_count() >= 2:
+			(waypoint_node.get_child(1) as Node3D).scale = Vector3.ONE * (1.0 + 0.10 * sin(t * 4.5))
+			_update_waypoint_label()
 
 	tracker_cd -= dt
 	if changed or tracker_cd <= 0.0:

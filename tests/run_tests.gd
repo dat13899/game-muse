@@ -873,5 +873,47 @@ func _run_suite(m: Node) -> void:
 	m.missions.set_minimap_zoom(210.0)
 	m.pause_menu.set_language("vi")
 
+	# 24. Sprint 17: Waypoint Auto-Clear Grace, 3D Label3D, Offscreen Compass & F5 Cleanup E2E
+	m._ensure_clear_spawn()
+	m.cam_mode = 0
+	m.missions.clear_waypoint()
+	m.pause_menu.set_language("en")
+	m.missions.update_missions(0.02, m.char_pos, Vector2(0, -1), ([] as Array[Vector2]))
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and not m.missions.waypoint_armed and is_instance_valid(m.missions.waypoint_label), "E2E KEY_G under feet must start unarmed with 3D Label3D"): return
+	if not Helpers.check(self, "WP ~" in m.missions.waypoint_label.text, "E2E 3D waypoint label EN missing"): return
+	m.missions.update_missions(0.6, m.char_pos, Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, m.missions.has_waypoint, "E2E under-feet waypoint must stay active during < 1.5s grace"): return
+	m.missions.update_missions(1.0, m.char_pos, Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_label == null and "Reached Waypoint!" in m.missions.toast_label.text, "E2E waypoint must auto-clear after grace with EN toast"): return
+
+	# Minimap Ping > 10m away -> arms immediately -> compass visible when behind/offscreen, hidden when looking at it -> auto-clears < 8m
+	m.missions.set_minimap_zoom(210.0)
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mc.size * 0.5 + Vector2(-24.0, 22.0))
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and m.missions.waypoint_armed, "E2E remote Minimap ping (> 10m) must arm waypoint immediately"): return
+	var wp_world: Vector3 = m.missions.waypoint_pos
+	m.cam.position = wp_world + Vector3(0.0, 4.0, -35.0)
+	m.cam.look_at(wp_world + Vector3(0.0, 4.0, -55.0), Vector3.UP) # Facing away from waypoint (waypoint is behind)
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, m.missions.compass_widget.active and m.missions.compass_widget.dist_m > 0, "E2E offscreen compass must activate when waypoint is behind camera"): return
+	m.cam.look_at(wp_world + Vector3(0.0, 2.0, 0.0), Vector3.UP) # Facing directly at waypoint
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, not m.missions.compass_widget.active, "E2E offscreen compass must hide when waypoint is onscreen"): return
+
+	# Walk into < 8.0m -> auto-clears + hides compass + VI toast
+	m.pause_menu.set_language("vi")
+	m.missions.update_missions(0.05, wp_world + Vector3(4.0, 0.0, 0.0), Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, not m.missions.has_waypoint and not m.missions.compass_widget.active and "Đã tới Điểm Hẹn!" in m.missions.toast_label.text, "E2E entering < 8m of armed waypoint must auto-clear, hide compass & show VI toast"): return
+
+	# F5 cleanup resets waypoint & compass state
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mc.size * 0.5 + Vector2(20.0, -18.0))
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint, "E2E waypoint should be active before F5 cleanup check"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and not m.missions.waypoint_armed and m.missions.waypoint_grace_t == 0.0 and not m.missions.compass_widget.active, "E2E KEY_F5 must reset waypoint, arm/grace state & compass"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

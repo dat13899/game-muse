@@ -422,6 +422,58 @@ func _test_unit(m: Node) -> void:
 	m.missions.clear_waypoint()
 	if not Helpers.check(self, not ("• Điểm Hẹn ~" in m.missions.mission_label.get_parsed_text()) and not ("• WP ~" in m.missions.mission_label.get_parsed_text()), "Waypoint distance line must hide when waypoint cleared"): return
 
+	# Sprint 17: Waypoint Arrival Auto-Clear (Grace / Arm check), 3D Label & project_offscreen_compass()
+	if not Helpers.check(self, m.pause_menu.loc_table.has("TOAST_WAYPOINT_REACHED"), "TOAST_WAYPOINT_REACHED missing in strings.csv"): return
+	m.missions.clear_waypoint()
+	m.pause_menu.set_language("en")
+	var base_p := Vector3(10.0, 0.3, -5.0)
+	m.missions.player_xz = Vector2(base_p.x, base_p.z)
+	# 1. Placed under feet (< 10m): NOT armed, must NOT auto-clear before 1.5s grace
+	m.missions.set_waypoint(base_p)
+	if not Helpers.check(self, m.missions.has_waypoint and not m.missions.waypoint_armed and is_instance_valid(m.missions.waypoint_label), "Under-feet waypoint should start unarmed with valid 3D Label3D"): return
+	if not Helpers.check(self, "WP ~0m" in m.missions.waypoint_label.text, "3D waypoint label EN mismatch at 0m"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Đ.Hẹn ~0m" in m.missions.waypoint_label.text, "3D waypoint label VI mismatch at 0m"): return
+	m.missions.update_missions(0.8, base_p, Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, m.missions.has_waypoint, "Waypoint under feet must NOT auto-clear during 1.5s grace (< 1.5s)"): return
+	m.missions.update_missions(0.8, base_p, Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_node == null and m.missions.waypoint_label == null, "Waypoint should auto-clear after 1.5s grace when < 8m"): return
+	if not Helpers.check(self, "Đã tới Điểm Hẹn!" in m.missions.toast_label.text, "VI TOAST_WAYPOINT_REACHED missing on auto-clear"): return
+
+	# 2. Placed under feet, leave > 10m within < 1.5s -> arms immediately -> return < 8m -> auto-clears
+	m.pause_menu.set_language("en")
+	m.missions.player_xz = Vector2(base_p.x, base_p.z)
+	m.missions.set_waypoint(base_p)
+	m.missions.update_missions(0.1, base_p + Vector3(12.0, 0.0, 0.0), Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, m.missions.has_waypoint and m.missions.waypoint_armed, "Leaving > 10m must arm waypoint before 1.5s"): return
+	m.missions.update_missions(0.1, base_p + Vector3(5.0, 0.0, 0.0), Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, not m.missions.has_waypoint and "Reached Waypoint!" in m.missions.toast_label.text, "Armed waypoint must auto-clear < 8m with EN toast"): return
+
+	# 3. Placed remotely (> 10m): armed immediately -> step < 8m -> auto-clears + updates 3D label before arrival
+	m.missions.player_xz = Vector2(base_p.x, base_p.z)
+	m.missions.set_waypoint(base_p + Vector3(25.0, 0.0, 0.0))
+	if not Helpers.check(self, m.missions.waypoint_armed and "WP ~25m" in m.missions.waypoint_label.text, "Remote waypoint should arm immediately and show WP ~25m"): return
+	m.missions.update_missions(0.05, base_p + Vector3(20.0, 0.0, 0.0), Vector2(0, -1), ([] as Array[Vector2]))
+	if not Helpers.check(self, not m.missions.has_waypoint, "Remote waypoint must auto-clear immediately upon entering < 8m"): return
+
+	# 4. project_offscreen_compass() math: onscreen hidden, behind/left/bottom clamped properly
+	var old_cam_pos: Vector3 = m.cam.position
+	var old_cam_rot: Vector3 = m.cam.rotation
+	m.cam.position = Vector3(0.0, 5.0, 0.0)
+	m.cam.look_at(Vector3(0.0, 5.0, -20.0), Vector3.UP)
+	var vsz := Vector2(1280.0, 720.0)
+	var c_front: Dictionary = m.missions.project_offscreen_compass(m.cam, Vector3(0.0, 5.0, -30.0), vsz)
+	if not Helpers.check(self, not bool(c_front["visible"]), "Onscreen front point must hide offscreen compass"): return
+	var c_behind: Dictionary = m.missions.project_offscreen_compass(m.cam, Vector3(0.0, 5.0, 25.0), vsz)
+	if not Helpers.check(self, bool(c_behind["visible"]) and absf(c_behind["pos"].y - (vsz.y - 56.0)) < 1.0 and c_behind["dir"].y > 0.9, "Behind camera point must clamp to bottom edge pointing down"): return
+	var c_left: Dictionary = m.missions.project_offscreen_compass(m.cam, Vector3(-40.0, 5.0, -5.0), vsz)
+	if not Helpers.check(self, bool(c_left["visible"]) and absf(c_left["pos"].x - 56.0) < 1.0 and c_left["dir"].x < -0.9, "Left offscreen point must clamp to left margin pointing left"): return
+	var c_below: Dictionary = m.missions.project_offscreen_compass(m.cam, Vector3(0.0, -35.0, -5.0), vsz)
+	if not Helpers.check(self, bool(c_below["visible"]) and absf(c_below["pos"].y - (vsz.y - 56.0)) < 1.0 and c_below["dir"].y > 0.9, "Below camera point must clamp to bottom margin pointing down"): return
+	m.cam.position = old_cam_pos
+	m.cam.rotation = old_cam_rot
+	m.missions.clear_waypoint()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
