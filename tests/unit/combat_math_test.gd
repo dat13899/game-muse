@@ -147,6 +147,38 @@ func _test_unit(m: Node) -> void:
 	var migrated: Variant = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
 	if not Helpers.check(self, migrated is Dictionary and migrated.has("sig"), "Legacy save should be migrated with sig"): return
 
+	# Sprint 9: Top-3 Hall of Fame sort/cap, tamper rejection & capture guard
+	m._reset_records()
+	m.is_capture_mode = false
+	m._record_run(1200, 1, 2, "B")
+	m._record_run(2500, 2, 4, "A")
+	m._record_run(2500, 3, 3, "S")
+	m._record_run(900, 1, 1, "C")
+	if not Helpers.check(self, m.top_runs.size() == 3, "top_runs should cap at 3 entries"): return
+	if not Helpers.check(self, int(m.top_runs[0]["score"]) == 2500 and int(m.top_runs[0]["wave"]) == 3 and str(m.top_runs[0]["rank"]) == "S", "top_runs #1 should sort by score desc then wave desc"): return
+	if not Helpers.check(self, int(m.top_runs[1]["score"]) == 2500 and int(m.top_runs[1]["wave"]) == 2 and int(m.top_runs[2]["score"]) == 1200, "top_runs #2/#3 ordering mismatch"): return
+	m._reset_records()
+	m._load_records()
+	if not Helpers.check(self, m.top_runs.size() == 3 and int(m.top_runs[0]["wave"]) == 3 and m.best_score == 2500, "top_runs SHA-256 save roundtrip failed"): return
+
+	# Tampering top_runs must invalidate sig and reset
+	var tam_runs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam_runs["top_runs"][0]["score"] = 999999
+	var fw_tr := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw_tr.store_string(JSON.stringify(tam_runs))
+	fw_tr.close()
+	m._load_records()
+	if not Helpers.check(self, m.top_runs.is_empty() and m.best_score == 0 and m.best_rank == "-", "Tampered top_runs must reset records"): return
+
+	# Capture guard must prevent _record_run from overwriting disk
+	m._reset_records()
+	m._record_run(1500, 2, 3, "A")
+	m.is_capture_mode = true
+	m._record_run(8888, 5, 9, "S")
+	m.is_capture_mode = false
+	m._load_records()
+	if not Helpers.check(self, m.top_runs.size() == 1 and int(m.top_runs[0]["score"]) == 1500, "Capture mode must not overwrite hokage_records.json via _record_run"): return
+
 	# VFX Pool & Cleanup
 	m.vfx.cleanup()
 	m.vfx.spawn_slash(m.char_pos, Vector2(0, -1), 0)

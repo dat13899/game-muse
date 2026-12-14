@@ -20,8 +20,8 @@ func _run_suite(m: Node) -> void:
 	m.city.update_traffic(0.1)
 	assert(m.city.ramen_pos != Vector3.ZERO, "Ichiraku Ramen stall missing")
 
-	# 2. Audio (12 SFX + BGM loop)
-	assert(m.sfx.sounds.size() == 12, "Expected 12 procedural SFX")
+	# 2. Audio (13 SFX + BGM loop)
+	if not Helpers.check(self, m.sfx.sounds.size() == 13 and m.sfx.sounds.has("phase2_roar"), "Expected 13 procedural SFX including phase2_roar"): return
 	assert(m.sfx.bgm_player.stream != null, "BGM stream missing")
 
 	# 3. Missions (5 Scrolls, 3 Landmarks)
@@ -363,6 +363,58 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.vfx._mesh_pool.size() >= 1, "VFX pool should retain recycled mesh"): return
 	m.vfx.cleanup()
 	if not Helpers.check(self, m.vfx._mesh_pool.is_empty() and m.vfx.fx_items.is_empty(), "VFX cleanup should empty pools"): return
+
+	# 16. Sprint 9: Top-3 Hall of Fame UI/Defeat flow & E2E Input Smoke (F1, M, F5)
+	m.is_capture_mode = false
+	m._reset_records()
+	m._record_run(2800, 3, 4, "S")
+	m._record_run(1950, 2, 2, "A")
+	m.hp = 1.0; m.score = 1350; m.parry_streak = 1; m.run_best_streak = 1; m.last_wave_rank = "B"
+	m.invuln_t = 0.0; m.is_blocking = false; m.dash_timer = 0.0; m.rasengan_state = 0
+	m.enemies.player_hit.emit(50.0, Vector2(0.0, 1.0)) # Defeat records 1350 run
+	if not Helpers.check(self, m.top_runs.size() == 3 and int(m.top_runs[2]["score"]) == 1350, "Defeat should record run into top_runs"): return
+	m.pause_menu.set_language("en")
+	var vic_en: String = m.format_records_summary("victory", "S")
+	if not Helpers.check(self, "Top 3 Hall of Fame:" in vic_en and "#1  2800 pts" in vic_en and "#3  1350 pts" in vic_en, "EN Victory summary missing Top-3 Hall of Fame"): return
+	m.pause_menu.set_language("vi")
+	var start_vi: String = m.format_records_summary("start")
+	if not Helpers.check(self, "Bảng Vàng Top 3:" in start_vi and "#1  2800đ" in start_vi and "#3  1350đ" in start_vi, "VI Start summary missing Top-3 Hall of Fame"): return
+
+	# E2E Input Smoke through real SceneTree Viewport -> _unhandled_input
+	if m.pause_menu.is_open:
+		m.pause_menu.toggle_open(false)
+	var send_key := func(kc: Key) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = kc
+		ev.pressed = true
+		ev.echo = false
+		root.push_input(ev)
+
+	if m.rpg_hud.help_visible:
+		m.rpg_hud.toggle_help()
+	send_key.call(KEY_F1)
+	await process_frame
+	if not Helpers.check(self, m.rpg_hud.help_visible and m.rpg_hud.help_panel.visible, "KEY_F1 should open help_panel"): return
+	send_key.call(KEY_F1)
+	await process_frame
+	if not Helpers.check(self, not m.rpg_hud.help_visible and not m.rpg_hud.help_panel.visible, "KEY_F1 should close help_panel"): return
+
+	m.sfx.set_muted(false)
+	send_key.call(KEY_M)
+	await process_frame
+	if not Helpers.check(self, m.sfx.muted, "KEY_M should mute sfx"): return
+	send_key.call(KEY_M)
+	await process_frame
+	if not Helpers.check(self, not m.sfx.muted, "KEY_M should unmute sfx"): return
+
+	m.enemies.respawn_wave(2)
+	m.enemies.spawn_orb(m.char_pos + Vector3(3.0, 0.0, 0.0))
+	m.enemies._spawn_enemy_projectile(m.char_pos + Vector3(5.0, 0.0, 0.0), Vector2(-1.0, 0.0), true, m.enemies.enemies[0])
+	m.hp = 35.0; m.ck = 12.0; m.score = 500
+	send_key.call(KEY_F5)
+	await process_frame
+	if not Helpers.check(self, m.enemies.wave_level == 1 and m.enemies.orbs.is_empty() and m.enemies.enemy_shurikens.is_empty(), "KEY_F5 should reset wave, orbs, and projectiles"): return
+	if not Helpers.check(self, m.hp == m.max_hp and m.ck == m.max_ck, "KEY_F5 should reset HP and CK to max"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

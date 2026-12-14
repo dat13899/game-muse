@@ -72,6 +72,8 @@ var best_streak := 0
 var best_combo := 0
 var best_wave := 0
 var last_wave_rank := "-"
+var run_best_streak := 0
+var top_runs: Array = []
 const SAVE_PATH := "user://hokage_records.json"
 const SAVE_SALT := "MillbrookHokage3D_v1.7_RecordSalt"
 const MAX_BEST_SCORE := 9999999
@@ -202,9 +204,49 @@ func _reset_records() -> void:
 	best_streak = 0
 	best_combo = 0
 	best_wave = 0
+	top_runs.clear()
+
+static func _sanitize_run_entry(item: Variant) -> Dictionary:
+	if not (item is Dictionary):
+		return {}
+	var d: Dictionary = item
+	var r := str(d.get("rank", "-"))
+	if not (
+		_is_valid_bound_int(d.get("score", -1), MAX_BEST_SCORE)
+		and _is_valid_bound_int(d.get("wave", -1), MAX_BEST_WAVE)
+		and _is_valid_bound_int(d.get("streak", -1), MAX_BEST_STREAK)
+		and r in ["S", "A", "B", "C", "-"]
+	):
+		return {}
+	return {
+		"score": clampi(int(d["score"]), 0, MAX_BEST_SCORE),
+		"wave": clampi(int(d["wave"]), 0, MAX_BEST_WAVE),
+		"streak": clampi(int(d["streak"]), 0, MAX_BEST_STREAK),
+		"rank": r,
+	}
+
+func _sort_and_cap_top_runs() -> void:
+	top_runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa := int(a.get("score", 0))
+		var sb := int(b.get("score", 0))
+		if sa != sb:
+			return sa > sb
+		return int(a.get("wave", 0)) > int(b.get("wave", 0))
+	)
+	if top_runs.size() > 3:
+		top_runs.resize(3)
 
 static func _compute_record_sig(rec: Dictionary) -> String:
-	var payload := "%s|%d|%s|%d|%d|%d|%s" % [
+	var run_parts: PackedStringArray = []
+	for item in rec.get("top_runs", []):
+		if item is Dictionary:
+			run_parts.append("%d:%d:%d:%s" % [
+				int(item.get("score", 0)),
+				int(item.get("wave", 0)),
+				int(item.get("streak", 0)),
+				str(item.get("rank", "-")),
+			])
+	var payload := "%s|%d|%s|%d|%d|%d|%s|%s" % [
 		SAVE_SALT,
 		int(rec.get("best_score", 0)),
 		str(rec.get("best_rank", "-")),
@@ -212,6 +254,7 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 		int(rec.get("best_combo", 0)),
 		int(rec.get("best_wave", 0)),
 		str(rec.get("lang", "vi")),
+		",".join(run_parts),
 	]
 	return payload.sha256_text()
 
@@ -233,8 +276,19 @@ func _load_records() -> void:
 	var d: Dictionary = parsed
 	var r := str(d.get("best_rank", "-"))
 	var lc := str(d.get("lang", "vi"))
+	var raw_runs: Variant = d.get("top_runs", [])
+	var clean_runs: Array = []
+	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
+	if runs_ok:
+		for item in (raw_runs as Array):
+			var clean := _sanitize_run_entry(item)
+			if clean.is_empty():
+				runs_ok = false
+				break
+			clean_runs.append(clean)
 	var bounds_ok := (
-		_is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
+		runs_ok
+		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
 		and _is_valid_bound_int(d.get("best_wave", 0), MAX_BEST_WAVE)
@@ -252,6 +306,7 @@ func _load_records() -> void:
 		"best_combo": int(d.get("best_combo", 0)),
 		"best_wave": int(d.get("best_wave", 0)),
 		"lang": lc,
+		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
 	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical):
@@ -264,6 +319,8 @@ func _load_records() -> void:
 	best_combo = clampi(int(canonical["best_combo"]), 0, MAX_BEST_COMBO)
 	best_wave = clampi(int(canonical["best_wave"]), 0, MAX_BEST_WAVE)
 	lang_code = canonical["lang"]
+	top_runs = clean_runs
+	_sort_and_cap_top_runs()
 	if legacy_no_sig:
 		_save_records()
 
@@ -276,6 +333,13 @@ func _save_records() -> void:
 	best_wave = clampi(best_wave, 0, MAX_BEST_WAVE)
 	best_rank = best_rank if best_rank in ["S", "A", "B", "C", "-"] else "-"
 	lang_code = "en" if lang_code == "en" else "vi"
+	var clean_runs: Array = []
+	for item in top_runs:
+		var clean := _sanitize_run_entry(item)
+		if not clean.is_empty():
+			clean_runs.append(clean)
+	top_runs = clean_runs
+	_sort_and_cap_top_runs()
 	var rec := {
 		"best_score": best_score,
 		"best_rank": best_rank,
@@ -283,11 +347,36 @@ func _save_records() -> void:
 		"best_combo": best_combo,
 		"best_wave": best_wave,
 		"lang": lang_code,
+		"top_runs": top_runs,
 	}
 	rec["sig"] = _compute_record_sig(rec)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(rec))
+
+func _record_run(r_score: int = -1, r_wave: int = -1, r_streak: int = -1, r_rank: String = "") -> void:
+	var s_val := clampi(score if r_score < 0 else r_score, 0, MAX_BEST_SCORE)
+	var w_val := clampi((enemies.wave_level if enemies else 1) if r_wave < 0 else r_wave, 0, MAX_BEST_WAVE)
+	var st_val := clampi(maxi(parry_streak, run_best_streak) if r_streak < 0 else r_streak, 0, MAX_BEST_STREAK)
+	var rk_val := r_rank if r_rank != "" else (last_wave_rank if last_wave_rank != "-" else best_rank)
+	rk_val = rk_val if rk_val in ["S", "A", "B", "C", "-"] else "-"
+	var dirty := max_combo > best_combo or st_val > best_streak or w_val > best_wave
+	best_combo = maxi(best_combo, max_combo)
+	best_streak = maxi(best_streak, st_val)
+	best_wave = maxi(best_wave, w_val)
+	if s_val > 0:
+		top_runs.append({"score": s_val, "wave": w_val, "streak": st_val, "rank": rk_val})
+		_sort_and_cap_top_runs()
+		dirty = true
+	if not top_runs.is_empty() and int(top_runs[0]["score"]) >= best_score:
+		best_score = int(top_runs[0]["score"])
+		best_rank = str(top_runs[0]["rank"])
+	elif s_val > best_score:
+		best_score = s_val
+		best_rank = rk_val
+		dirty = true
+	if dirty:
+		_save_records()
 
 func has_hokage_seal() -> bool:
 	return lv >= 3
@@ -306,23 +395,35 @@ func format_records_summary(mode: String, rnk: String = "") -> String:
 	var use_rnk := rnk if rnk != "" else (last_wave_rank if last_wave_rank != "-" else best_rank)
 	var b_combo := maxi(best_combo, max_combo)
 	var b_streak := maxi(best_streak, parry_streak)
+	var header := ""
 	if mode == "victory":
 		var w_lv := enemies.wave_level if enemies else 1
-		if en:
-			return "Wave %d | Rank %s | %d pts (Best: %d)\nBest Combo: x%d  |  Best Streak: x%d" % [w_lv, use_rnk, score, best_score, b_combo, b_streak]
-		return "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [w_lv, use_rnk, score, best_score, b_combo, b_streak]
-	if mode == "defeat":
-		if en:
-			return "Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" % [score, best_score, best_rank, b_combo, b_streak]
-		return "Điểm hiện tại: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [score, best_score, best_rank, b_combo, b_streak]
-	if mode == "pause":
-		if en:
-			return "Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" % [score, best_score, best_rank, b_combo, b_streak]
-		return "Điểm: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [score, best_score, best_rank, b_combo, b_streak]
-	var loc := city.location_name if city else ""
-	if en:
-		return "%s  •  Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" % [loc, best_score, best_rank, b_combo, b_streak]
-	return "%s  •  Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d" % [loc, best_score, best_rank, b_combo, b_streak]
+		header = ("Wave %d | Rank %s | %d pts (Best: %d)\nBest Combo: x%d  |  Best Streak: x%d" if en else "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [w_lv, use_rnk, score, best_score, b_combo, b_streak]
+	elif mode == "defeat":
+		header = ("Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" if en else "Điểm hiện tại: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [score, best_score, best_rank, b_combo, b_streak]
+	elif mode == "pause":
+		header = ("Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" if en else "Điểm: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [score, best_score, best_rank, b_combo, b_streak]
+	else:
+		var loc := city.location_name if city else ""
+		header = ("%s  •  Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" if en else "%s  •  Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [loc, best_score, best_rank, b_combo, b_streak]
+	var hof_hdr := pause_menu.tr_loc("MENU_HOF_HDR", "Top 3 Hall of Fame:" if en else "Bảng Vàng Top 3:") if pause_menu else ("Top 3 Hall of Fame:" if en else "Bảng Vàng Top 3:")
+	var hof_lines: PackedStringArray = [hof_hdr]
+	if top_runs.is_empty():
+		var empty_txt := pause_menu.tr_loc("MENU_HOF_EMPTY", "No recorded runs yet" if en else "Chưa có lượt chơi nào") if pause_menu else ("No recorded runs yet" if en else "Chưa có lượt chơi nào")
+		hof_lines.append(empty_txt)
+	else:
+		var row_fb := "#%d  %d pts · Wave %d · Streak x%d (%s)" if en else "#%d  %dđ · Đợt %d · Chuỗi x%d (%s)"
+		var row_fmt := pause_menu.tr_loc("MENU_HOF_ROW", row_fb) if pause_menu else row_fb
+		for i in mini(3, top_runs.size()):
+			var tr_item: Dictionary = top_runs[i]
+			hof_lines.append(row_fmt % [
+				i + 1,
+				int(tr_item.get("score", 0)),
+				int(tr_item.get("wave", 1)),
+				int(tr_item.get("streak", 0)),
+				str(tr_item.get("rank", "-")),
+			])
+	return "%s\n%s" % [header, "\n".join(hof_lines)]
 
 func _compute_wave_rank(sec: float, dmg_taken: float, m_combo: int) -> String:
 	if sec <= 90.0 and dmg_taken <= 40.0 and m_combo >= 6:
@@ -439,15 +540,7 @@ func _connect_gameplay_signals() -> void:
 			last_wave_rank = rnk
 			score += 400 if rnk == "S" else (250 if rnk == "A" else 120)
 			var w_lv := enemies.wave_level if enemies else 1
-			var rec_dirty := max_combo > best_combo or parry_streak > best_streak or w_lv > best_wave
-			best_combo = maxi(best_combo, max_combo)
-			best_streak = maxi(best_streak, parry_streak)
-			best_wave = maxi(best_wave, w_lv)
-			if score > best_score:
-				best_score = score; best_rank = rnk
-				rec_dirty = true
-			if rec_dirty:
-				_save_records()
+			_record_run(score, w_lv, maxi(parry_streak, run_best_streak), rnk)
 			missions.show_toast(("WAVE %d CLEARED! Rank %s | %d pts" if lang_code == "en" else "DỌN SẠCH ĐỢT %d! Rank %s | %d điểm") % [enemies.wave_level, rnk, score], Color(0.45, 1.0, 0.65))
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
 				pause_menu.show_screen("victory", format_records_summary("victory", rnk))
@@ -480,7 +573,7 @@ func _connect_gameplay_signals() -> void:
 		if missions:
 			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
 		if sfx:
-			sfx.play("rasengan_burst", 0.02, -3.0)
+			sfx.play("phase2_roar", 0.03, -2.5)
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
@@ -489,6 +582,7 @@ func _connect_gameplay_signals() -> void:
 			parry_window_t = 0.0
 			invuln_t = 0.35
 			parry_streak = (parry_streak + 1) if parry_streak_t > 0.0 else 1
+			run_best_streak = maxi(run_best_streak, parry_streak)
 			parry_streak_t = PARRY_STREAK_WINDOW
 			if parry_streak > best_streak:
 				best_streak = parry_streak
@@ -521,6 +615,8 @@ func _connect_gameplay_signals() -> void:
 		cam_shake = maxf(cam_shake, 0.22)
 		hurt_vel = Vector3(kdir.x, 0.0, kdir.y) * (2.5 if is_blocking else 6.0)
 		if hp <= 0.0:
+			_record_run(score, enemies.wave_level if enemies else 1, maxi(parry_streak, run_best_streak), last_wave_rank)
+			run_best_streak = 0
 			hp = max_hp; ck = max_ck
 			if hero: hero.trigger_action("Knockdown")
 			missions.show_toast("Respawned at start!" if lang_code == "en" else "Hồi phục tại điểm xuất phát!", Color(1.0, 0.45, 0.42))
@@ -811,10 +907,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				cam_zoom = clampf(cam_zoom, 0.55, 2.2)
 		elif event.keycode == KEY_F5:
+			if score > 0:
+				_record_run()
 			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_dist_smooth = 24.0; cam_pitch = 0.56
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
-			parry_streak = 0; parry_streak_t = 0.0
+			parry_streak = 0; parry_streak_t = 0.0; run_best_streak = 0
+			score = 0; combo_hits = 0; combo_decay_t = 0.0; max_combo = 0; last_wave_rank = "-"
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
 			_clear_clones()
@@ -1318,6 +1417,20 @@ func _capture() -> void:
 	var lang_env := OS.get_environment("HERO_LANG")
 	if lang_env != "" and pause_menu:
 		pause_menu.set_language(lang_env)
+	var pose_env := OS.get_environment("HERO_POSE")
+	if pose_env == "sprint9_hof":
+		lv = 3; exp_cur = 60; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 110.0; score = 2640; combo_hits = 12; max_combo = 14
+		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		if enemies:
+			enemies.wave_level = 3
+			if missions:
+				missions.set_wave_modifier(3, enemies.get_wave_modifier())
+		top_runs = [
+			{"score": 2640, "wave": 3, "streak": 4, "rank": "S"},
+			{"score": 2180, "wave": 2, "streak": 3, "rank": "A"},
+			{"score": 1490, "wave": 1, "streak": 2, "rank": "S"},
+		]
 	var ui_env := OS.get_environment("HERO_UI_SCREEN")
 	if ui_env != "":
 		for _w in 8:
@@ -1328,7 +1441,6 @@ func _capture() -> void:
 			pause_menu.show_screen(ui_env, format_records_summary(ui_env, "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	var pose_env := OS.get_environment("HERO_POSE")
 	if pose_env in ["rasengan", "slide", "attack3"]:
 		for _w in 14:
 			await get_tree().process_frame

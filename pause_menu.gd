@@ -45,7 +45,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(390, 0)
+	panel.custom_minimum_size = Vector2(410, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.08, 0.10, 0.15, 0.94)
 	st.border_color = Color(0.96, 0.62, 0.22, 0.85)
@@ -68,6 +68,8 @@ func _build_ui() -> void:
 
 	sub_lbl = Label.new()
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_lbl.custom_minimum_size = Vector2(368, 0)
 	sub_lbl.add_theme_font_size_override("font_size", 13)
 	sub_lbl.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
 	sub_lbl.visible = false

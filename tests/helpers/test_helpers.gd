@@ -19,6 +19,7 @@ static func quit_clean(tree: SceneTree, root_node: Node, code: int = 0) -> void:
 		if root_node.get("sfx") != null:
 			root_node.sfx.cleanup()
 		root_node.queue_free()
-		await tree.create_timer(0.12).timeout
+		await tree.create_timer(0.25).timeout
+		await tree.process_frame
 		await tree.process_frame
 	tree.quit(code)

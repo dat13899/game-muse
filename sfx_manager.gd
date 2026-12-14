@@ -33,11 +33,17 @@ func _exit_tree() -> void:
 func cleanup() -> void:
 	for p in players:
 		if is_instance_valid(p):
+			p.stream_paused = false
 			p.stop()
 			p.stream = null
+			p.queue_free()
+	players.clear()
 	if is_instance_valid(bgm_player):
+		bgm_player.stream_paused = false
 		bgm_player.stop()
 		bgm_player.stream = null
+		bgm_player.queue_free()
+	bgm_player = null
 	sounds.clear()
 
 func toggle_mute() -> bool:
@@ -143,6 +149,12 @@ func _build_all_sounds() -> void:
 	sounds["mission_done"] = _gen(0.55, func(t: float, u: float, _n: float, _lp: float) -> float:
 		var f: float = 523.25 if u < 0.24 else (659.25 if u < 0.48 else (783.99 if u < 0.72 else 1046.5))
 		return (sin(TAU * f * t) + 0.28 * sin(TAU * f * 2.0 * t)) * (1.0 - 0.65 * u) * 0.48)
+	sounds["phase2_roar"] = _gen(0.72, func(t: float, u: float, n: float, lp: float) -> float:
+		var roar_f: float = lerpf(145.0, 50.0, u)
+		var sweep: float = (sin(TAU * roar_f * t) * 0.52 + sin(TAU * roar_f * 1.5 * t) * 0.25 + lp * 0.42 + n * 0.14) * exp(-u * 2.6) * sin(minf(1.0, u * 10.0) * PI * 0.5)
+		var gong_env: float = exp(-u * 2.9) * sin(minf(1.0, u * 24.0) * PI * 0.5)
+		var gong: float = (sin(TAU * 196.0 * t) * 0.45 + sin(TAU * 294.0 * t) * 0.30 + sin(TAU * 412.0 * t) * 0.22 + sin(TAU * 587.0 * t) * 0.15) * gong_env
+		return (sweep * 0.65 + gong * 0.55) * 0.85)
 
 func _build_bgm_loop() -> void:
 	# 8-second seamless D-minor pentatonic ninja lo-fi ambient loop

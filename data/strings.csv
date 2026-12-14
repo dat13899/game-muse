@@ -41,3 +41,6 @@ TOAST_STANCE_BREAK,PHÁ THẾ! x1.5 ST,STANCE BROKEN! x1.5 DMG
 HUD_STANCE_BROKEN,PHÁ THẾ! x1.5 ST (%.1fs),STANCE BROKEN! x1.5 DMG (%.1fs)
 HUD_PARRY_STREAK,Phản đòn x%d · %.1fs,Parry x%d · %.1fs
 TOAST_BOSS_PHASE2,BOSS PHA 2: CUỒNG NỘ!,BOSS PHASE 2: HOKAGE FURY!
+MENU_HOF_HDR,Bảng Vàng Top 3:,Top 3 Hall of Fame:
+MENU_HOF_ROW,#%d  %dđ · Đợt %d · Chuỗi x%d (%s),#%d  %d pts · Wave %d · Streak x%d (%s)
+MENU_HOF_EMPTY,Chưa có lượt chơi nào,No recorded runs yet
