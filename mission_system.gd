@@ -1455,6 +1455,8 @@ func set_legend_hovered(active: bool) -> void:
 	if legend_hovered == active:
 		return
 	legend_hovered = active
+	if is_instance_valid(minimap_legend):
+		minimap_legend.modulate = Color(1.18, 1.18, 1.18) if legend_hovered else Color.WHITE
 	_refresh_tracker()
 
 func _on_minimap_legend_mouse_entered() -> void:

@@ -2022,5 +2022,39 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 
+	# 33. Sprint 38: 10-Hit Combo Milestone, Wave-Start Filter Reset & Legend Hover Tint E2E
+	m.pause_menu.set_language("en")
+	m.combo_hits = 8; m.max_combo = 8; m.ck = 40.0; m.score = 50; m.best_score = 50
+	m.missions.toast_label.text = ""
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 20.0, false)
+	if not Helpers.check(self, m.combo_hits == 9 and is_equal_approx(m.ck, 40.0) and m.missions.toast_label.text == "", "E2E Combo x9 must not trigger milestone"): return
+	var pre_s38: int = m.score
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 20.0, false)
+	var exp_h38: int = int(roundf(float(20 * mini(5, 1 + int(10 / 4))) * m._wave_score_mult()))
+	if not Helpers.check(self, m.combo_hits == 10 and is_equal_approx(m.ck, 48.0) and m.score == pre_s38 + exp_h38 + 120 and m.missions.toast_label.text == "COMBO x10! (+8 CK / +120 pts)", "E2E Combo x10 via enemy_damaged must grant +8 CK, +120 pts, and EN toast"): return
+	m.missions.toast_label.text = ""
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 20.0, false)
+	if not Helpers.check(self, m.combo_hits == 11 and is_equal_approx(m.ck, 48.0) and m.missions.toast_label.text == "", "E2E Combo x11 must not trigger milestone"): return
+	m.pause_menu.set_language("vi")
+	m.combo_hits = 19; m.ck = 60.0
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 20.0, true)
+	if not Helpers.check(self, m.combo_hits == 20 and is_equal_approx(m.ck, 68.0) and m.missions.toast_label.text == "LIÊN HOÀN x20! (+8 CK / +120 điểm)", "E2E Combo x20 VI must grant +8 CK and VI toast"): return
+
+	m.missions.set_radar_filter("boss", false)
+	m._start_wave(2)
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all", "E2E _start_wave(2) must reset radar_filter to 'all'"): return
+
+	m.missions.minimap_legend.mouse_entered.emit()
+	await process_frame
+	if not Helpers.check(self, m.missions.minimap_legend.modulate.is_equal_approx(Color(1.18, 1.18, 1.18)), "E2E mouse_entered on minimap_legend must brighten modulate"): return
+	m.missions.minimap_legend.mouse_exited.emit()
+	await process_frame
+	if not Helpers.check(self, m.missions.minimap_legend.modulate.is_equal_approx(Color.WHITE), "E2E mouse_exited on minimap_legend must restore Color.WHITE"): return
+	m.missions.minimap_legend.mouse_entered.emit()
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.combo_hits == 0 and m.missions.minimap_legend.modulate.is_equal_approx(Color.WHITE), "E2E KEY_F5 must reset combo_hits=0 and restore minimap_legend Color.WHITE"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

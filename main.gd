@@ -629,9 +629,38 @@ func _start_wave(next_wave: int = -1) -> void:
 	wave_start_ms = Time.get_ticks_msec()
 	wave_dmg_taken = 0.0
 	if missions:
+		missions.reset_radar_filter(false)
 		missions.set_enemy_counts(0, enemies.total_enemies)
 		missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
 		_ping_boss_spawns(true)
+
+func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
+	hitstop_t = 0.055 if heavy else 0.028
+	cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
+	combo_hits += 1
+	combo_decay_t = 3.5
+	max_combo = maxi(max_combo, combo_hits)
+	best_combo = maxi(best_combo, max_combo)
+	score += int(roundf(float(int(roundf(dmg)) * mini(5, 1 + int(combo_hits / 4))) * _wave_score_mult()))
+	best_score = maxi(best_score, score)
+	if sfx:
+		sfx.play("hit", 0.08, -5.0)
+	if vfx:
+		var col := Color(1.0, 0.42, 0.16) if heavy else Color(1.0, 0.92, 0.38)
+		vfx.spawn_damage_num(pos, "%d%s" % [int(roundf(dmg)), "!" if heavy else ""], col, 1.25 if heavy else 1.0)
+	if combo_hits >= 10 and combo_hits % 10 == 0:
+		ck = minf(max_ck, ck + 8.0)
+		score += 120
+		best_score = maxi(best_score, score)
+		if sfx:
+			sfx.play("pickup", 0.04, -6.0, 1.18)
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.2, 0.0), Color(1.0, 0.85, 0.25), 2.4, 0.35)
+			vfx.spawn_damage_num(char_pos + Vector3(0.0, 2.2, 0.0), "COMBO x%d! +8 CK" % combo_hits, Color(1.0, 0.88, 0.28), 1.3)
+		if missions:
+			var fb := "COMBO x%d! (+8 CK / +120 pts)" if lang_code == "en" else "LIÊN HOÀN x%d! (+8 CK / +120 điểm)"
+			var msg := (pause_menu.tr_loc("TOAST_COMBO_MILESTONE", fb) % combo_hits) if pause_menu else (fb % combo_hits)
+			missions.show_toast(msg, Color(1.0, 0.88, 0.28))
 
 func _connect_gameplay_signals() -> void:
 	pause_menu.new_wave_requested.connect(func():
@@ -732,19 +761,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.03, -10.0, 1.18 if active else 0.88)
 	)
 	missions.drone_jump_requested.connect(jump_drone_to_waypoint)
-	enemies.enemy_damaged.connect(func(pos, dmg, heavy):
-		hitstop_t = 0.055 if heavy else 0.028
-		cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
-		combo_hits += 1
-		combo_decay_t = 3.5
-		max_combo = maxi(max_combo, combo_hits)
-		best_combo = maxi(best_combo, max_combo)
-		score += int(roundf(float(int(roundf(dmg)) * mini(5, 1 + int(combo_hits / 4))) * _wave_score_mult()))
-		sfx.play("hit", 0.08, -5.0)
-		if vfx:
-			var col := Color(1.0, 0.42, 0.16) if heavy else Color(1.0, 0.92, 0.38)
-			vfx.spawn_damage_num(pos, "%d%s" % [int(roundf(dmg)), "!" if heavy else ""], col, 1.25 if heavy else 1.0)
-	)
+	enemies.enemy_damaged.connect(_on_hit_landed)
 	enemies.enemy_defeated.connect(func(done, total, pos, is_boss):
 		missions.set_enemy_counts(done, total)
 		score += int(roundf(float(250 if is_boss else 100) * _wave_score_mult()))
@@ -2906,6 +2923,30 @@ func _capture() -> void:
 			if missions.minimap_widget:
 				(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
 		for _w2 in 12:
+			await get_tree().process_frame
+	elif pose_env == "sprint38_combo_milestone":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.36
+		cam_zoom = 0.62
+		cam_dist_smooth = 24.0 * cam_zoom
+		hp = 92.0; ck = 82.0; score = 1240; combo_hits = 9; combo_decay_t = 3.5; max_combo = 9
+		best_score = 8120; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		cam_yaw = -0.35
+		cam_yaw_smooth = -0.35
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c38 := cos(cam_pitch) * cam_dist_smooth
+		var v_c38 := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c38, v_c38, cos(cam_yaw) * h_c38)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 12:
+			await get_tree().process_frame
+		if hero:
+			hero.trigger_action("Attack3")
+		_on_hit_landed(char_pos + Vector3(facing_dir.x * 2.2, 0.9, facing_dir.y * 2.2), 28.0, true)
+		for _w2 in 4:
 			await get_tree().process_frame
 	else:
 		for i in 25:

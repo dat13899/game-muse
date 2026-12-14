@@ -1397,6 +1397,35 @@ func _test_unit(m: Node) -> void:
 		m.enemies.enemies[i_e37]["dead"] = sv_dead37[i_e37]
 	m.missions.reset_radar_filter()
 
+	# Sprint 38: 10-Hit Combo Milestone, Wave-Start Filter Reset & Legend Hover Tint
+	m.pause_menu.set_language("en")
+	m.enemies.respawn_wave(1)
+	m.combo_hits = 8; m.max_combo = 8; m.ck = 50.0; m.score = 100; m.best_score = 100
+	m.missions.toast_label.text = ""
+	m._on_hit_landed(Vector3.ZERO, 20.0, false)
+	if not Helpers.check(self, m.combo_hits == 9 and is_equal_approx(m.ck, 50.0) and m.missions.toast_label.text == "", "Combo x9 must NOT trigger 10-hit milestone"): return
+	var pre_10_score: int = m.score
+	m._on_hit_landed(Vector3.ZERO, 20.0, false)
+	var exp_hit10: int = int(roundf(float(20 * mini(5, 1 + int(10 / 4))) * m._wave_score_mult()))
+	if not Helpers.check(self, m.combo_hits == 10 and is_equal_approx(m.ck, 58.0) and m.score == pre_10_score + exp_hit10 + 120 and m.best_score == m.score and m.missions.toast_label.text == "COMBO x10! (+8 CK / +120 pts)", "Combo x10 must grant +8 CK, +120 bonus pts, update best_score, and show EN toast"): return
+	m.missions.toast_label.text = ""
+	m._on_hit_landed(Vector3.ZERO, 20.0, false)
+	if not Helpers.check(self, m.combo_hits == 11 and is_equal_approx(m.ck, 58.0) and m.missions.toast_label.text == "", "Combo x11 must NOT trigger 10-hit milestone"): return
+	m.pause_menu.set_language("vi")
+	m.combo_hits = 19; m.ck = m.max_ck - 3.0
+	m._on_hit_landed(Vector3.ZERO, 20.0, true)
+	if not Helpers.check(self, m.combo_hits == 20 and is_equal_approx(m.ck, m.max_ck) and m.missions.toast_label.text == "LIÊN HOÀN x20! (+8 CK / +120 điểm)", "Combo x20 VI must clamp CK to max_ck and show VI toast"): return
+	m.combo_hits = 0; m.max_combo = 0; m.score = 0
+
+	m.missions.set_radar_filter("boss", false)
+	m._start_wave(2)
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all", "_start_wave() must reset radar_filter to 'all'"): return
+
+	m.missions.set_legend_hovered(true)
+	if not Helpers.check(self, m.missions.minimap_legend.modulate.is_equal_approx(Color(1.18, 1.18, 1.18)), "legend_hovered=true must brighten minimap_legend modulate"): return
+	m.missions.clear_card_hover()
+	if not Helpers.check(self, m.missions.minimap_legend.modulate.is_equal_approx(Color.WHITE), "clear_card_hover() must restore minimap_legend modulate to Color.WHITE"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
