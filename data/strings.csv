@@ -21,3 +21,8 @@ SKILL_CLONES,Phân thân,Clones
 SKILL_DASH,Lướt,Dash
 SKILL_READY,Sẵn,Ready
 SKILL_LOW_CK,Thiếu,Low CK
+MENU_MAP_NO_PY,Không tìm thấy fetch_osm_map.py (chỉ dùng khi chạy từ source),fetch_osm_map.py not found (source runs only)
+MENU_MAP_LOADING,Đang tải bản đồ %s...,Loading map %s...
+MENU_MAP_ERR,Lỗi tải OSM (kiểm tra mạng hoặc dùng switch_map.bat),OSM download error (check network or run switch_map.bat)
+HUD_INTERSECTION,Ngã tư %s #%d,Intersection %s #%d
+TOAST_ORB,Hấp thụ Ngọc: +12 HP / +20 CK,Chakra Orb: +12 HP / +20 CK

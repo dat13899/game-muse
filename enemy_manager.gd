@@ -7,11 +7,15 @@ const HeroController = preload("res://hero_controller.gd")
 signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
 signal player_hit(dmg: float, knock_dir: Vector2)
+signal orb_collected(pos: Vector3)
+
+const MAX_ORBS := 16
 
 var city: CityBuilder
 var world_root: Node3D
 var enemies: Array = []
 var enemy_shurikens: Array = []
+var orbs: Array = []
 var total_enemies := 0
 var defeated_count := 0
 var wave_level := 1
@@ -35,6 +39,7 @@ func respawn_wave(next_wave: int = -1) -> void:
 		if is_instance_valid(s["node"]):
 			s["node"].queue_free()
 	enemy_shurikens.clear()
+	clear_orbs()
 	defeated_count = 0
 	if boss_ring:
 		boss_ring.visible = false
@@ -206,8 +211,72 @@ func _recolor_rogue(node: Node, is_boss: bool) -> void:
 	for ch in node.get_children():
 		_recolor_rogue(ch, is_boss)
 
+func clear_orbs() -> void:
+	for o in orbs:
+		var n: Node3D = o["node"]
+		if is_instance_valid(n):
+			n.queue_free()
+	orbs.clear()
+
+func spawn_orb(pos: Vector3) -> void:
+	if not world_root:
+		return
+	while orbs.size() >= MAX_ORBS:
+		var old: Dictionary = orbs.pop_front()
+		var old_n: Node3D = old["node"]
+		if is_instance_valid(old_n):
+			old_n.queue_free()
+	var m := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.24; sm.height = 0.48; sm.radial_segments = 6; sm.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.28, 1.0, 0.72)
+	mat.emission_enabled = true
+	mat.emission = Color(0.22, 0.96, 0.68)
+	mat.emission_energy_multiplier = 2.2
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat
+	m.mesh = sm
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var base_p := Vector3(pos.x, pos.y + 0.75, pos.z)
+	m.position = base_p
+	world_root.add_child(m)
+	orbs.append({"node": m, "base_pos": base_p, "phase": randf() * TAU, "life": 35.0})
+
+func _update_orbs(dt: float, player_pos: Vector3) -> void:
+	var target: Vector3 = player_pos + Vector3(0.0, 0.75, 0.0)
+	for i in range(orbs.size() - 1, -1, -1):
+		var o: Dictionary = orbs[i]
+		var n: MeshInstance3D = o["node"]
+		if not is_instance_valid(n):
+			orbs.remove_at(i)
+			continue
+		var life: float = float(o["life"]) - dt
+		if life <= 0.0:
+			n.queue_free()
+			orbs.remove_at(i)
+			continue
+		o["life"] = life
+		var phase: float = float(o["phase"]) + dt * 3.8
+		o["phase"] = phase
+		n.rotation.y += dt * 2.8
+		n.rotation.x += dt * 1.1
+		var base_p: Vector3 = o["base_pos"]
+		var d: float = base_p.distance_to(target)
+		if d <= 3.5:
+			base_p = base_p.move_toward(target, maxf(7.5, (4.0 - d) * 4.5) * dt)
+			o["base_pos"] = base_p
+			d = base_p.distance_to(target)
+		n.position = base_p + Vector3(0.0, sin(phase) * 0.14, 0.0)
+		if d < 1.4:
+			var collect_pos: Vector3 = n.position
+			n.queue_free()
+			orbs.remove_at(i)
+			orb_collected.emit(collect_pos)
+
 func update_enemies(dt: float, player_pos: Vector3) -> void:
 	_update_shurikens(dt, player_pos)
+	_update_orbs(dt, player_pos)
 	var p_xz := Vector2(player_pos.x, player_pos.z)
 	var boss_aoe_active := false
 	for e in enemies:
@@ -464,6 +533,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["hp_root"].visible = false
 		hc.trigger_action("Knockdown")
 		defeated_count += 1
+		spawn_orb(e["pos"])
 		enemy_defeated.emit(defeated_count, total_enemies, e["pos"], e["is_boss"])
 	else:
 		e["state"] = "stagger"

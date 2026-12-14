@@ -17,6 +17,9 @@ var lang_btn: Button
 var lang_code := "vi"
 var loc_table: Dictionary = {}
 var cur_mode_str := "pause"
+var status_key := ""
+var status_fallback := ""
+var status_arg := ""
 var sens_lbl: Label
 var map_hdr: Label
 var quit_btn: Button
@@ -182,6 +185,8 @@ func set_language(code: String) -> void:
 		map_hdr.text = tr_loc("MENU_MAP_HDR", "Đổi khu vực bản đồ OSM:")
 	if quit_btn:
 		quit_btn.text = tr_loc("MENU_QUIT", "Thoát Game")
+	if status_key != "" and status_lbl and status_lbl.visible:
+		_set_map_status(status_key, status_fallback, status_arg)
 	_apply_mode_texts(cur_mode_str, sub_lbl.text if sub_lbl else "")
 	language_changed.emit(lang_code)
 
@@ -224,14 +229,21 @@ func show_screen(mode: String, summary: String = "") -> void:
 	_apply_mode_texts(mode, summary)
 	toggle_open(true)
 
+func _set_map_status(key: String, fallback: String, arg: String = "") -> void:
+	status_key = key
+	status_fallback = fallback
+	status_arg = arg
+	if status_lbl:
+		var fmt := tr_loc(key, fallback)
+		status_lbl.text = (fmt % arg) if arg != "" else fmt
+		status_lbl.visible = true
+
 func _on_switch_map(coords: String, area: String, mname: String) -> void:
 	var py_script := ProjectSettings.globalize_path("res://tools/fetch_osm_map.py")
 	if not FileAccess.file_exists("res://tools/fetch_osm_map.py"):
-		status_lbl.text = "Không tìm thấy fetch_osm_map.py (chỉ dùng khi chạy từ source)"
-		status_lbl.visible = true
+		_set_map_status("MENU_MAP_NO_PY", "Không tìm thấy fetch_osm_map.py (chỉ dùng khi chạy từ source)")
 		return
-	status_lbl.text = "Đang tải bản đồ %s..." % mname
-	status_lbl.visible = true
+	_set_map_status("MENU_MAP_LOADING", "Đang tải bản đồ %s...", mname)
 	await get_tree().process_frame
 	var out: Array = []
 	var code := OS.execute("python", [py_script, "--url", coords, "--area-km2", area, "--name", mname], out, true)
@@ -239,4 +251,4 @@ func _on_switch_map(coords: String, area: String, mname: String) -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene()
 	else:
-		status_lbl.text = "Lỗi tải OSM (kiểm tra mạng hoặc dùng switch_map.bat)"
+		_set_map_status("MENU_MAP_ERR", "Lỗi tải OSM (kiểm tra mạng hoặc dùng switch_map.bat)")

@@ -238,7 +238,8 @@ func _connect_gameplay_signals() -> void:
 	)
 	pause_menu.language_changed.connect(func(code: String):
 		_apply_language(code)
-		_save_records()
+		if not is_capture_mode:
+			_save_records()
 	)
 	missions.scroll_collected.connect(func(_c, _t, p):
 		hp = minf(max_hp, hp + 15.0)
@@ -319,6 +320,18 @@ func _connect_gameplay_signals() -> void:
 				pause_menu.show_screen("defeat", ("Score: %d | Best: %d (%s)" if lang_code == "en" else "Điểm hiện tại: %d | Kỷ lục: %d (%s)") % [score, best_score, best_rank])
 		elif hero and not is_blocking:
 			hero.trigger_action("Hit_Stagger")
+	)
+	enemies.orb_collected.connect(func(pos: Vector3):
+		hp = minf(max_hp, hp + 12.0)
+		ck = minf(max_ck, ck + 20.0)
+		if sfx:
+			sfx.play("pickup", 0.04, -5.0)
+		if vfx:
+			vfx.spawn_shockwave(pos - Vector3(0.0, 0.65, 0.0), Color(0.28, 0.98, 0.72), 1.8, 0.30)
+			vfx.spawn_damage_num(pos, "+12 HP / +20 CK", Color(0.38, 1.0, 0.75), 0.92)
+		if missions:
+			var msg := pause_menu.tr_loc("TOAST_ORB", "Chakra Orb: +12 HP / +20 CK" if lang_code == "en" else "Hấp thụ Ngọc: +12 HP / +20 CK") if pause_menu else ("Chakra Orb: +12 HP / +20 CK" if lang_code == "en" else "Hấp thụ Ngọc: +12 HP / +20 CK")
+			missions.show_toast(msg, Color(0.38, 1.0, 0.75))
 	)
 
 func _ensure_clear_spawn() -> void:
@@ -584,6 +597,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
 			_clear_clones()
+			if enemies: enemies.clear_orbs()
 			_ensure_clear_spawn()
 		elif event.keycode == KEY_SPACE and cam_mode == 0:
 			if is_grounded or is_climbing:
@@ -651,7 +665,7 @@ func _process(delta: float) -> void:
 			if OS.get_environment("HERO_SHOW_HUD") != "":
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true)
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env == "parry_orb")
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -1070,6 +1084,20 @@ func _capture() -> void:
 		elif pose_env == "attack3":
 			hero.trigger_action("Attack_3")
 		for i in 12:
+			await get_tree().process_frame
+	elif pose_env == "parry_orb":
+		cam_zoom = 0.54
+		hp = 82.0; ck = 65.0; score = 480; combo_hits = 6
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies:
+			enemies.spawn_orb(char_pos + Vector3(2.25, 0.0, 1.35))
+		if vfx:
+			vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.55)
+			vfx.spawn_damage_num(char_pos, "PARRY! +15 CK", Color(1.0, 0.9, 0.3), 1.15)
+		if missions:
+			missions.show_toast("Chakra Orb: +12 HP / +20 CK", Color(0.38, 1.0, 0.75))
+		for i in 5:
 			await get_tree().process_frame
 	else:
 		for i in 25:

@@ -2,12 +2,15 @@ extends SceneTree
 ## Persistent headless integration test suite for Millbrook Hokage 3D.
 
 func _init() -> void:
+	create_timer(15.0).timeout.connect(func(): push_error("TEST_TIMEOUT"); quit(1))
 	var m: Node = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	call_deferred("_run_suite", m)
 
 func _run_suite(m: Node) -> void:
 	await process_frame
+	if m.pause_menu.lang_code != "vi":
+		m.pause_menu.set_language("vi")
 
 	# 1. City, Minimap, Traffic & Ichiraku Ramen
 	assert(m.city.minimap_tex != null, "Minimap texture missing")
@@ -33,6 +36,7 @@ func _run_suite(m: Node) -> void:
 	assert(m.enemies.check_projectile_hit(ep + Vector3(0, 0.9, 0.2), 0.95, 24.0))
 	assert(m.enemies.apply_aoe_hit(ep, 3.2, 60.0, 12.0, true) >= 1)
 	assert(e0["dead"], "Enemy should be defeated")
+	assert(m.enemies.orbs.size() >= 1, "Defeated enemy should drop an orb")
 
 	var boss_list: Array = m.enemies.enemies.filter(func(x): return x["is_boss"])
 	assert(not boss_list.is_empty(), "Boss missing")
@@ -72,13 +76,29 @@ func _run_suite(m: Node) -> void:
 	assert(m.city.ramen_label.text == "Ichiraku Ramen (Heal HP/CK)", "City 3D ramen label EN mismatch")
 	var b_info_en: Dictionary = m.enemies.get_active_boss_info(boss_list[0]["pos"])
 	assert("Boss" in str(b_info_en["name"]) and "Boss" in boss_list[0]["tag"].text, "Enemy 3D Boss EN mismatch")
+	m.pause_menu._set_map_status("MENU_MAP_NO_PY", "")
+	assert("fetch_osm_map.py not found" in m.pause_menu.status_lbl.text, "PauseMenu map status EN mismatch")
+	assert("Loading map" in m.pause_menu.tr_loc("MENU_MAP_LOADING", "") and "OSM download error" in m.pause_menu.tr_loc("MENU_MAP_ERR", ""), "PauseMenu map strings EN missing")
 	m.lang_code = "vi"
 	m._load_records()
 	assert(m.lang_code == "en", "Language EN persistence across _save_records/_load_records failed")
 	m.pause_menu.lang_btn.pressed.emit()
 	assert(m.lang_code == "vi" and m.pause_menu.lang_code == "vi" and m.rpg_hud.lang_code == "vi" and m.missions.lang_code == "vi", "VI propagation failed")
+	assert("Không tìm thấy fetch_osm_map.py" in m.pause_menu.status_lbl.text, "PauseMenu live VI status refresh failed")
+	m.pause_menu.status_lbl.visible = false; m.pause_menu.status_key = ""
 	assert("NHIỆM VỤ HOKAGE" in m.missions.mission_label.text and "[Click] Đánh" in m.rpg_hud.skill_slots["melee"]["top"].text, "HUD/Mission VI restore failed")
 	assert(m.city.ramen_label.text == "Ichiraku Ramen (Hồi HP/CK)" and "Thủ Lĩnh" in boss_list[0]["tag"].text, "3D VI restore failed")
+
+	# 6b. Mission fallback landmark 3D label VI/EN sync
+	var fb_node: Node3D = m.missions._create_landmark_beacon(m.char_pos + Vector3(20.0, 0.0, 0.0), m.missions._fallback_landmark_name(9))
+	var fb_entry := {"name": m.missions._fallback_landmark_name(9), "pos": m.char_pos + Vector3(20.0, 0.0, 0.0), "node": fb_node, "done": false, "is_fallback": true, "fallback_idx": 9}
+	m.missions.landmark_goals.append(fb_entry)
+	m.missions.set_language("en")
+	assert("Intersection" in str(fb_entry["name"]) and "Intersection" in (fb_node.get_child(2) as Label3D).text, "Fallback landmark 3D EN failed")
+	m.missions.set_language("vi")
+	assert("Ngã tư" in str(fb_entry["name"]) and "Ngã tư" in (fb_node.get_child(2) as Label3D).text, "Fallback landmark 3D VI failed")
+	m.missions.landmark_goals.pop_back()
+	fb_node.queue_free()
 
 	# 7. Perfect Parry (negates damage, +15 CK, staggers nearby enemies)
 	var alive_list: Array = m.enemies.enemies.filter(func(x): return not x["dead"])
@@ -94,8 +114,26 @@ func _run_suite(m: Node) -> void:
 	assert(parry_e["state"] == "stagger" and parry_e["hp"] < prev_e_hp, "Perfect Parry should stagger and damage nearby attacker")
 	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0
 
+	# 8. Magnetic HP/Chakra Orb magnet attraction, pickup heal & cap
+	m.enemies.clear_orbs()
+	m.enemies.spawn_orb(m.char_pos + Vector3(2.8, 0.0, 0.0))
+	assert(m.enemies.orbs.size() == 1, "Orb spawn failed")
+	var d_before: float = (m.enemies.orbs[0]["base_pos"] as Vector3).distance_to(m.char_pos + Vector3(0.0, 0.75, 0.0))
+	m.hp = 50.0; m.ck = 40.0
+	m.enemies.update_enemies(0.05, m.char_pos)
+	assert(m.enemies.orbs.size() == 1, "Orb collected too early before reaching 1.4m")
+	var d_after: float = (m.enemies.orbs[0]["base_pos"] as Vector3).distance_to(m.char_pos + Vector3(0.0, 0.75, 0.0))
+	assert(d_after < d_before, "Orb did not magnetize toward Naruto")
+	for _step in 12:
+		m.enemies.update_enemies(0.05, m.char_pos)
+	assert(m.enemies.orbs.is_empty(), "Orb should be collected within 1.4m")
+	assert(m.hp == 62.0 and m.ck == 60.0, "Orb pickup should restore +12 HP / +20 CK")
+	for _k in 20:
+		m.enemies.spawn_orb(m.char_pos + Vector3(12.0, 0.0, 0.0))
+	assert(m.enemies.orbs.size() == m.enemies.MAX_ORBS, "Orb cap MAX_ORBS not enforced")
+
 	m.enemies.respawn_wave(2)
-	assert(m.enemies.wave_level == 2 and m.enemies.total_enemies >= 5, "Wave respawn failed")
+	assert(m.enemies.wave_level == 2 and m.enemies.total_enemies >= 5 and m.enemies.orbs.is_empty(), "Wave respawn or orb cleanup failed")
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	quit(0)

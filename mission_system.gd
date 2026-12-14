@@ -168,9 +168,10 @@ func _populate_missions() -> void:
 			if ok:
 				var clear_xz := city.find_clear_ground(st_pt, 0.0, 16.0)
 				var wpos := Vector3(clear_xz.x, city.get_floor_height(clear_xz.x, clear_xz.y, 0.3), clear_xz.y)
-				var nm := "Ngã tư %s #%d" % [city.location_name, landmark_goals.size() + 1]
+				var fb_idx := landmark_goals.size() + 1
+				var nm := _fallback_landmark_name(fb_idx)
 				var node := _create_landmark_beacon(wpos, nm)
-				landmark_goals.append({"name": nm, "pos": wpos, "node": node, "done": false})
+				landmark_goals.append({"name": nm, "pos": wpos, "node": node, "done": false, "is_fallback": true, "fallback_idx": fb_idx})
 				chosen_xz.append(clear_xz)
 				if landmark_goals.size() >= 3:
 					break
@@ -346,7 +347,7 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	toast_label = Label.new()
 	toast_label.anchor_left = 0.5; toast_label.anchor_right = 0.5
 	toast_label.offset_left = -220.0; toast_label.offset_right = 220.0
-	toast_label.offset_top = 24.0; toast_label.offset_bottom = 64.0
+	toast_label.offset_top = 52.0; toast_label.offset_bottom = 92.0
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.add_theme_font_size_override("font_size", 20)
 	toast_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.38))
@@ -355,8 +356,22 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	toast_label.visible = false
 	hud.add_child(toast_label)
 
+func _fallback_landmark_name(idx: int) -> String:
+	var fmt := "Intersection %s #%d" if lang_code == "en" else "Ngã tư %s #%d"
+	var loc := city.location_name if city else ""
+	return fmt % [loc, idx]
+
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
+	for lm in landmark_goals:
+		if bool(lm.get("is_fallback", false)):
+			var nm := _fallback_landmark_name(int(lm.get("fallback_idx", 1)))
+			lm["name"] = nm
+			var n: Node3D = lm["node"]
+			if is_instance_valid(n) and n.get_child_count() >= 3:
+				var lbl := n.get_child(2) as Label3D
+				if lbl:
+					lbl.text = nm
 	_refresh_tracker()
 
 func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
