@@ -2864,6 +2864,49 @@ func _capture() -> void:
 				(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
 		for _w2 in 12:
 			await get_tree().process_frame
+	elif pose_env == "sprint37_legend_auto_reset":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.42
+		cam_dist_smooth = 18.0
+		if city and hero:
+			var p_xz37 := city.find_clear_ground(Vector2(20.0, -20.0), 0.0, 18.0)
+			var p_fy37 := city.get_floor_height(p_xz37.x, p_xz37.y, 0.25)
+			char_pos = Vector3(p_xz37.x, p_fy37, p_xz37.y)
+			hero.position = char_pos
+		if missions:
+			missions.set_minimap_zoom(420.0, false)
+			missions.clear_waypoint()
+			missions.set_compass_obj(true)
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.player_y = char_pos.y
+			missions.set_radar_filter("boss", false)
+			var obj37 := missions.get_nearest_objective()
+			if not obj37.is_empty():
+				var op37: Vector3 = obj37["pos"]
+				var to_obj37 := Vector2(op37.x - char_pos.x, op37.z - char_pos.z)
+				if to_obj37.length_squared() > 0.1:
+					var away_yaw37 := atan2(to_obj37.x, to_obj37.y) - 0.55
+					cam_yaw = away_yaw37
+					cam_yaw_smooth = away_yaw37
+					facing_dir = Vector2(-sin(away_yaw37), -cos(away_yaw37)).normalized()
+			missions.update_missions(0.016, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
+		var h_c37 := cos(cam_pitch) * cam_dist_smooth
+		var v_c37 := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c37, v_c37, cos(cam_yaw) * h_c37)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		if missions:
+			missions.set_radar_filter("all", false)
+			missions.set_radar_filter("boss", true)
+			missions.set_legend_hovered(true)
+			if missions.minimap_widget:
+				(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
+		for _w2 in 12:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame

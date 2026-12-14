@@ -80,3 +80,4 @@ HUD_CARD_RMB_CLEAR,[lb]P: Xóa[rb],[lb]RMB: Clear[rb]
 TOAST_DRONE_JUMP_WP,Drone đã bay tới Điểm hẹn Cyan!,Drone jumped to Cyan Waypoint!
 HUD_RADAR_FILTER,[lb]V[rb] Lọc: %s,[lb]V[rb] Focus: %s
 TOAST_RADAR_FILTER,Lọc Radar: %s,Radar Focus: %s
+HUD_LEGEND_RMB_RESET,[lb]P: Đặt lại[rb],[lb]RMB: Reset[rb]

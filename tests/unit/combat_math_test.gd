@@ -1350,6 +1350,53 @@ func _test_unit(m: Node) -> void:
 		m.missions.scrolls[i_s]["done"] = saved_scroll_done[i_s]
 	m.missions.reset_radar_filter()
 
+	# Sprint 37: Auto-Reset Completed Filter & Legend Hover [RMB: Reset] Hint
+	m.pause_menu.set_language("en")
+	m.missions.set_radar_filter("all", false)
+	m.missions.set_legend_hovered(true)
+	if not Helpers.check(self, not ("[RMB: Reset]" in m.missions.minimap_legend.get_parsed_text()), "Legend hover under 'all' filter must NOT show [RMB: Reset]"): return
+	m.missions.set_radar_filter("boss", false)
+	if not Helpers.check(self, "[RMB: Reset]" in m.missions.minimap_legend.get_parsed_text(), "EN legend hover under 'boss' filter must show [RMB: Reset]"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[P: Đặt lại]" in m.missions.minimap_legend.get_parsed_text(), "VI legend hover under 'boss' filter must show [P: Đặt lại]"): return
+	m.missions.clear_card_hover()
+	if not Helpers.check(self, not m.missions.legend_hovered and not ("[P: Đặt lại]" in m.missions.minimap_legend.get_parsed_text()), "clear_card_hover() must clear legend_hovered and hide [P: Đặt lại]"): return
+
+	# Auto-reset when collecting last Scroll under 'scroll' filter
+	m.pause_menu.set_language("en")
+	var sv_scrolls37: Array[bool] = []
+	var sv_sdone37: int = m.missions.scrolls_done
+	for s37 in m.missions.scrolls:
+		sv_scrolls37.append(bool(s37["done"]))
+		s37["done"] = true
+	if m.missions.scrolls.size() > 0:
+		var last_idx37: int = m.missions.scrolls.size() - 1
+		m.missions.scrolls[last_idx37]["done"] = false
+		m.missions.scrolls_done = last_idx37
+		m.missions.set_radar_filter("scroll", false)
+		m.missions.toast_label.text = ""
+		var last_sp37: Vector3 = m.missions.scrolls[last_idx37]["pos"]
+		m.missions.update_missions(0.016, last_sp37, Vector2(0, -1), [])
+		if not Helpers.check(self, m.missions.get_radar_filter() == "all" and m.missions.toast_label.text == "Radar Focus: All", "Completing last scroll under 'scroll' filter must auto-reset to 'all' with toast"): return
+	for i37 in m.missions.scrolls.size():
+		m.missions.scrolls[i37]["done"] = sv_scrolls37[i37]
+		(m.missions.scrolls[i37]["node"] as Node3D).visible = not sv_scrolls37[i37]
+	m.missions.scrolls_done = sv_sdone37
+
+	# Auto-reset when defeating last Boss under 'boss' filter
+	var sv_dead37: Array[bool] = []
+	for e37 in m.enemies.enemies:
+		sv_dead37.append(bool(e37.get("dead", false)))
+		if bool(e37.get("is_boss", false)):
+			e37["dead"] = true
+	m.missions.set_radar_filter("boss", false)
+	m.missions.toast_label.text = ""
+	m.missions.update_missions(0.016, Vector3.ZERO, Vector2(0, -1), m.enemies.get_minimap_markers())
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and m.missions.toast_label.text == "Radar Focus: All", "Defeating last boss under 'boss' filter must auto-reset to 'all' with toast"): return
+	for i_e37 in m.enemies.enemies.size():
+		m.enemies.enemies[i_e37]["dead"] = sv_dead37[i_e37]
+	m.missions.reset_radar_filter()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

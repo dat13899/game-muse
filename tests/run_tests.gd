@@ -1973,6 +1973,50 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and not m.rmb_held and m.missions.toast_label.text == "Radar Focus: All", "E2E RMB on minimap_legend must reset filter to 'all' without setting rmb_held"): return
 
+	# 32. Sprint 37: Auto-Reset Completed Filter & Legend Hover [RMB: Reset] E2E
+	m.pause_menu.set_language("en")
+	m.missions.reset_radar_filter()
+	m.missions.minimap_legend.mouse_entered.emit()
+	await process_frame
+	if not Helpers.check(self, m.missions.legend_hovered and not ("[RMB: Reset]" in m.missions.minimap_legend.get_parsed_text()), "E2E hover on minimap_legend under 'all' must not show [RMB: Reset]"): return
+	m.missions.set_radar_filter("boss", false)
+	await process_frame
+	if not Helpers.check(self, "[RMB: Reset]" in m.missions.minimap_legend.get_parsed_text(), "E2E hover on minimap_legend under 'boss' EN must show [RMB: Reset]"): return
+	m.pause_menu.set_language("vi")
+	await process_frame
+	if not Helpers.check(self, "[P: Đặt lại]" in m.missions.minimap_legend.get_parsed_text(), "E2E hover on minimap_legend under 'boss' VI must show [P: Đặt lại]"): return
+	m.missions.minimap_legend.mouse_exited.emit()
+	await process_frame
+	if not Helpers.check(self, not m.missions.legend_hovered and not ("[P: Đặt lại]" in m.missions.minimap_legend.get_parsed_text()), "E2E mouse_exited on minimap_legend must hide [P: Đặt lại]"): return
+
+	# Hover again then KEY_F5 clears legend_hovered & filter
+	m.missions.minimap_legend.mouse_entered.emit()
+	await process_frame
+	if not Helpers.check(self, m.missions.legend_hovered, "E2E re-hover on minimap_legend must set legend_hovered"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, not m.missions.legend_hovered and m.missions.get_radar_filter() == "all" and not ("[P: Đặt lại]" in m.missions.minimap_legend.get_parsed_text()), "E2E KEY_F5 must clear legend_hovered and reset filter"): return
+
+	# E2E Auto-reset on last Scroll & last Boss
+	m.pause_menu.set_language("en")
+	if m.missions.scrolls.size() > 0:
+		var last_i37: int = m.missions.scrolls.size() - 1
+		for s_i in m.missions.scrolls.size():
+			m.missions.scrolls[s_i]["done"] = (s_i != last_i37)
+		m.missions.scrolls_done = last_i37
+		m.missions.set_radar_filter("scroll", false)
+		m.missions.toast_label.text = ""
+		m.missions.update_missions(0.016, m.missions.scrolls[last_i37]["pos"] as Vector3, Vector2(0, -1), [])
+		if not Helpers.check(self, m.missions.get_radar_filter() == "all" and m.missions.toast_label.text == "Radar Focus: All", "E2E collecting last scroll under 'scroll' filter must auto-reset to 'all'"): return
+
+	for e_b37 in m.enemies.enemies:
+		if bool(e_b37.get("is_boss", false)):
+			e_b37["dead"] = true
+	m.missions.set_radar_filter("boss", false)
+	m.missions.toast_label.text = ""
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	if not Helpers.check(self, m.missions.get_radar_filter() == "all" and m.missions.toast_label.text == "Radar Focus: All", "E2E defeating last boss under 'boss' filter must auto-reset to 'all'"): return
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)

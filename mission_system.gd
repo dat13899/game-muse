@@ -27,6 +27,7 @@ var compass_widget: Control
 var mission_card: PanelContainer
 var _card_style: StyleBoxFlat
 var card_hovered := false
+var legend_hovered := false
 var minimap_ramen_pos := Vector3.ZERO
 var mission_label: RichTextLabel
 var minimap_legend: RichTextLabel
@@ -1013,6 +1014,8 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	minimap_legend.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap_legend.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	minimap_legend.gui_input.connect(_on_minimap_legend_gui_input)
+	minimap_legend.mouse_entered.connect(_on_minimap_legend_mouse_entered)
+	minimap_legend.mouse_exited.connect(_on_minimap_legend_mouse_exited)
 	card_vb.add_child(minimap_legend)
 
 	# Center-top Toast notification when picking up a scroll or clearing an objective
@@ -1446,6 +1449,19 @@ func set_card_hovered(hovered: bool) -> void:
 
 func clear_card_hover() -> void:
 	set_card_hovered(false)
+	set_legend_hovered(false)
+
+func set_legend_hovered(active: bool) -> void:
+	if legend_hovered == active:
+		return
+	legend_hovered = active
+	_refresh_tracker()
+
+func _on_minimap_legend_mouse_entered() -> void:
+	set_legend_hovered(true)
+
+func _on_minimap_legend_mouse_exited() -> void:
+	set_legend_hovered(false)
 
 func clear_minimap_hover() -> void:
 	if minimap_widget and is_instance_valid(minimap_widget) and minimap_widget.has_method("clear_hover"):
@@ -1643,6 +1659,7 @@ func _exit_tree() -> void:
 	mission_card = null
 	_card_style = null
 	card_hovered = false
+	legend_hovered = false
 	if is_instance_valid(minimap_widget):
 		(minimap_widget as MinimapCanvas).loc_menu = null
 	clear_waypoint()
@@ -1665,6 +1682,12 @@ func _check_complete() -> void:
 		completed_fired = true
 		show_toast("ALL HOKAGE MISSIONS CLEARED!" if lang_code == "en" else "HOAN THANH TAT CA NHIEM VU HOKAGE!", Color(0.45, 1.0, 0.62))
 		all_missions_completed.emit()
+
+func _check_filter_auto_reset() -> void:
+	if radar_filter == "scroll" and scrolls.size() > 0 and scrolls_done >= scrolls.size():
+		reset_radar_filter(true)
+	elif radar_filter == "boss" and is_instance_valid(enemies_ref) and enemies_ref.enemies.size() > 0 and _find_nearest_enemy(true).is_empty():
+		reset_radar_filter(true)
 
 func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: Array = []) -> void:
 	player_xz = Vector2(char_pos.x, char_pos.z)
@@ -1744,6 +1767,8 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 			(waypoint_node.get_child(1) as Node3D).scale = Vector3.ONE * (1.0 + 0.10 * sin(t * 4.5))
 			_update_waypoint_label()
 
+	_check_filter_auto_reset()
+
 	tracker_cd -= dt
 	if changed or tracker_cd <= 0.0:
 		tracker_cd = 0.25
@@ -1812,7 +1837,11 @@ func _refresh_tracker() -> void:
 		lg_txt = lg_txt.replace("\\n", "\n")
 		var flt_fmt := _tr_msg("HUD_RADAR_FILTER", "[lb]V[rb] Focus: %s" if en else "[lb]V[rb] Lọc: %s")
 		var flt_col := "#ffe066" if radar_filter != "all" else "#9cb4cf"
-		lg_txt += "\n[color=%s][b]%s[/b][/color]" % [flt_col, flt_fmt % get_radar_filter_label()]
+		var flt_line := "[color=%s][b]%s[/b][/color]" % [flt_col, flt_fmt % get_radar_filter_label()]
+		if legend_hovered and radar_filter != "all":
+			var rmb_rst := _tr_msg("HUD_LEGEND_RMB_RESET", "[lb]RMB: Reset[rb]" if en else "[lb]P: Đặt lại[rb]")
+			flt_line += "  [color=#ff9e80]%s[/color]" % rmb_rst
+		lg_txt += "\n" + flt_line
 		if card_hovered:
 			var near_hint := _tr_msg("HUD_CARD_PING_NEAREST", "[lb]LMB: Ping Nearest[rb]" if en else "[lb]Click: Hẹn Gần[rb]")
 			var clr_hint := _tr_msg("HUD_CARD_RMB_CLEAR", "[lb]RMB: Clear[rb]" if en else "[lb]P: Xóa[rb]") if has_waypoint else ""
