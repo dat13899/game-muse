@@ -2310,6 +2310,26 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, float(b73.get("stance_flash_t", 0.0)) == 0.0 and smat73.albedo_color.is_equal_approx(gold73) and b73_fill.bg_color.is_equal_approx(gold73) and not ("MỞ THẾ!" in m.rpg_hud.boss_stance_label.text), "Sprint 73 flash decay must restore normal gold and clear VULNERABLE label"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 74: Boss Stance Vulnerable 3D Tag Flash & Yellow boss_ring Pulse (and AoE precedence + decay)
+	var b74: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var tag74 := b74.get("tag") as Label3D
+	b74["broken_t"] = 0.0; b74["stance_grace_t"] = 0.01; b74["stance_flash_t"] = 0.0; b74["phase2"] = false; b74["state"] = "chase"
+	m.enemies.set_language("en")
+	m.enemies.update_enemies(0.04, b74["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, float(b74.get("stance_flash_t", 0.0)) > 0.0 and tag74 != null and "[VULNERABLE!]" in tag74.text and m.enemies.boss_ring.visible and m.enemies._boss_ring_mat.albedo_color.g > 0.85, "Sprint 74 stance_flash_t > 0 must show [VULNERABLE!] on 3D tag and yellow boss_ring"): return
+	m.enemies.set_language("vi")
+	if not Helpers.check(self, "[MỞ THẾ!]" in tag74.text, "Sprint 74 VI 3D tag must show [MỞ THẾ!]"): return
+	b74["phase2"] = true
+	m.enemies.set_language("en")
+	if not Helpers.check(self, "[PHASE 2 · VULNERABLE!]" in tag74.text, "Sprint 74 Phase 2 3D tag must show [PHASE 2 · VULNERABLE!]"): return
+	b74["state"] = "aoe_windup"; b74["state_t"] = 0.5; b74["phase2"] = false
+	m.enemies.update_enemies(0.04, b74["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, m.enemies.boss_ring.visible and m.enemies._boss_ring_mat.albedo_color.g < 0.30, "Sprint 74 AoE windup must take precedence over yellow vulnerable boss_ring"): return
+	b74["state"] = "chase"
+	m.enemies.update_enemies(0.45, b74["pos"] + Vector3(0.0, 0.0, 8.0))
+	if not Helpers.check(self, float(b74.get("stance_flash_t", 0.0)) == 0.0 and not ("VULNERABLE!" in tag74.text) and not m.enemies.boss_ring.visible, "Sprint 74 flash decay must restore 3D tag and hide boss_ring"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

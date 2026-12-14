@@ -425,6 +425,9 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 	var p_xz := Vector2(player_pos.x, player_pos.z)
 	var spd_mult: float = float(get_wave_modifier().get("speed_mult", 1.0))
 	var boss_aoe_active := false
+	var boss_vuln_ring_active := false
+	var boss_vuln_pos := Vector3.ZERO
+	var boss_vuln_ft := 0.0
 	var boss_p2_active := false
 	var boss_p2_pos := Vector3.ZERO
 	for e in enemies:
@@ -664,8 +667,23 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		e["pos"] = pos
 		hc.position = pos
 		hc.update_hero(dt, e["facing"], spd_norm, true, 0.0, city.is_in_water(pos.x, pos.z), false, false)
+		if e["is_boss"] and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_flash_t", 0.0)) > 0.0 and not (e["state"] in ["aoe_windup", "dash_charge"]):
+			boss_vuln_ring_active = true
+			boss_vuln_pos = pos
+			boss_vuln_ft = float(e.get("stance_flash_t", 0.0))
 	if not boss_aoe_active and boss_ring:
-		boss_ring.visible = false
+		if boss_vuln_ring_active:
+			var v_pulse := 0.5 + 0.5 * sin(boss_vuln_ft * 26.0)
+			if _boss_ring_mat:
+				_boss_ring_mat.albedo_color = Color(1.0, 0.94, 0.36, lerpf(0.28, 0.56, v_pulse))
+				_boss_ring_mat.emission_enabled = true
+				_boss_ring_mat.emission = Color(1.0, 0.92, 0.30)
+			boss_ring.visible = true
+			boss_ring.position = Vector3(boss_vuln_pos.x, boss_vuln_pos.y + 0.06, boss_vuln_pos.z)
+			var vr_sc := lerpf(0.72, 0.90, v_pulse)
+			boss_ring.scale = Vector3(vr_sc, 1.0, vr_sc)
+		else:
+			boss_ring.visible = false
 	_sync_boss_aura(boss_p2_active, boss_p2_pos, dt)
 
 func _boss_shuriken_angles(e: Dictionary) -> Array:
@@ -979,12 +997,20 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 			tag.text = "%s [%s]" % [e["boss_title"], grace_lbl]
 			var cue_w := clampf(1.0 - (gt / BOSS_STANCE_GRACE_CUE_WIN), 0.0, 1.0) if gt <= BOSS_STANCE_GRACE_CUE_WIN else 0.0
 			tag.modulate = Color(0.82, 0.88, 0.96).lerp(Color(1.0, 0.94, 0.45), cue_w)
+	elif bool(e["is_boss"]) and ft > 0.0:
+		var vuln_lbl := "VULNERABLE!" if lang_code == "en" else "MỞ THẾ!"
+		if bool(e.get("phase2", false)):
+			var p2_lbl := "PHASE 2" if lang_code == "en" else "PHA 2"
+			tag.text = "%s [%s · %s]" % [e["boss_title"], p2_lbl, vuln_lbl]
+		else:
+			tag.text = "%s [%s]" % [e["boss_title"], vuln_lbl]
+		tag.modulate = Color(1.0, 0.96, 0.45)
 	elif e["is_boss"] and bool(e.get("phase2", false)):
 		tag.text = "%s [%s]" % [e["boss_title"], "PHASE 2" if lang_code == "en" else "PHA 2"]
-		tag.modulate = Color(1.0, 0.96, 0.45) if ft > 0.0 else Color(1.0, 0.42, 0.22)
+		tag.modulate = Color(1.0, 0.42, 0.22)
 	else:
 		tag.text = e["boss_title"]
-		tag.modulate = Color(1.0, 0.96, 0.45) if (bool(e["is_boss"]) and ft > 0.0) else e.get("tag_col", Color.WHITE)
+		tag.modulate = e.get("tag_col", Color.WHITE)
 
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"

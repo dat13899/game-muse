@@ -1307,6 +1307,8 @@ func _connect_gameplay_signals() -> void:
 			vfx.spawn_shockwave(pos + Vector3(0.0, 0.25, 0.0), Color(1.0, 0.92, 0.30), 2.8, 0.32)
 			var v_lbl := "VULNERABLE!" if lang_code == "en" else "MỞ THẾ!"
 			vfx.spawn_damage_num(pos + Vector3(0.0, 1.85, 0.0), v_lbl, Color(1.0, 0.94, 0.36), 1.05)
+		if sfx:
+			sfx.play("kunai", 0.03, -4.5, 1.85)
 	)
 	enemies.attack_telegraph_cue.connect(func(_pos: Vector3, is_boss: bool):
 		if sfx:
@@ -1871,7 +1873,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2618,7 +2620,7 @@ func _capture() -> void:
 			boss_cap70["broken_t"] = 0.03
 			for _w2 in 4:
 				await get_tree().process_frame
-	elif pose_env in ["sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse"]:
+	elif pose_env in ["sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue"]:
 		cam_zoom = 0.70
 		cam_dist_smooth = 24.0 * cam_zoom
 		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
@@ -2639,7 +2641,7 @@ func _capture() -> void:
 				boss_cap71["hp"] = boss_cap71["max_hp"] * 0.72
 				boss_cap71["broken_t"] = 0.0
 				boss_cap71["stance"] = 18.0
-				boss_cap71["stance_grace_t"] = 0.02 if pose_env == "sprint73_grace_end_pulse" else 1.25
+				boss_cap71["stance_grace_t"] = 0.02 if pose_env in ["sprint73_grace_end_pulse", "sprint74_vuln_cue"] else 1.25
 				enemies._refresh_boss_tag(boss_cap71)
 		if pose_env == "sprint72_3d_grace":
 			cam_mode = 0
