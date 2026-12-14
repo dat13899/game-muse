@@ -21,6 +21,8 @@ const MAX_ENEMY_PROJECTILES := 24
 const BOSS_MAX_STANCE := 100.0
 const BOSS_STANCE_BROKEN_DUR := 2.8
 const BOSS_STANCE_REGEN_RATE := 10.0
+const BOSS_STANCE_REGEN_P2_MULT := 1.35
+const BOSS_STANCE_REGEN_DELAY := 1.2
 const BOSS_STANCE_GRACE_DUR := 1.5
 const BOSS_STANCE_GRACE_P2_DUR := 1.0
 const BOSS_STANCE_GRACE_CUE_WIN := 0.4
@@ -72,6 +74,7 @@ func respawn_wave(next_wave: int = -1) -> void:
 	for e in enemies:
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
+		e["stance_regen_delay"] = 0.0
 		var sbar: Variant = e.get("stance_bar")
 		if sbar is MeshInstance3D and is_instance_valid(sbar):
 			(sbar as MeshInstance3D).scale.y = 1.0
@@ -107,6 +110,7 @@ func cleanup() -> void:
 	for e in enemies:
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
+		e["stance_regen_delay"] = 0.0
 		var sbar: Variant = e.get("stance_bar")
 		if sbar is MeshInstance3D and is_instance_valid(sbar):
 			(sbar as MeshInstance3D).scale.y = 1.0
@@ -314,6 +318,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"finisher_ready": false,
 		"stance_grace_t": 0.0,
 		"stance_flash_t": 0.0,
+		"stance_regen_delay": 0.0,
 		"is_boss": is_boss,
 		"phase2": false,
 		"state": "idle",       # idle, chase, windup, kunai_windup, aoe_windup, dash_charge, recover, stagger, stance_broken, dead
@@ -477,8 +482,11 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					var smat_chk: Variant = e.get("stance_mat")
 					if smat_chk is StandardMaterial3D and not (smat_chk as StandardMaterial3D).albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)):
 						_refresh_boss_tag(e)
+				if float(e.get("stance_regen_delay", 0.0)) > 0.0:
+					e["stance_regen_delay"] = maxf(0.0, float(e.get("stance_regen_delay", 0.0)) - dt)
 				if e["state"] != "stagger" and float(e["stance"]) < float(e["max_stance"]):
-					e["stance"] = minf(float(e["max_stance"]), float(e["stance"]) + BOSS_STANCE_REGEN_RATE * dt)
+					var regen_mult := BOSS_STANCE_REGEN_P2_MULT if (bool(e.get("phase2", false)) and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) <= 0.0) else 1.0
+					e["stance"] = minf(float(e["max_stance"]), float(e["stance"]) + BOSS_STANCE_REGEN_RATE * regen_mult * dt)
 					_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
 
 		var pos: Vector3 = e["pos"]
@@ -1034,6 +1042,7 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 	for e in enemies:
 		if not e["dead"] and e["is_boss"]:
 			if player_pos.distance_to(e["pos"]) <= 30.0:
+				var p2_regen_active: bool = bool(e.get("phase2", false)) and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_regen_delay", 0.0)) <= 0.0 and float(e.get("stance", 0.0)) < float(e.get("max_stance", BOSS_MAX_STANCE)) and str(e.get("state", "")) != "stagger"
 				return {
 					"name": "%s (Lv.%d)" % [e["boss_title"], wave_level],
 					"hp": e["hp"], "max_hp": e["max_hp"],
@@ -1041,6 +1050,8 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 					"broken_t": e.get("broken_t", 0.0),
 					"stance_grace_t": float(e.get("stance_grace_t", 0.0)),
 					"stance_flash_t": float(e.get("stance_flash_t", 0.0)),
+					"stance_regen_delay": float(e.get("stance_regen_delay", 0.0)),
+					"stance_regen_active": p2_regen_active,
 					"phase2": bool(e.get("phase2", false)),
 				}
 	return {}
@@ -1095,6 +1106,8 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
 	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
 	e["hit_pending"] = false
+	if e["is_boss"]:
+		e["stance_regen_delay"] = BOSS_STANCE_REGEN_DELAY
 	_hide_kunai_telegraph(e)
 
 	var hc: HeroController = e["node"]
@@ -1113,6 +1126,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["finisher_ready"] = false
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
+		e["stance_regen_delay"] = 0.0
 		e["hp_root"].visible = false
 		if e["is_boss"]:
 			_sync_boss_aura(false)

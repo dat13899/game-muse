@@ -2346,6 +2346,34 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, float(b75.get("stance_flash_t", 0.0)) == 0.0 and is_equal_approx(sbar75.scale.y, 1.0), "Sprint 75 flash decay must restore 3D stance_bar.scale.y to 1.0"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 76: Boss Phase 2 Stance Regen Pressure (1.35x after delay + stance_regen_active + HUD REGEN/HỒI THẾ + reset on hit/full)
+	var b76: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b76["hp"] = 500.0; b76["max_hp"] = 500.0; b76["broken_t"] = 0.0; b76["stance_grace_t"] = 0.0; b76["stance_flash_t"] = 0.0; b76["state"] = "chase"
+	b76["phase2"] = false; b76["stance"] = 30.0; b76["stance_regen_delay"] = 0.0
+	m.enemies.update_enemies(0.5, b76["pos"] + Vector3(0.0, 0.0, 8.0))
+	var p1_gain := float(b76["stance"]) - 30.0
+	b76["phase2"] = true; b76["stance"] = 30.0; b76["stance_regen_delay"] = 0.0
+	m.enemies.update_enemies(0.5, b76["pos"] + Vector3(0.0, 0.0, 8.0))
+	var p2_gain := float(b76["stance"]) - 30.0
+	if not Helpers.check(self, is_equal_approx(p1_gain, 5.0) and is_equal_approx(p2_gain, 5.0 * m.enemies.BOSS_STANCE_REGEN_P2_MULT), "Sprint 76 Boss Phase 2 must regen stance 1.35x faster than Phase 1"): return
+	var info76: Dictionary = m.enemies.get_active_boss_info(b76["pos"])
+	if not Helpers.check(self, bool(info76.get("stance_regen_active", false)), "Sprint 76 stance_regen_active must be true in Phase 2 when regenerating"): return
+	m.rpg_hud.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info76)
+	var b76_fill := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, "ENRAGE · REGEN · Stance:" in m.rpg_hud.boss_stance_label.text and b76_fill != null and b76_fill.bg_color.is_equal_approx(Color(1.0, 0.72, 0.16)), "Sprint 76 EN HUD must show REGEN and warm amber bar"): return
+	m.rpg_hud.set_language("vi")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info76)
+	if not Helpers.check(self, "CUỒNG NỘ · HỒI THẾ · Thủ thế:" in m.rpg_hud.boss_stance_label.text, "Sprint 76 VI HUD must show HỒI THẾ"): return
+	m.enemies._damage_enemy(b76, 5.0, Vector2(0, -1), 0.0, false, 5.0)
+	var info76_hit: Dictionary = m.enemies.get_active_boss_info(b76["pos"])
+	if not Helpers.check(self, not bool(info76_hit.get("stance_regen_active", false)) and float(b76.get("stance_regen_delay", 0.0)) > 0.0, "Sprint 76 hit must reset stance_regen_delay and disable stance_regen_active"): return
+	b76["stance_regen_delay"] = 0.0; b76["stance"] = b76["max_stance"]; b76["state"] = "chase"
+	if not Helpers.check(self, not bool(m.enemies.get_active_boss_info(b76["pos"]).get("stance_regen_active", false)), "Sprint 76 full stance must disable stance_regen_active"): return
+	m.enemies.respawn_wave(1)
+	var b76_reset: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b76_reset.get("stance_regen_delay", 0.0)) == 0.0, "Sprint 76 respawn_wave must reset stance_regen_delay"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
