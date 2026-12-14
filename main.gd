@@ -104,8 +104,16 @@ var cam_shake := 0.0
 var invuln_t := 0.0
 var hurt_vel := Vector3.ZERO
 
+const UPDRAFT_RADIUS := 1.8
+const UPDRAFT_HEIGHT_TOL := 2.2
+const UPDRAFT_LAUNCH_VY := 17.5
+const UPDRAFT_COOLDOWN := 0.5
+
 var kunais: Array = []
 var clones: Array = []  # Array of { "node": HeroController, "offset": Vector2, "life": float }
+var _updraft_pads: Array[Dictionary] = []
+var _updraft_mesh: TorusMesh
+var _updraft_mat: StandardMaterial3D
 var _cap_pose_fired := false
 
 var comp_pos := Vector3(1.2, 0.25, 1.2)
@@ -254,6 +262,7 @@ func _ready() -> void:
 	missions = MissionSystem.new()
 	add_child(missions)
 	missions.setup(city, self, hud_layer)
+	_build_updraft_pads()
 	rpg_hud = RpgHud.new()
 	add_child(rpg_hud)
 	rpg_hud.setup(hud_layer, city.location_name)
@@ -1856,6 +1865,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				sfx.bgm_duck_db = 0.0
 				sfx.set_menu_ducked(false)
 			_clear_clones()
+			for pad in _updraft_pads:
+				pad["cd"] = 0.0
 			_start_wave(1)
 			_ensure_clear_spawn()
 		elif photo_frozen:
@@ -1927,7 +1938,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, pose_env != "sprint88_wind_updraft", char_vy if pose_env == "sprint88_wind_updraft" else 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2180,6 +2191,8 @@ func _update_player(dt: float) -> void:
 	else:
 		was_sprinting = maxf(0.0, was_sprinting - dt * 3.0)
 
+	_update_updraft_pads(dt, true)
+
 	# Gravity & dynamic Rooftop / Water / Ground landing
 	on_water = city.is_in_water(char_pos.x, char_pos.z)
 	var floor_y := city.get_floor_height(char_pos.x, char_pos.z, char_pos.y)
@@ -2250,6 +2263,7 @@ func _update_player(dt: float) -> void:
 	char_shadow.scale = Vector3(sh_scale, 1.0, sh_scale)
 
 func _update_drone(dt: float) -> void:
+	_update_updraft_pads(dt, false)
 	var input_vec := _read_move_input(dt)
 	var spd := 95.0 if _is_key_held(KEY_SHIFT) else 45.0
 	if input_vec.length_squared() > 0.01:
@@ -2740,6 +2754,42 @@ func _capture() -> void:
 				enemies._damage_enemy(boss_cap71, 40.0, boss_cap71["facing"], 0.0, true, 10.0)
 			for _w82 in 3:
 				await get_tree().process_frame
+	elif pose_env == "sprint88_wind_updraft":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.36
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_pitch = 0.30
+		lv = 3; exp_cur = 120; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 112.0; score = 4200
+		if not _updraft_pads.is_empty():
+			var pad_pos88: Vector3 = _updraft_pads[mini(2, _updraft_pads.size() - 1)]["pos"]
+			for yaw_c in [0.35, -0.35, 1.1, -1.1, 2.0, -2.0, PI]:
+				var h_c88 := cos(cam_pitch) * cam_dist_smooth
+				var v_c88 := sin(cam_pitch) * cam_dist_smooth
+				var c_try := pad_pos88 + Vector3(sin(yaw_c) * h_c88, v_c88, cos(yaw_c) * h_c88)
+				var m1 := pad_pos88.lerp(c_try, 0.5)
+				if not city.is_blocked(c_try.x, c_try.z, 1.6, 0.5) and not city.is_blocked(m1.x, m1.z, 1.4, 0.5):
+					cam_yaw = yaw_c; cam_yaw_smooth = yaw_c
+					break
+			facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw))
+			char_pos = pad_pos88
+			_update_updraft_pads(0.016, true)
+			hero.abort_action()
+			char_pos.y = pad_pos88.y + 1.85
+			hero.position = char_pos
+			hero.update_hero(0.05, facing_dir, 0.35, false, char_vy, false, false, false)
+			var sh_s88 := clampf(1.0 - maxf(0.0, char_pos.y - pad_pos88.y) * 0.20, 0.45, 1.0)
+			char_shadow.position = Vector3(char_pos.x + 0.12, pad_pos88.y + 0.02, char_pos.z + 0.10)
+			char_shadow.scale = Vector3(sh_s88, 1.0, sh_s88)
+			cam_look_pos = pad_pos88 + Vector3(0.0, 1.1, 0.0)
+			var h_f88 := cos(cam_pitch) * cam_dist_smooth
+			var v_f88 := sin(cam_pitch) * cam_dist_smooth
+			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f88, v_f88, cos(cam_yaw) * h_f88)
+			cam.look_at(cam_look_pos, Vector3.UP)
+		for _w88 in 4:
+			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom
@@ -4301,6 +4351,7 @@ func _quit_capture() -> void:
 		if missions.minimap_widget:
 			(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
 	_clear_clones()
+	_clear_updraft_pads()
 	for item in kunais:
 		var kn: Variant = item.get("node")
 		if is_instance_valid(kn):
@@ -4350,6 +4401,7 @@ func _exit_tree() -> void:
 		if missions.minimap_widget:
 			(missions.minimap_widget as MissionSystem.MinimapCanvas).clear_radar_pings()
 	_clear_clones()
+	_clear_updraft_pads()
 	for item in kunais:
 		var kn: Variant = item.get("node")
 		if is_instance_valid(kn):
@@ -4358,6 +4410,92 @@ func _exit_tree() -> void:
 	if cam:
 		cam.attributes = null
 	_sky_mat = null
+
+func _build_updraft_pads() -> void:
+	_clear_updraft_pads()
+	if not city:
+		return
+	var candidates: Array[Vector2] = []
+	if missions:
+		for sc in missions.scrolls:
+			if bool(sc.get("rooftop", false)):
+				var sp: Vector3 = sc["pos"]
+				candidates.append(city.find_clear_ground(Vector2(sp.x, sp.z), 4.5, 22.0))
+	candidates.append(city.find_clear_ground(city.spawn_xz + Vector2(12.0, -10.0), 3.0, 20.0))
+	candidates.append(city.find_clear_ground(city.spawn_xz + Vector2(-18.0, 14.0), 3.0, 20.0))
+	if missions:
+		for lm in missions.landmark_goals:
+			var lp: Vector3 = lm["pos"]
+			candidates.append(city.find_clear_ground(Vector2(lp.x, lp.z), 5.0, 24.0))
+	_updraft_mesh = TorusMesh.new()
+	_updraft_mesh.inner_radius = 1.05
+	_updraft_mesh.outer_radius = 1.55
+	_updraft_mesh.rings = 24
+	_updraft_mesh.ring_segments = 12
+	_updraft_mat = StandardMaterial3D.new()
+	_updraft_mat.albedo_color = Color(0.22, 0.92, 1.0)
+	_updraft_mat.emission_enabled = true
+	_updraft_mat.emission = Color(0.18, 0.88, 1.0)
+	_updraft_mat.emission_energy_multiplier = 2.4
+	_updraft_mat.roughness = 0.2
+	_updraft_mat.metallic = 0.3
+	for c_xz in candidates:
+		if _updraft_pads.size() >= 4:
+			break
+		var too_close := false
+		for pad in _updraft_pads:
+			var p: Vector3 = pad["pos"]
+			if Vector2(p.x, p.z).distance_to(c_xz) < 16.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		var fy := city.get_floor_height(c_xz.x, c_xz.y, 0.3)
+		var pos := Vector3(c_xz.x, fy + 0.14, c_xz.y)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _updraft_mesh
+		mi.material_override = _updraft_mat
+		mi.position = pos
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_updraft_pads.append({"pos": pos, "node": mi, "cd": 0.0})
+
+func _update_updraft_pads(dt: float, check_trigger: bool = true) -> bool:
+	var triggered := false
+	for pad in _updraft_pads:
+		pad["cd"] = maxf(0.0, float(pad["cd"]) - dt)
+		var nd: Variant = pad.get("node")
+		if is_instance_valid(nd):
+			var mi := nd as MeshInstance3D
+			mi.rotation.y = wrapf(mi.rotation.y + dt * 1.8, -PI, PI)
+		if check_trigger and not triggered and float(pad["cd"]) <= 0.0:
+			var p: Vector3 = pad["pos"]
+			var d_xz := Vector2(char_pos.x - p.x, char_pos.z - p.z).length()
+			if d_xz <= UPDRAFT_RADIUS and absf(char_pos.y - p.y) <= UPDRAFT_HEIGHT_TOL:
+				pad["cd"] = UPDRAFT_COOLDOWN
+				char_vy = maxf(char_vy, UPDRAFT_LAUNCH_VY)
+				is_grounded = false
+				is_climbing = false
+				air_jumps = 1
+				if hero:
+					hero.trigger_jump()
+				if vfx:
+					vfx.spawn_shockwave(p + Vector3(0.0, 0.15, 0.0), Color(0.25, 0.95, 1.0), 4.2, 0.45)
+					var lbl := "WIND UPDRAFT!" if lang_code == "en" else "LUỒNG PHONG ĐỘN!"
+					vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.4, 0.0), lbl, Color(0.35, 0.95, 1.0), 1.05)
+				if sfx:
+					sfx.play("jump", 0.06, -5.0, 1.35)
+				triggered = true
+	return triggered
+
+func _clear_updraft_pads() -> void:
+	for pad in _updraft_pads:
+		var nd: Variant = pad.get("node")
+		if is_instance_valid(nd):
+			(nd as Node).queue_free()
+	_updraft_pads.clear()
+	_updraft_mesh = null
+	_updraft_mat = null
 
 func _spawn_clones() -> void:
 	_clear_clones()

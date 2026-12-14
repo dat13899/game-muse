@@ -2608,6 +2608,26 @@ func _test_unit(m: Node) -> void:
 	m.vfx.cleanup()
 	m.skill_cds = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
 
+	# Sprint 88: Chakra Updraft Jump Pads (launch >= 17.5, cooldown 0.5s, outside radius ignored)
+	if not Helpers.check(self, m._updraft_pads.size() >= 3 and m._updraft_pads.size() <= 4, "Sprint 88 must spawn 3-4 Chakra Updraft pads"): return
+	var pad88: Dictionary = m._updraft_pads[0]
+	var pad_pos88: Vector3 = pad88["pos"]
+	m.vfx.cleanup()
+	m.char_pos = pad_pos88 + Vector3(3.0, 0.0, 0.0)
+	m.char_vy = 0.0
+	pad88["cd"] = 0.0
+	var out_trig88: bool = m._update_updraft_pads(0.016, true)
+	if not Helpers.check(self, not out_trig88 and is_equal_approx(m.char_vy, 0.0), "Sprint 88 outside updraft radius (> 1.8m) must not launch"): return
+	m.char_pos = pad_pos88 + Vector3(1.0, 0.0, 0.0)
+	var in_trig88: bool = m._update_updraft_pads(0.016, true)
+	if not Helpers.check(self, in_trig88 and m.char_vy >= 17.5 and is_equal_approx(float(pad88["cd"]), 0.5), "Sprint 88 inside updraft radius must launch char_vy >= 17.5 and set 0.5s cooldown"): return
+	m.char_vy = 0.0
+	var cd_trig88: bool = m._update_updraft_pads(0.016, true)
+	if not Helpers.check(self, not cd_trig88 and is_equal_approx(m.char_vy, 0.0), "Sprint 88 updraft cooldown must block immediate double-trigger"): return
+	m._update_updraft_pads(0.55, false)
+	if not Helpers.check(self, is_equal_approx(float(pad88["cd"]), 0.0), "Sprint 88 updraft cooldown must expire after 0.5s"): return
+	m.vfx.cleanup()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

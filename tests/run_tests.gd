@@ -3709,5 +3709,28 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, not bool(b87_after_f5.get("deep_broken", false)) and is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and m.rpg_hud._shaved_slots.is_empty() and is_equal_approx(m.skill_cds["chidori"], 0.0), "E2E Sprint 87 KEY_F5 must reset deep_broken, hotbar flash, and skill CDs"): return
 	m.vfx.cleanup()
 
+	# 91. Sprint 88: Chakra Updraft Jump Pads E2E (3-4 pads, launch vel.y >= 17.5, cooldown, EN/VI label, KEY_F5 cleanup)
+	if not Helpers.check(self, m._updraft_pads.size() >= 3 and m._updraft_pads.size() <= 4 and m._updraft_mesh != null and m._updraft_mat != null, "E2E Sprint 88 must build 3-4 shared Chakra Updraft pads"): return
+	var pad88_e2e: Dictionary = m._updraft_pads[0]
+	var pad88_pos: Vector3 = pad88_e2e["pos"]
+	var rot0_88: float = (pad88_e2e["node"] as MeshInstance3D).rotation.y
+	m.pause_menu.set_language("en")
+	m.vfx.cleanup()
+	m.char_pos = pad88_pos + Vector3(0.5, 0.0, 0.0)
+	m.char_vy = 0.0
+	pad88_e2e["cd"] = 0.0
+	var trig88_e2e: bool = m._update_updraft_pads(0.05, true)
+	var rot1_88: float = (pad88_e2e["node"] as MeshInstance3D).rotation.y
+	var has_88_en: bool = m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text" and is_instance_valid(fx.get("node")) and (fx["node"] as Label3D).text == "WIND UPDRAFT!")
+	if not Helpers.check(self, trig88_e2e and m.char_vy >= 17.5 and not is_equal_approx(rot0_88, rot1_88) and has_88_en, "E2E Sprint 88 updraft must launch char_vy >= 17.5, rotate torus, and spawn EN WIND UPDRAFT!"): return
+	m.char_vy = 0.0
+	if not Helpers.check(self, not m._update_updraft_pads(0.05, true) and is_equal_approx(m.char_vy, 0.0), "E2E Sprint 88 updraft cooldown must block immediate re-trigger"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(float(m._updraft_pads[0]["cd"]), 0.0) and is_equal_approx(m.char_vy, 0.0), "E2E Sprint 88 KEY_F5 must reset updraft cooldown and char_vy"): return
+	m.vfx.cleanup()
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
