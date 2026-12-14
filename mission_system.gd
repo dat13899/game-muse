@@ -121,7 +121,10 @@ class MinimapCanvas extends Control:
 	var radar_pings: Array[Dictionary] = []
 	var hover_active := false
 	var hover_local := Vector2.ZERO
+	var lang_code := "vi"
+	var loc_menu: Node = null
 	const MAX_RADAR_PINGS := 8
+	const HOVER_SNAP_RADIUS_PX := 12.0
 
 	func _ready() -> void:
 		mouse_exited.connect(clear_hover)
@@ -137,25 +140,159 @@ class MinimapCanvas extends Control:
 		hover_active = false
 		queue_redraw()
 
-	func get_hover_info() -> Dictionary:
-		var w := minimap_to_world(hover_local)
-		var dist_m := int(roundf(p_xz.distance_to(Vector2(w.x, w.z))))
-		return {"active": hover_active, "local": hover_local, "world": w, "dist_m": dist_m, "label": "~%dm" % dist_m}
+	func _tr_snap(key: String, fb: String) -> String:
+		if loc_menu and is_instance_valid(loc_menu) and loc_menu.has_method("tr_loc"):
+			return str(loc_menu.tr_loc(key, fb, lang_code))
+		return fb
 
-	func get_hover_label_rect(font: Font, h_txt: String) -> Rect2:
+	func _str_w(txt: String, font: Font) -> float:
+		return font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x if font else float(txt.length()) * 6.5
+
+	func _format_snap_label(raw_name: String, dist_m: int, font: Font, max_w: float = 152.0) -> String:
+		var suffix := " ~%dm" % dist_m
+		var clean := raw_name.strip_edges()
+		if clean == "":
+			return "~%dm" % dist_m
+		var full := "%s%s" % [clean, suffix]
+		if _str_w(full, font) <= max_w and (font != null or clean.length() <= 18):
+			return full
+		var cut := mini(clean.length() - 1, 16 if font == null else clean.length() - 1)
+		while cut > 3:
+			var cand := "%s...%s" % [clean.substr(0, cut).strip_edges(), suffix]
+			if _str_w(cand, font) <= max_w:
+				return cand
+			cut -= 1
+		return "%s...%s" % [clean.substr(0, mini(3, clean.length())), suffix]
+
+	func _make_snap_result(kind: String, label_name: String, local_pt: Vector2, world_pos: Vector3, col: Color, px_dist: float) -> Dictionary:
+		var d_m := int(roundf(p_xz.distance_to(Vector2(world_pos.x, world_pos.z))))
+		return {
+			"snap_active": true,
+			"kind": kind,
+			"name": label_name,
+			"local": local_pt,
+			"world": world_pos,
+			"dist_m": d_m,
+			"color": col,
+			"px_dist": px_dist,
+		}
+
+	func get_hover_snap(local_pos: Vector2) -> Dictionary:
+		if has_ramen:
+			var r_proj := world_to_minimap(Vector2(ramen_pos.x, ramen_pos.z))
+			var r_pt: Vector2 = r_proj["pos"] if bool(r_proj["inside"]) else r_proj["clamped"]
+			var r_px := local_pos.distance_to(r_pt)
+			if r_px <= HOVER_SNAP_RADIUS_PX:
+				return _make_snap_result("ramen", _tr_snap("MINIMAP_SNAP_ICHIRAKU", "Ichiraku"), r_pt, ramen_pos, Color(1.0, 0.72, 0.22, 0.96), r_px)
+
+		var best_boss_px := HOVER_SNAP_RADIUS_PX + 0.001
+		var best_boss: Dictionary = {}
+		for item in enemy_markers_ref:
+			if not bool(item.get("is_boss", false)):
+				continue
+			var ep: Vector2 = item.get("pos", Vector2.ZERO)
+			var proj := world_to_minimap(ep)
+			if not bool(proj["inside"]):
+				continue
+			var pt: Vector2 = proj["pos"]
+			var px := local_pos.distance_to(pt)
+			if px <= HOVER_SNAP_RADIUS_PX and px < best_boss_px:
+				best_boss_px = px
+				var b_title := str(item.get("title", "")).strip_edges()
+				if b_title == "":
+					b_title = _tr_snap("MINIMAP_SNAP_BOSS", "Boss" if lang_code == "en" else "Thủ Lĩnh")
+				var b_col := Color(1.0, 0.62, 0.16, 0.96) if bool(item.get("phase2", false)) else Color(1.0, 0.34, 0.30, 0.96)
+				best_boss = _make_snap_result("boss", b_title, pt, Vector3(ep.x, float(item.get("y", 0.3)), ep.y), b_col, px)
+		if not best_boss.is_empty():
+			return best_boss
+
+		var best_scroll_px := HOVER_SNAP_RADIUS_PX + 0.001
+		var best_scroll: Dictionary = {}
+		var s_name := _tr_snap("MINIMAP_SNAP_SCROLL", "Scroll" if lang_code == "en" else "Bí Kíp")
+		for s in scrolls_ref:
+			if bool(s.get("done", false)):
+				continue
+			var spos: Vector3 = s["pos"]
+			var proj := world_to_minimap(Vector2(spos.x, spos.z))
+			if not bool(proj["inside"]):
+				continue
+			var pt: Vector2 = proj["pos"]
+			var px := local_pos.distance_to(pt)
+			if px <= HOVER_SNAP_RADIUS_PX and px < best_scroll_px:
+				best_scroll_px = px
+				best_scroll = _make_snap_result("scroll", s_name, pt, spos, Color(1.0, 0.86, 0.24, 0.96), px)
+		if not best_scroll.is_empty():
+			return best_scroll
+
+		var best_lm_px := HOVER_SNAP_RADIUS_PX + 0.001
+		var best_lm: Dictionary = {}
+		for lm in landmarks_ref:
+			if bool(lm.get("done", false)):
+				continue
+			var lpos: Vector3 = lm["pos"]
+			var proj := world_to_minimap(Vector2(lpos.x, lpos.z))
+			if not bool(proj["inside"]):
+				continue
+			var pt: Vector2 = proj["pos"]
+			var px := local_pos.distance_to(pt)
+			if px <= HOVER_SNAP_RADIUS_PX and px < best_lm_px:
+				best_lm_px = px
+				var lm_name := str(lm.get("name", "")).strip_edges()
+				if lm_name == "":
+					lm_name = _tr_snap("MINIMAP_SNAP_LANDMARK", "Landmark" if lang_code == "en" else "Địa danh")
+				best_lm = _make_snap_result("landmark", lm_name, pt, lpos, Color(0.24, 0.94, 1.0, 0.96), px)
+		if not best_lm.is_empty():
+			return best_lm
+
+		var w := minimap_to_world(local_pos)
+		return {
+			"snap_active": false,
+			"kind": "",
+			"name": "",
+			"local": local_pos,
+			"world": w,
+			"dist_m": int(roundf(p_xz.distance_to(Vector2(w.x, w.z)))),
+			"color": Color(0.18, 0.94, 1.0, 0.88),
+		}
+
+	func get_hover_info(font_override: Font = null) -> Dictionary:
+		var snap := get_hover_snap(hover_local)
+		var is_snap := bool(snap["snap_active"])
+		var dist_m := int(snap["dist_m"])
+		var font := font_override
+		if font == null:
+			font = get_theme_default_font() if is_inside_tree() else ThemeDB.fallback_font
+			if font == null:
+				font = ThemeDB.fallback_font
+		var lbl := _format_snap_label(str(snap["name"]), dist_m, font) if is_snap else ("~%dm" % dist_m)
+		return {
+			"active": hover_active,
+			"local": snap["local"],
+			"raw_local": hover_local,
+			"world": snap["world"],
+			"dist_m": dist_m,
+			"label": lbl,
+			"snap_active": is_snap,
+			"snap_kind": snap["kind"],
+			"snap_name": snap["name"],
+			"accent_col": snap["color"],
+		}
+
+	func get_hover_label_rect(font: Font, h_txt: String, anchor_pos: Vector2 = Vector2(-1.0, -1.0)) -> Rect2:
 		var sz := size
-		var txt_w := font.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x if font else float(h_txt.length()) * 6.5
-		var box_w := maxf(30.0, txt_w + 8.0)
+		var anchor := hover_local if anchor_pos.x < 0.0 else anchor_pos
+		var txt_w := _str_w(h_txt, font)
+		var box_w := minf(maxf(30.0, sz.x - 10.0), maxf(30.0, txt_w + 10.0))
 		var box_h := 15.0
-		var bx := hover_local.x + 10.0
+		var bx := anchor.x + 10.0
 		if bx + box_w > sz.x - 5.0:
-			bx = hover_local.x - 10.0 - box_w
-		var by := hover_local.y - 17.0
+			bx = anchor.x - 10.0 - box_w
+		var by := anchor.y - 17.0
 		if by < 5.0:
-			by = hover_local.y + 8.0
+			by = anchor.y + 8.0
+		bx = clampf(bx, 5.0, maxf(5.0, sz.x - 5.0 - box_w))
 		if bx < 43.0 and by < 22.0:
 			by = 22.0
-		bx = clampf(bx, 5.0, maxf(5.0, sz.x - 5.0 - box_w))
 		by = clampf(by, 5.0, maxf(5.0, sz.y - 5.0 - box_h))
 		return Rect2(Vector2(bx, by), Vector2(box_w, box_h))
 
@@ -412,21 +549,28 @@ class MinimapCanvas extends Control:
 			draw_string(font, Vector2(6.0, 16.0), z_txt, HORIZONTAL_ALIGNMENT_CENTER, 34.0, 10, Color(0.92, 0.97, 1.0))
 
 		if hover_active and is_visible_in_tree() and (not is_inside_tree() or not get_tree().paused):
-			var hp := hover_local
-			var dark_col := Color(0.03, 0.10, 0.16, 0.90)
-			var cyan_col := Color(0.18, 0.96, 1.0, 0.96)
-			draw_arc(hp, 7.5, 0.0, TAU, 24, dark_col, 2.4, true)
-			draw_arc(hp, 7.5, 0.0, TAU, 24, cyan_col, 1.3, true)
-			for seg in [[Vector2(-10.5, 0.0), Vector2(-3.0, 0.0)], [Vector2(3.0, 0.0), Vector2(10.5, 0.0)], [Vector2(0.0, -10.5), Vector2(0.0, -3.0)], [Vector2(0.0, 3.0), Vector2(0.0, 10.5)]]:
-				draw_line(hp + (seg[0] as Vector2), hp + (seg[1] as Vector2), dark_col, 2.4, true)
-				draw_line(hp + (seg[0] as Vector2), hp + (seg[1] as Vector2), cyan_col, 1.2, true)
-			var h_info := get_hover_info()
+			var h_info := get_hover_info(font)
+			var is_snap := bool(h_info["snap_active"])
+			var hp: Vector2 = h_info["local"]
+			var dark_col := Color(0.03, 0.10, 0.16, 0.92)
+			var accent_col: Color = h_info["accent_col"]
+			if is_snap:
+				draw_arc(hp, 11.2, 0.0, TAU, 28, dark_col, 3.0, true)
+				draw_arc(hp, 11.2, 0.0, TAU, 28, accent_col, 1.8, true)
+				draw_arc(hp, 8.6, 0.0, TAU, 24, Color(1.0, 0.98, 0.90, 0.68), 1.0, true)
+			else:
+				var cyan_col := Color(0.18, 0.96, 1.0, 0.96)
+				draw_arc(hp, 7.5, 0.0, TAU, 24, dark_col, 2.4, true)
+				draw_arc(hp, 7.5, 0.0, TAU, 24, cyan_col, 1.3, true)
+				for seg in [[Vector2(-10.5, 0.0), Vector2(-3.0, 0.0)], [Vector2(3.0, 0.0), Vector2(10.5, 0.0)], [Vector2(0.0, -10.5), Vector2(0.0, -3.0)], [Vector2(0.0, 3.0), Vector2(0.0, 10.5)]]:
+					draw_line(hp + (seg[0] as Vector2), hp + (seg[1] as Vector2), dark_col, 2.4, true)
+					draw_line(hp + (seg[0] as Vector2), hp + (seg[1] as Vector2), cyan_col, 1.2, true)
 			var h_txt := str(h_info["label"])
-			var l_rect := get_hover_label_rect(font, h_txt)
-			draw_rect(l_rect, Color(0.04, 0.08, 0.14, 0.90), true)
-			draw_rect(l_rect, Color(0.18, 0.94, 1.0, 0.88), false, 1.0)
+			var l_rect := get_hover_label_rect(font, h_txt, hp)
+			draw_rect(l_rect, Color(0.04, 0.08, 0.14, 0.92), true)
+			draw_rect(l_rect, accent_col, false, 1.0)
 			if font:
-				draw_string(font, Vector2(l_rect.position.x, l_rect.position.y + 11.0), h_txt, HORIZONTAL_ALIGNMENT_CENTER, l_rect.size.x, 10, Color(0.88, 0.99, 1.0))
+				draw_string(font, Vector2(l_rect.position.x, l_rect.position.y + 11.0), h_txt, HORIZONTAL_ALIGNMENT_CENTER, l_rect.size.x, 10, Color(0.96, 0.99, 1.0) if is_snap else Color(0.88, 0.99, 1.0))
 
 func setup(p_city: CityBuilder, p_root: Node3D, hud_layer: CanvasLayer) -> void:
 	city = p_city
@@ -635,6 +779,8 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	mc.half_extent = city.minimap_half_extent
 	mc.scrolls_ref = scrolls
 	mc.landmarks_ref = landmark_goals
+	mc.lang_code = lang_code
+	mc.loc_menu = loc_menu
 	if city.ramen_pos != Vector3.ZERO:
 		mc.ramen_pos = city.ramen_pos
 		mc.has_ramen = true
@@ -709,6 +855,14 @@ func set_language(code: String) -> void:
 					lbl.text = nm
 	if is_instance_valid(enemies_ref) and enemies_ref.lang_code != lang_code:
 		enemies_ref.set_language(lang_code)
+	if minimap_widget:
+		var mc := minimap_widget as MinimapCanvas
+		mc.lang_code = lang_code
+		mc.loc_menu = loc_menu
+		if is_instance_valid(enemies_ref) and enemies_ref.has_method("get_minimap_markers"):
+			enemy_markers = enemies_ref.get_minimap_markers()
+			mc.enemy_markers_ref = enemy_markers
+		mc.queue_redraw()
 	_update_waypoint_label()
 	_refresh_tracker()
 
@@ -1013,7 +1167,9 @@ func _on_minimap_ping(local_pos: Vector2) -> void:
 	if not minimap_widget or not minimap_widget.is_visible_in_tree() or get_tree().paused:
 		return
 	var mc := minimap_widget as MinimapCanvas
-	ping_waypoint_at(mc.minimap_to_world(local_pos))
+	var snap := mc.get_hover_snap(local_pos)
+	var target_w: Vector3 = snap["world"] if bool(snap.get("snap_active", false)) else mc.minimap_to_world(local_pos)
+	ping_waypoint_at(target_w)
 
 func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> bool:
 	var en := lang_code == "en"
@@ -1128,6 +1284,9 @@ func get_nearest_objective() -> Dictionary:
 
 func _exit_tree() -> void:
 	enemies_ref = null
+	loc_menu = null
+	if is_instance_valid(minimap_widget):
+		(minimap_widget as MinimapCanvas).loc_menu = null
 	clear_waypoint()
 
 func set_wave_modifier(p_wave: int, p_mod: Dictionary) -> void:
@@ -1166,8 +1325,10 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 				enemy_pts.append(xz)
 				enemy_markers.append({
 					"pos": xz,
+					"y": float(item.get("y", 0.3)),
 					"is_boss": bool(item.get("is_boss", false)),
 					"phase2": bool(item.get("phase2", false)),
+					"title": str(item.get("title", "")),
 				})
 
 	if toast_timer > 0.0:
@@ -1237,6 +1398,8 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 		mc.p_dir = player_facing
 		mc.enemies_ref = enemy_pts
 		mc.enemy_markers_ref = enemy_markers
+		mc.lang_code = lang_code
+		mc.loc_menu = loc_menu
 		mc.queue_redraw()
 
 func _refresh_tracker() -> void:

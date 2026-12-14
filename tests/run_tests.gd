@@ -1284,6 +1284,16 @@ func _run_suite(m: Node) -> void:
 	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
 	await process_frame
 	var h_pt24: Vector2 = mc.size * 0.5 + Vector2(42.5, 0.0)
+	for cand_off24 in [Vector2(42.5, 0.0), Vector2(-42.5, 0.0), Vector2(0.0, 42.5), Vector2(0.0, -42.5)]:
+		var p_c24: Vector2 = mc.size * 0.5 + (cand_off24 as Vector2)
+		m.missions.set_minimap_zoom(210.0)
+		var s210: bool = bool(mc.get_hover_snap(p_c24)["snap_active"])
+		m.missions.set_minimap_zoom(420.0)
+		var s420: bool = bool(mc.get_hover_snap(p_c24)["snap_active"])
+		if not s210 and not s420:
+			h_pt24 = p_c24
+			break
+	m.missions.set_minimap_zoom(210.0)
 	send_minimap_motion.call(h_pt24)
 	await process_frame
 	if not Helpers.check(self, mc.hover_active and int(mc.get_hover_info()["dist_m"]) == 105 and str(mc.get_hover_info()["label"]) == "~105m", "E2E Minimap hover at 210m must display ~105m"): return
@@ -1340,6 +1350,85 @@ func _run_suite(m: Node) -> void:
 	m.enemies._damage_enemy(last_e24, 25.0, Vector2(0, 1), 0.0, false, 0.0)
 	if not Helpers.check(self, mc.radar_pings.size() == 1 and mc.radar_pings[0]["color"].is_equal_approx(Color(1.0, 0.85, 0.25)) and is_equal_approx(float(mc.radar_pings[0]["duration"]), 1.4), "E2E Wave clear must trigger gold 1.4s Minimap ripple"): return
 	if not Helpers.check(self, mc.radar_pings[0]["xz"].is_equal_approx(Vector2(last_e24["pos"].x, last_e24["pos"].z)), "E2E Wave clear gold ripple XZ must match final enemy pos"): return
+
+	# 32. Sprint 25: Minimap Marker Hover Snap (Ichiraku/Boss/Scroll/Landmark VI/EN) & Snapped Waypoint Click E2E
+	m.enemies.respawn_wave(1)
+	for s25 in m.missions.scrolls: s25["done"] = false
+	for l25 in m.missions.landmark_goals: l25["done"] = false
+	m.missions.scrolls_done = 0; m.missions.landmarks_done = 0
+	m.missions.clear_waypoint()
+	mc.clear_radar_pings()
+	m.missions.set_minimap_zoom(210.0)
+
+	# Snap to Scroll (EN/VI) & Right-Click sets exact Scroll world XZ
+	var s25_target: Dictionary = m.missions.scrolls[0]
+	var s25_pos: Vector3 = s25_target["pos"]
+	m.char_pos = Vector3(clampf(s25_pos.x - 55.0, -bnd + 10.0, bnd - 10.0), m.char_pos.y, clampf(s25_pos.z + 30.0, -bnd + 10.0, bnd - 10.0))
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var s25_pt: Vector2 = mc.world_to_minimap(Vector2(s25_pos.x, s25_pos.z))["pos"]
+	m.pause_menu.set_language("en")
+	send_minimap_motion.call(s25_pt + Vector2(6.0, -5.0))
+	await process_frame
+	var e2e_s_en: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, mc.hover_active and bool(e2e_s_en["snap_active"]) and str(e2e_s_en["snap_kind"]) == "scroll" and "Scroll ~" in str(e2e_s_en["label"]), "E2E EN Minimap hover near Scroll must snap and show Scroll ~XXm"): return
+	m.pause_menu.set_language("vi")
+	var e2e_s_vi: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, "Bí Kíp ~" in str(e2e_s_vi["label"]), "E2E VI Minimap hover near Scroll must show Bí Kíp ~XXm"): return
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, s25_pt + Vector2(6.0, -5.0))
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(s25_pos.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(s25_pos.z, -bnd, bnd)) < 0.05, "E2E Right-Click during Scroll snap must place Waypoint at exact Scroll XZ"): return
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, s25_pt + Vector2(6.0, -5.0))
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint, "E2E Second Right-Click on snapped Scroll must toggle-clear Waypoint"): return
+
+	# Snap to Boss (EN/VI) & Middle-Click sets exact Boss world XZ
+	var b25: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var b25_pos: Vector3 = b25["pos"]
+	m.char_pos = Vector3(clampf(b25_pos.x - 60.0, -bnd + 10.0, bnd - 10.0), m.char_pos.y, clampf(b25_pos.z - 25.0, -bnd + 10.0, bnd - 10.0))
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var b25_pt: Vector2 = mc.world_to_minimap(Vector2(b25_pos.x, b25_pos.z))["pos"]
+	m.pause_menu.set_language("en")
+	send_minimap_motion.call(b25_pt + Vector2(-5.0, 5.0))
+	await process_frame
+	var e2e_b_en: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, bool(e2e_b_en["snap_active"]) and str(e2e_b_en["snap_kind"]) == "boss" and "Boss " in str(e2e_b_en["label"]), "E2E EN Minimap hover near Boss must snap with Boss title"): return
+	m.pause_menu.set_language("vi")
+	var e2e_b_vi: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, "Thủ Lĩnh " in str(e2e_b_vi["label"]), "E2E VI Minimap hover near Boss must snap with Thủ Lĩnh title"): return
+	send_minimap_click.call(MOUSE_BUTTON_MIDDLE, b25_pt + Vector2(-5.0, 5.0))
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(b25_pos.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(b25_pos.z, -bnd, bnd)) < 0.05, "E2E Middle-Click during Boss snap must place Waypoint at exact Boss XZ"): return
+	m.missions.clear_waypoint()
+
+	# Snap to Ichiraku [R] & Right-Click sets exact Ramen world XZ
+	var r25_pos: Vector3 = m.city.ramen_pos
+	m.char_pos = Vector3(clampf(r25_pos.x - 75.0, -bnd + 10.0, bnd - 10.0), m.char_pos.y, clampf(r25_pos.z + 40.0, -bnd + 10.0, bnd - 10.0))
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var r25_proj: Dictionary = mc.world_to_minimap(Vector2(r25_pos.x, r25_pos.z))
+	var r25_pt: Vector2 = r25_proj["pos"] if bool(r25_proj["inside"]) else r25_proj["clamped"]
+	send_minimap_motion.call(r25_pt + Vector2(4.0, -3.5))
+	await process_frame
+	var e2e_r: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, bool(e2e_r["snap_active"]) and str(e2e_r["snap_kind"]) == "ramen" and "Ichiraku ~" in str(e2e_r["label"]), "E2E Minimap hover near [R] must snap with Ichiraku ~XXm"): return
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, r25_pt + Vector2(4.0, -3.5))
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(r25_pos.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(r25_pos.z, -bnd, bnd)) < 0.05, "E2E Right-Click during [R] snap must place Waypoint at exact Ichiraku XZ"): return
+	m.missions.clear_waypoint()
+
+	# Moving cursor > 12px away from all markers falls back to free ~XXm crosshair
+	var free_pt25: Vector2 = mc.size * 0.5
+	for _off_c in [Vector2(0.0, 0.0), Vector2(36.0, 36.0), Vector2(-36.0, -36.0), Vector2(48.0, -24.0), Vector2(-48.0, 24.0)]:
+		var cand: Vector2 = mc.size * 0.5 + _off_c
+		if not bool(mc.get_hover_snap(cand)["snap_active"]):
+			free_pt25 = cand
+			break
+	send_minimap_motion.call(free_pt25)
+	await process_frame
+	var e2e_free: Dictionary = mc.get_hover_info()
+	if not Helpers.check(self, not bool(e2e_free["snap_active"]) and str(e2e_free["label"]).begins_with("~"), "E2E moving > 12px from markers must restore free ~XXm crosshair"): return
 
 	m.pause_menu.set_language("vi")
 	m._save_records()

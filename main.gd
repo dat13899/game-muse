@@ -2352,6 +2352,48 @@ func _capture() -> void:
 			await get_tree().process_frame
 			if mc24 and not mc24.radar_pings.is_empty() and float(mc24.radar_pings[0]["t"]) >= 0.36 and mc24.hover_active:
 				break
+	elif pose_env == "sprint25_minimap_snap":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.82
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.22; cam_yaw_smooth = -0.22; cam_pitch = 0.44
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 112.0; ramen_cd = 0.0; score = 5340; combo_hits = 16; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 5340; best_rank = "S"; best_streak = 4; best_combo = 16; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 86.0, city.ramen_pos.z + 52.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.85, -0.52).normalized()
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		var mc25 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		if mc25 and city:
+			mc25.clear_radar_pings()
+			var r_proj25 := mc25.world_to_minimap(Vector2(city.ramen_pos.x, city.ramen_pos.z))
+			var r_pt25: Vector2 = r_proj25["pos"] if bool(r_proj25["inside"]) else r_proj25["clamped"]
+			var mm25 := InputEventMouseMotion.new()
+			var win_pt25: Vector2 = get_viewport().get_final_transform() * (mc25.get_global_rect().position + r_pt25 + Vector2(4.0, -3.5))
+			mm25.position = win_pt25
+			mm25.global_position = win_pt25
+			get_viewport().push_input(mm25)
+		for _w2 in 24:
+			await get_tree().process_frame
+			if mc25 and mc25.hover_active and bool(mc25.get_hover_info()["snap_active"]):
+				break
 	else:
 		for i in 25:
 			await get_tree().process_frame

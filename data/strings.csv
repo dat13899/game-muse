@@ -66,3 +66,7 @@ MENU_BGM_OFF,Nhạc nền: TẮT,BGM: OFF
 HUD_SCROLL_ONE,Cuộn Bí Kíp,Hokage Scroll
 HUD_BOSS_TAG,Thủ Lĩnh,Boss
 HUD_ENEMY_ONE,Ninja Lưu Vong,Rogue Ninja
+MINIMAP_SNAP_ICHIRAKU,Ichiraku,Ichiraku
+MINIMAP_SNAP_SCROLL,Bí Kíp,Scroll
+MINIMAP_SNAP_BOSS,Thủ Lĩnh,Boss
+MINIMAP_SNAP_LANDMARK,Địa danh,Landmark

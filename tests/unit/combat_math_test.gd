@@ -908,6 +908,86 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, mc21.radar_pings.size() == 1 and mc21.radar_pings[0]["color"].is_equal_approx(Color(1.0, 0.85, 0.25)) and is_equal_approx(float(mc21.radar_pings[0]["duration"]), 1.4) and mc21.radar_pings[0]["xz"].is_equal_approx(Vector2(-25.0, 14.0)), "Wave clear must trigger gold 1.4s Minimap ripple at final defeat XZ"): return
 	mc21.clear_radar_pings()
 
+	# Sprint 25: Minimap Marker Hover Snap (Ichiraku > Boss > Scroll > Landmark, VI/EN, Smart Truncation & Unsnap)
+	m.pause_menu.set_language("en")
+	var saved_scrolls25: Array = mc21.scrolls_ref
+	var saved_lms25: Array = mc21.landmarks_ref
+	var saved_em25: Array[Dictionary] = mc21.enemy_markers_ref
+	var saved_ramen25: Vector3 = mc21.ramen_pos
+	var saved_has_ramen25: bool = mc21.has_ramen
+	var saved_pxz25: Vector2 = mc21.p_xz
+
+	m.missions.set_minimap_zoom(210.0)
+	mc21.p_xz = Vector2.ZERO
+	mc21.has_ramen = true
+	mc21.ramen_pos = Vector3(140.0, 0.3, 0.0)
+	var em25: Array[Dictionary] = [{"pos": Vector2(-80.0, 0.0), "y": 0.3, "is_boss": true, "phase2": false, "title": "Thủ Lĩnh Hồ Hoàn Kiếm"}]
+	mc21.enemy_markers_ref = em25
+	mc21.scrolls_ref = [
+		{"pos": Vector3(0.0, 0.85, -65.0), "done": false},
+		{"pos": Vector3(0.0, 0.85, 65.0), "done": true},
+	]
+	mc21.landmarks_ref = [
+		{"pos": Vector3(-50.0, 0.3, 70.0), "done": false, "name": "Khu Di Tích Hoàng Thành Thăng Long Trung Tâm Hà Nội"},
+		{"pos": Vector3(50.0, 0.3, 70.0), "done": true, "name": "Done Spot"},
+	]
+
+	var r_pt25: Vector2 = mc21.world_to_minimap(Vector2(140.0, 0.0))["pos"]
+	mc21.hover_local = r_pt25 + Vector2(6.0, -5.0) # ~7.8px <= 12px
+	mc21.hover_active = true
+	var h25_r: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, bool(h25_r["snap_active"]) and str(h25_r["snap_kind"]) == "ramen" and (h25_r["world"] as Vector3).is_equal_approx(mc21.ramen_pos) and str(h25_r["label"]) == "Ichiraku ~140m", "Minimap snap must target Ichiraku [R] within 12px and report Ichiraku ~140m"): return
+
+	var s_pt25: Vector2 = mc21.world_to_minimap(Vector2(0.0, -65.0))["pos"]
+	mc21.hover_local = s_pt25 + Vector2(-5.0, 6.0)
+	var h25_s_en: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, bool(h25_s_en["snap_active"]) and str(h25_s_en["snap_kind"]) == "scroll" and str(h25_s_en["label"]) == "Scroll ~65m", "EN Minimap Scroll snap must display Scroll ~65m"): return
+	mc21.lang_code = "vi"
+	var h25_s_vi: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, str(h25_s_vi["label"]) == "Bí Kíp ~65m", "VI Minimap Scroll snap must display Bí Kíp ~65m"): return
+
+	# Collected scroll & patrolled landmark must NOT snap
+	var s_done_pt25: Vector2 = mc21.world_to_minimap(Vector2(0.0, 65.0))["pos"]
+	mc21.hover_local = s_done_pt25
+	if not Helpers.check(self, not bool(mc21.get_hover_info(f24)["snap_active"]), "Collected Scroll must not trigger hover snap"): return
+	var lm_done_pt25: Vector2 = mc21.world_to_minimap(Vector2(50.0, 70.0))["pos"]
+	mc21.hover_local = lm_done_pt25
+	if not Helpers.check(self, not bool(mc21.get_hover_info(f24)["snap_active"]), "Patrolled Landmark must not trigger hover snap"): return
+
+	# Boss snap & priority over Scroll when overlapping within 12px
+	var b_pt25: Vector2 = mc21.world_to_minimap(Vector2(-80.0, 0.0))["pos"]
+	mc21.hover_local = b_pt25 + Vector2(4.0, 4.0)
+	var h25_b: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, bool(h25_b["snap_active"]) and str(h25_b["snap_kind"]) == "boss" and "Thủ Lĩnh Hồ Hoàn Kiếm ~80m" == str(h25_b["label"]), "Boss snap must show Boss title + ~80m"): return
+	mc21.scrolls_ref.append({"pos": Vector3(-76.0, 0.85, 0.0), "done": false})
+	mc21.hover_local = b_pt25 + Vector2(3.0, 0.0)
+	if not Helpers.check(self, str(mc21.get_hover_info(f24)["snap_kind"]) == "boss", "Boss priority must beat Scroll within 12px"): return
+	mc21.ramen_pos = Vector3(-74.0, 0.3, 0.0)
+	var r_prio_pt: Vector2 = mc21.world_to_minimap(Vector2(-74.0, 0.0))["pos"]
+	mc21.hover_local = r_prio_pt
+	if not Helpers.check(self, str(mc21.get_hover_info(f24)["snap_kind"]) == "ramen", "Ichiraku [R] priority must beat Boss within 12px"): return
+	mc21.ramen_pos = Vector3(140.0, 0.3, 0.0)
+
+	# Long landmark name smart truncation & bezel containment
+	var lm_pt25: Vector2 = mc21.world_to_minimap(Vector2(-50.0, 70.0))["pos"]
+	mc21.hover_local = lm_pt25 + Vector2(5.0, -4.0)
+	var h25_lm: Dictionary = mc21.get_hover_info(f24)
+	var lr25: Rect2 = mc21.get_hover_label_rect(f24, str(h25_lm["label"]), h25_lm["local"])
+	if not Helpers.check(self, bool(h25_lm["snap_active"]) and str(h25_lm["snap_kind"]) == "landmark" and "..." in str(h25_lm["label"]) and mc_safe_rect.encloses(lr25) and not lr25.intersects(zoom_badge_rect), "Long landmark snap label must smart-truncate and stay inside radar bezel"): return
+
+	# Hover > 12px from all markers returns to free ~XXm crosshair
+	mc21.hover_local = mc21.size * 0.5 + Vector2(42.5, 0.0)
+	var h25_free: Dictionary = mc21.get_hover_info(f24)
+	if not Helpers.check(self, not bool(h25_free["snap_active"]) and str(h25_free["label"]) == "~105m", "Hover > 12px from markers must disable snap and show ~XXm"): return
+
+	mc21.scrolls_ref = saved_scrolls25
+	mc21.landmarks_ref = saved_lms25
+	mc21.enemy_markers_ref = saved_em25
+	mc21.ramen_pos = saved_ramen25
+	mc21.has_ramen = saved_has_ramen25
+	mc21.p_xz = saved_pxz25
+	mc21.clear_hover()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

@@ -851,7 +851,9 @@ func get_minimap_markers() -> Array[Dictionary]:
 		if not e["dead"]:
 			markers.append({
 				"pos": Vector2(e["pos"].x, e["pos"].z),
+				"y": float(e["pos"].y),
 				"is_boss": bool(e.get("is_boss", false)),
 				"phase2": bool(e.get("phase2", false)),
+				"title": str(e.get("boss_title", "")),
 			})
 	return markers
