@@ -3353,5 +3353,32 @@ func _run_suite(m: Node) -> void:
 	var b72_smat_f5 := b72_after_f5.get("stance_mat") as StandardMaterial3D
 	if not Helpers.check(self, b72_smat_f5 != null and b72_smat_f5.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 72 KEY_F5 must restore gold 3D stance_mat"): return
 
+	# 76. Sprint 73: Boss Stance Grace End Cue & Pulse E2E & KEY_F5 cleanup
+	var b73_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var vuln73_e2e: Array = []
+	var cb73_e2e := func(p: Vector3): vuln73_e2e.append(p)
+	m.enemies.boss_stance_vulnerable.connect(cb73_e2e)
+	b73_e2e["hp"] = 500.0; b73_e2e["max_hp"] = 500.0; b73_e2e["stance"] = 20.0; b73_e2e["broken_t"] = 0.0; b73_e2e["stance_grace_t"] = 0.22; b73_e2e["stance_flash_t"] = 0.0
+	m.char_pos = (b73_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 3.2)
+	await process_frame
+	m._update_hud()
+	var b73_smat := b73_e2e.get("stance_mat") as StandardMaterial3D
+	var b73_fill := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, b73_smat != null and b73_smat.albedo_color.r > 0.76 and b73_fill != null and b73_fill.bg_color.r > 0.76, "E2E Sprint 73 grace <= 0.4s must pulse 3D stance_mat and 2D boss_stance_bar"): return
+	b73_e2e["stance_grace_t"] = 0.01
+	for _f73 in 3:
+		await process_frame
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, vuln73_e2e.size() == 1 and float(b73_e2e.get("stance_flash_t", 0.0)) > 0.0 and "VULNERABLE!" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 73 grace expiry must emit boss_stance_vulnerable and show VULNERABLE! flash"): return
+	m.enemies.boss_stance_vulnerable.disconnect(cb73_e2e)
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b73_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var b73_smat_f5 := b73_after_f5.get("stance_mat") as StandardMaterial3D
+	if not Helpers.check(self, float(b73_after_f5.get("stance_grace_t", 0.0)) == 0.0 and float(b73_after_f5.get("stance_flash_t", 0.0)) == 0.0 and b73_smat_f5 != null and b73_smat_f5.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 73 KEY_F5 must reset grace/flash and restore gold stance_mat"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

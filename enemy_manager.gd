@@ -8,6 +8,7 @@ signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
 signal boss_stance_broken(pos: Vector3, boss_title: String)
 signal boss_stance_recovered(pos: Vector3)
+signal boss_stance_vulnerable(pos: Vector3)
 signal stance_finisher_landed(pos: Vector3, dmg: float)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
@@ -21,6 +22,8 @@ const BOSS_MAX_STANCE := 100.0
 const BOSS_STANCE_BROKEN_DUR := 2.8
 const BOSS_STANCE_REGEN_RATE := 10.0
 const BOSS_STANCE_GRACE_DUR := 1.5
+const BOSS_STANCE_GRACE_CUE_WIN := 0.4
+const BOSS_STANCE_VULN_FLASH_DUR := 0.35
 const STANCE_FINISHER_MULT := 1.5
 const WAVE_MODIFIERS := [
 	{"id": "patrol", "name_vi": "Tuần tra chuẩn", "name_en": "Standard Patrol", "desc_vi": "Nhịp độ cân bằng", "desc_en": "Balanced pace", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#b8c2d8"},
@@ -66,6 +69,8 @@ func setup(p_city: CityBuilder, p_root: Node3D) -> void:
 func respawn_wave(next_wave: int = -1) -> void:
 	wave_level = next_wave if next_wave > 0 else (wave_level + 1)
 	for e in enemies:
+		e["stance_grace_t"] = 0.0
+		e["stance_flash_t"] = 0.0
 		var smat: Variant = e.get("stance_mat")
 		if smat is StandardMaterial3D:
 			(smat as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.18)
@@ -96,6 +101,8 @@ func cleanup() -> void:
 	boss_aura = null
 	_boss_ring_mat = null
 	for e in enemies:
+		e["stance_grace_t"] = 0.0
+		e["stance_flash_t"] = 0.0
 		var smat: Variant = e.get("stance_mat")
 		if smat is StandardMaterial3D:
 			(smat as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.18)
@@ -299,6 +306,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"broken_t": 0.0,
 		"finisher_ready": false,
 		"stance_grace_t": 0.0,
+		"stance_flash_t": 0.0,
 		"is_boss": is_boss,
 		"phase2": false,
 		"state": "idle",       # idle, chase, windup, kunai_windup, aoe_windup, dash_charge, recover, stagger, stance_broken, dead
@@ -434,6 +442,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		if e["shuriken_cd"] > 0.0: e["shuriken_cd"] -= dt
 		if e["is_boss"]:
 			if float(e["broken_t"]) > 0.0:
+				e["stance_flash_t"] = 0.0
 				e["broken_t"] = maxf(0.0, float(e["broken_t"]) - dt)
 				_refresh_boss_tag(e)
 				if float(e["broken_t"]) <= 0.0:
@@ -443,8 +452,16 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					_refresh_boss_tag(e)
 					boss_stance_recovered.emit(e["pos"])
 			else:
-				if float(e.get("stance_grace_t", 0.0)) > 0.0:
-					e["stance_grace_t"] = maxf(0.0, float(e.get("stance_grace_t", 0.0)) - dt)
+				var prev_gt := float(e.get("stance_grace_t", 0.0))
+				if prev_gt > 0.0:
+					var new_gt := maxf(0.0, prev_gt - dt)
+					e["stance_grace_t"] = new_gt
+					if new_gt <= 0.0:
+						e["stance_flash_t"] = BOSS_STANCE_VULN_FLASH_DUR
+						boss_stance_vulnerable.emit(e["pos"])
+					_refresh_boss_tag(e)
+				elif float(e.get("stance_flash_t", 0.0)) > 0.0:
+					e["stance_flash_t"] = maxf(0.0, float(e.get("stance_flash_t", 0.0)) - dt)
 					_refresh_boss_tag(e)
 				else:
 					var smat_chk: Variant = e.get("stance_mat")
@@ -922,16 +939,32 @@ func _set_quad_bar(bar: Variant, ratio: float) -> void:
 		(bar as MeshInstance3D).scale.x = maxf(0.001, r)
 		(bar as MeshInstance3D).position.x = -(1.0 - r) * 0.445
 
+static func compute_grace_bar_color(grace_t: float, flash_t: float = 0.0) -> Color:
+	const SILVER := Color(0.75, 0.80, 0.88)
+	const GOLD := Color(1.0, 0.82, 0.18)
+	const BRIGHT_GOLD := Color(1.0, 0.96, 0.45)
+	if flash_t > 0.0:
+		return GOLD.lerp(BRIGHT_GOLD, clampf(flash_t / BOSS_STANCE_VULN_FLASH_DUR, 0.0, 1.0))
+	if grace_t > 0.0:
+		if grace_t <= BOSS_STANCE_GRACE_CUE_WIN:
+			var ramp := clampf(1.0 - (grace_t / BOSS_STANCE_GRACE_CUE_WIN), 0.0, 1.0)
+			var pulse := 0.5 + 0.5 * sin((BOSS_STANCE_GRACE_CUE_WIN - grace_t) * 28.0)
+			var w := clampf(lerpf(ramp * 0.45, 1.0, pulse * (0.45 + 0.55 * ramp)), 0.0, 1.0)
+			return SILVER.lerp(BRIGHT_GOLD, w)
+		return SILVER
+	return GOLD
+
 func _refresh_boss_tag(e: Dictionary) -> void:
 	if not is_instance_valid(e.get("tag")):
 		return
 	var tag: Label3D = e["tag"]
 	var bt := float(e.get("broken_t", 0.0))
 	var gt := float(e.get("stance_grace_t", 0.0))
+	var ft := float(e.get("stance_flash_t", 0.0))
 	var in_grace: bool = bool(e["is_boss"]) and bt <= 0.0 and gt > 0.0
 	var smat: Variant = e.get("stance_mat")
 	if smat is StandardMaterial3D:
-		(smat as StandardMaterial3D).albedo_color = Color(0.75, 0.80, 0.88) if in_grace else Color(1.0, 0.82, 0.18)
+		(smat as StandardMaterial3D).albedo_color = compute_grace_bar_color(gt, ft) if (bool(e["is_boss"]) and bt <= 0.0) else Color(1.0, 0.82, 0.18)
 	if e["is_boss"] and bt > 0.0:
 		var lbl := ("STANCE BROKEN %.1fs" if lang_code == "en" else "PHÁ THẾ %.1fs") % bt
 		tag.text = "%s [%s]" % [e["boss_title"], lbl]
@@ -944,13 +977,14 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 			tag.modulate = Color(1.0, 0.42, 0.22)
 		else:
 			tag.text = "%s [%s]" % [e["boss_title"], grace_lbl]
-			tag.modulate = Color(0.82, 0.88, 0.96)
+			var cue_w := clampf(1.0 - (gt / BOSS_STANCE_GRACE_CUE_WIN), 0.0, 1.0) if gt <= BOSS_STANCE_GRACE_CUE_WIN else 0.0
+			tag.modulate = Color(0.82, 0.88, 0.96).lerp(Color(1.0, 0.94, 0.45), cue_w)
 	elif e["is_boss"] and bool(e.get("phase2", false)):
 		tag.text = "%s [%s]" % [e["boss_title"], "PHASE 2" if lang_code == "en" else "PHA 2"]
-		tag.modulate = Color(1.0, 0.42, 0.22)
+		tag.modulate = Color(1.0, 0.96, 0.45) if ft > 0.0 else Color(1.0, 0.42, 0.22)
 	else:
 		tag.text = e["boss_title"]
-		tag.modulate = e.get("tag_col", Color.WHITE)
+		tag.modulate = Color(1.0, 0.96, 0.45) if (bool(e["is_boss"]) and ft > 0.0) else e.get("tag_col", Color.WHITE)
 
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
@@ -969,6 +1003,7 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 					"stance": e.get("stance", 0.0), "max_stance": e.get("max_stance", BOSS_MAX_STANCE),
 					"broken_t": e.get("broken_t", 0.0),
 					"stance_grace_t": float(e.get("stance_grace_t", 0.0)),
+					"stance_flash_t": float(e.get("stance_flash_t", 0.0)),
 					"phase2": bool(e.get("phase2", false)),
 				}
 	return {}
@@ -1039,6 +1074,8 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["state_t"] = 0.0
 		e["broken_t"] = 0.0
 		e["finisher_ready"] = false
+		e["stance_grace_t"] = 0.0
+		e["stance_flash_t"] = 0.0
 		e["hp_root"].visible = false
 		if e["is_boss"]:
 			_sync_boss_aura(false)

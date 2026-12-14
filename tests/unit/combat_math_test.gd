@@ -2281,6 +2281,35 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, smat72.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("GRACE" in tag72.text), "Sprint 72 grace expiry must restore gold 3D stance_mat and normal tag"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 73: Boss Stance Grace End Cue & Pulse (0 < grace <= 0.4 lerp+sin pulse, expiry vulnerable flash -> normal gold)
+	var b73: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var smat73 := b73.get("stance_mat") as StandardMaterial3D
+	var vuln73: Array = []
+	var cb73 := func(p: Vector3): vuln73.append(p)
+	m.enemies.boss_stance_vulnerable.connect(cb73)
+	b73["broken_t"] = 0.0; b73["stance_grace_t"] = 0.25; b73["stance_flash_t"] = 0.0; b73["phase2"] = false
+	m.enemies._refresh_boss_tag(b73)
+	var info73_cue: Dictionary = m.enemies.get_active_boss_info(b73["pos"])
+	m.rpg_hud.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info73_cue)
+	var b73_fill := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	var silver73 := Color(0.75, 0.80, 0.88)
+	var gold73 := Color(1.0, 0.82, 0.18)
+	if not Helpers.check(self, not smat73.albedo_color.is_equal_approx(silver73) and smat73.albedo_color.r > silver73.r and b73_fill != null and b73_fill.bg_color.is_equal_approx(smat73.albedo_color), "Sprint 73 grace <= 0.4s must pulse-blend 3D stance_mat and 2D boss_stance_bar toward gold"): return
+	b73["stance_grace_t"] = 0.02
+	m.enemies.update_enemies(0.05, b73["pos"] + Vector3(0.0, 0.0, 6.0))
+	var info73_flash: Dictionary = m.enemies.get_active_boss_info(b73["pos"])
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info73_flash)
+	if not Helpers.check(self, vuln73.size() == 1 and float(b73.get("stance_flash_t", 0.0)) > 0.0 and "VULNERABLE!" in m.rpg_hud.boss_stance_label.text and smat73.albedo_color.g > gold73.g, "Sprint 73 grace expiry must emit boss_stance_vulnerable, set stance_flash_t, and show VULNERABLE! flash"): return
+	m.rpg_hud.set_language("vi")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info73_flash)
+	if not Helpers.check(self, "MỞ THẾ!" in m.rpg_hud.boss_stance_label.text, "Sprint 73 VI vulnerable flash must show MỞ THẾ!"): return
+	m.enemies.update_enemies(0.4, b73["pos"] + Vector3(0.0, 0.0, 6.0))
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b73["pos"]))
+	m.enemies.boss_stance_vulnerable.disconnect(cb73)
+	if not Helpers.check(self, float(b73.get("stance_flash_t", 0.0)) == 0.0 and smat73.albedo_color.is_equal_approx(gold73) and b73_fill.bg_color.is_equal_approx(gold73) and not ("MỞ THẾ!" in m.rpg_hud.boss_stance_label.text), "Sprint 73 flash decay must restore normal gold and clear VULNERABLE label"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

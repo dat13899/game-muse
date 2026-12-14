@@ -1,6 +1,8 @@
 extends Node
 ## Bottom-left Hokage RPG Status & Skill Bar + Collapsible [F1] Help Overlay.
 
+const EnemyManager = preload("res://enemy_manager.gd")
+
 var top_root: Control
 var bl_root: Control
 var hp_bar: ProgressBar
@@ -260,6 +262,7 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			var st_max := maxf(1.0, float(boss_info.get("max_stance", 100.0)))
 			var broken_t := float(boss_info.get("broken_t", 0.0))
 			var grace_t := float(boss_info.get("stance_grace_t", 0.0))
+			var flash_t := float(boss_info.get("stance_flash_t", 0.0))
 			boss_stance_bar.max_value = st_max
 			boss_stance_bar.value = st_val
 			var bs_fill := boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
@@ -272,21 +275,27 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 				boss_stance_label.text = ("STAGGERED · PUNISH! (%.1fs)" if en else "CHOÁNG · KẾT LIỄU! (%.1fs)") % broken_t
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
 			elif grace_t > 0.0:
+				var g_col := EnemyManager.compute_grace_bar_color(grace_t, 0.0)
 				if bs_fill:
-					bs_fill.bg_color = Color(0.75, 0.80, 0.88)
+					bs_fill.bg_color = g_col
 				if bp_style:
-					bp_style.border_color = Color(0.75, 0.80, 0.88, 0.90)
+					bp_style.border_color = Color(g_col.r, g_col.g, g_col.b, 0.92)
 				var st_fmt := ("GRACE (%.1fs) · Stance: %d / %d" if en else "MIỄN NHIỄM (%.1fs) · Thủ thế: %d / %d") % [grace_t, int(ceilf(st_val)), int(st_max)]
 				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + st_fmt) if is_p2 else st_fmt
-				boss_stance_label.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
+				var cue_w := clampf(1.0 - (grace_t / EnemyManager.BOSS_STANCE_GRACE_CUE_WIN), 0.0, 1.0) if grace_t <= EnemyManager.BOSS_STANCE_GRACE_CUE_WIN else 0.0
+				boss_stance_label.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96).lerp(Color(1.0, 0.94, 0.45), cue_w))
 			else:
 				if bs_fill:
-					bs_fill.bg_color = Color(1.0, 0.82, 0.18)
+					bs_fill.bg_color = EnemyManager.compute_grace_bar_color(0.0, flash_t)
 				if bp_style:
-					bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
+					if flash_t > 0.0:
+						bp_style.border_color = Color(1.0, 0.94, 0.36, 0.98)
+					else:
+						bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
 				var st_fmt := ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
-				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + st_fmt) if is_p2 else st_fmt
-				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.24) if is_p2 else Color(1.0, 0.82, 0.48))
+				var vuln_prefix := ("VULNERABLE! · " if en else "MỞ THẾ! · ") if flash_t > 0.0 else ""
+				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + vuln_prefix + st_fmt) if is_p2 else (vuln_prefix + st_fmt)
+				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.42) if flash_t > 0.0 else (Color(1.0, 0.56, 0.24) if is_p2 else Color(1.0, 0.82, 0.48)))
 	if hp_bar:
 		hp_bar.max_value = max_hp; hp_bar.value = hp
 		hp_label.text = "%d / %d" % [int(ceilf(hp)), int(max_hp)]
