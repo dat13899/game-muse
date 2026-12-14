@@ -715,5 +715,51 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not paused and not m.pause_menu.is_open, "E2E KEY_ESCAPE should close PauseMenu"): return
 
+	# 21. Sprint 14: Minimap Ichiraku Marker + Legend E2E & Drone MouseWheel/Altitude Clamp E2E
+	var mc = m.missions.minimap_widget
+	if not Helpers.check(self, mc != null and mc.has_ramen and mc.ramen_pos == m.city.ramen_pos, "E2E Minimap missing Ichiraku ramen_pos"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "Ichiraku" in m.missions.minimap_legend.text and "Scroll" in m.missions.minimap_legend.text, "E2E Minimap legend EN mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Bí Kíp" in m.missions.minimap_legend.text, "E2E Minimap legend VI mismatch"): return
+
+	m.cam_mode = 0
+	m.drone_dist = 76.8
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 1, "E2E should enter Drone cam_mode == 1"): return
+
+	var send_wheel := func(btn: MouseButton, count: int) -> void:
+		for _i in count:
+			var wb := InputEventMouseButton.new()
+			wb.button_index = btn
+			wb.pressed = true
+			root.push_input(wb)
+	send_wheel.call(MOUSE_BUTTON_WHEEL_UP, 30)
+	await process_frame
+	if not Helpers.check_near(self, m.drone_dist, m.DRONE_DIST_MIN, 0.01, "E2E MOUSE_BUTTON_WHEEL_UP must clamp drone_dist to DRONE_DIST_MIN"): return
+
+	send_wheel.call(MOUSE_BUTTON_WHEEL_DOWN, 35)
+	await process_frame
+	if not Helpers.check_near(self, m.drone_dist, m.DRONE_DIST_MAX, 0.01, "E2E MOUSE_BUTTON_WHEEL_DOWN must clamp drone_dist to DRONE_DIST_MAX"): return
+
+	# Drone altitude ascend/descend + safe roof/ground camera Y clamp
+	m.drone_target = Vector3(m.city.spawn_xz.x, 78.0, m.city.spawn_xz.y)
+	send_key_state.call(KEY_E, true)
+	m._update_drone(0.5)
+	send_key_state.call(KEY_E, false)
+	if not Helpers.check_near(self, m.drone_target.y, m.DRONE_ALT_MAX, 0.01, "E2E KEY_E should clamp Drone altitude to DRONE_ALT_MAX"): return
+	m.drone_target.y = 2.0
+	send_key_state.call(KEY_Q, true)
+	m._update_drone(0.5)
+	send_key_state.call(KEY_Q, false)
+	if not Helpers.check_near(self, m.drone_target.y, m.DRONE_ALT_MIN, 0.01, "E2E KEY_Q should clamp Drone altitude to DRONE_ALT_MIN"): return
+	m._update_camera(0.5)
+	if not Helpers.check(self, m.cam.position.y >= m.city.get_floor_height(m.cam.position.x, m.cam.position.z, 999.0), "E2E Drone camera Y must remain safely above ground/rooftops"): return
+
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+	m.drone_dist = 76.8
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

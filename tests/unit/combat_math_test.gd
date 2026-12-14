@@ -341,6 +341,34 @@ func _test_unit(m: Node) -> void:
 	m._load_records()
 	if not Helpers.check(self, not m.save_tamper_detected and absf(m.audio_vol - 0.35) < 0.01 and absf(m.cam_sens - 1.7) < 0.01 and m.invert_y and m.lang_code == "en", "Paused PauseMenu SHA-256 save/load failed"): return
 
+	# Sprint 14: Minimap Ichiraku world_to_minimap projection/clamp + Legend VI/EN + clamp_drone_view
+	var mc = m.missions.minimap_widget
+	if not Helpers.check(self, mc != null and mc.has_ramen and mc.ramen_pos == m.city.ramen_pos, "Minimap must initialize Ichiraku ramen_pos"): return
+	var r_xz := Vector2(m.city.ramen_pos.x, m.city.ramen_pos.z)
+	mc.p_xz = r_xz - Vector2(40.0, -25.0)
+	var proj_in: Dictionary = mc.world_to_minimap(r_xz)
+	if not Helpers.check(self, bool(proj_in["inside"]) and proj_in["pos"].is_equal_approx(proj_in["clamped"]), "Nearby Ichiraku marker should project inside minimap without clamping"): return
+	mc.p_xz = r_xz - Vector2(420.0, -150.0)
+	var proj_out: Dictionary = mc.world_to_minimap(r_xz)
+	var edge_d := maxf(absf(proj_out["clamped"].x - mc.size.x * 0.5), absf(proj_out["clamped"].y - mc.size.y * 0.5))
+	if not Helpers.check(self, not bool(proj_out["inside"]) and absf(edge_d - mc.get_half_box()) < 0.05, "Far Ichiraku marker must clamp to minimap radar border"): return
+
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "Ichiraku" in m.missions.minimap_legend.text and "Scroll" in m.missions.minimap_legend.text, "Minimap legend EN mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Ichiraku" in m.missions.minimap_legend.text and "Bí Kíp" in m.missions.minimap_legend.text, "Minimap legend VI mismatch"): return
+
+	m.drone_dist = 1.0; m.drone_target.y = -15.0; m.cam_pitch = 0.05
+	m.clamp_drone_view()
+	if not Helpers.check_near(self, m.drone_dist, m.DRONE_DIST_MIN, 0.001, "clamp_drone_view lower drone_dist clamp failed"): return
+	if not Helpers.check_near(self, m.drone_target.y, m.DRONE_ALT_MIN, 0.001, "clamp_drone_view lower altitude clamp failed"): return
+	if not Helpers.check_near(self, m.cam_pitch, m.DRONE_PITCH_MIN, 0.001, "clamp_drone_view lower pitch clamp failed"): return
+	m.drone_dist = 450.0; m.drone_target.y = 220.0; m.cam_pitch = 2.0
+	m.clamp_drone_view()
+	if not Helpers.check_near(self, m.drone_dist, m.DRONE_DIST_MAX, 0.001, "clamp_drone_view upper drone_dist clamp failed"): return
+	if not Helpers.check_near(self, m.drone_target.y, m.DRONE_ALT_MAX, 0.001, "clamp_drone_view upper altitude clamp failed"): return
+	if not Helpers.check_near(self, m.cam_pitch, m.DRONE_PITCH_MAX, 0.001, "clamp_drone_view upper pitch clamp failed"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

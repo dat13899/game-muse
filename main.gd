@@ -106,6 +106,13 @@ var facing_dir := Vector2(0.0, -1.0)
 var prev_move_dir := Vector2(0.0, -1.0)
 var comp_phase := 0.0
 
+const DRONE_DIST_MIN := 8.0
+const DRONE_DIST_MAX := 180.0
+const DRONE_ALT_MIN := 0.0
+const DRONE_ALT_MAX := 80.0
+const DRONE_PITCH_MIN := 0.34
+const DRONE_PITCH_MAX := 1.24
+
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
 var sun: DirectionalLight3D
@@ -116,6 +123,7 @@ var cam_yaw_smooth := 0.0
 var cam_dist_smooth := 24.0
 var cam_pitch := 0.56
 var drone_target := Vector3(32.0, 0.0, 32.0)
+var drone_dist := 76.8
 var cam_look_pos := Vector3(12.0, 0.8, 108.0)
 var rmb_held := false
 var mouse_look := false
@@ -180,6 +188,9 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
 	rpg_hud.loc_menu = pause_menu
+	missions.loc_menu = pause_menu
+	if city:
+		missions.set_minimap_ramen_pos(city.ramen_pos)
 	missions.set_enemy_counts(0, enemies.total_enemies)
 	missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
 	wave_start_ms = Time.get_ticks_msec()
@@ -459,10 +470,13 @@ func get_ck_regen_rate(moving: bool = false) -> float:
 	var base_rate := (6.5 if moving else 14.0) * ck_mult
 	return base_rate + (RAMEN_CK_REGEN if ramen_buff_t > 0.0 else 0.0)
 
-func _clamp_drone_target() -> void:
+func clamp_drone_view() -> void:
 	var bnd: float = city.get_map_half_bound() if city else 710.5
 	drone_target.x = clampf(drone_target.x, -bnd, bnd)
 	drone_target.z = clampf(drone_target.z, -bnd, bnd)
+	drone_target.y = clampf(drone_target.y, DRONE_ALT_MIN, DRONE_ALT_MAX)
+	drone_dist = clampf(drone_dist, DRONE_DIST_MIN, DRONE_DIST_MAX)
+	cam_pitch = clampf(cam_pitch, DRONE_PITCH_MIN, DRONE_PITCH_MAX)
 
 func _wave_score_mult() -> float:
 	return float(enemies.get_wave_modifier().get("score_mult", 1.0)) if enemies else 1.0
@@ -983,11 +997,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			var step := 0.12 if cam_zoom < 2.0 else 0.35
-			cam_zoom = clampf(cam_zoom - step, 0.45, 12.0)
+			if cam_mode == 1:
+				drone_dist -= maxf(2.5, drone_dist * 0.14)
+				clamp_drone_view()
+			else:
+				var step := 0.12 if cam_zoom < 2.0 else 0.25
+				cam_zoom = clampf(cam_zoom - step, 0.45, 3.0)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			var step := 0.12 if cam_zoom < 2.0 else 0.35
-			cam_zoom = clampf(cam_zoom + step, 0.45, 12.0)
+			if cam_mode == 1:
+				drone_dist += maxf(2.5, drone_dist * 0.14)
+				clamp_drone_view()
+			else:
+				var step := 0.12 if cam_zoom < 2.0 else 0.25
+				cam_zoom = clampf(cam_zoom + step, 0.45, 3.0)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			rmb_held = mb.pressed
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
@@ -998,9 +1020,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * cam_sens, -PI, PI)
 		var y_sign: float = -1.0 if invert_y else 1.0
-		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens * y_sign, 0.22, 1.22)
+		var min_p := DRONE_PITCH_MIN if cam_mode == 1 else 0.22
+		var max_p := DRONE_PITCH_MAX if cam_mode == 1 else 1.22
+		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens * y_sign, min_p, max_p)
 	elif event is InputEventKey and not event.echo:
-		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT]:
+		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT, KEY_E, KEY_Q, KEY_SPACE, KEY_C]:
 			if event.pressed:
 				_held_keys[event.keycode] = true
 			else:
@@ -1032,15 +1056,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam_mode = 1 - cam_mode
 			if cam_mode == 1:
 				drone_target = Vector3(char_pos.x, 0.0, char_pos.z)
-				_clamp_drone_target()
-				cam_zoom = maxf(cam_zoom, 3.2)
+				clamp_drone_view()
 			else:
 				cam_zoom = clampf(cam_zoom, 0.55, 2.2)
 		elif event.keycode == KEY_F5:
 			if score > 0:
 				_record_run()
 			_held_keys.clear()
-			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_dist_smooth = 24.0; cam_pitch = 0.56
+			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_dist_smooth = 24.0; cam_pitch = 0.56; drone_dist = 76.8
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
 			parry_streak = 0; parry_streak_t = 0.0; run_best_streak = 0
@@ -1368,15 +1391,22 @@ func _update_player(dt: float) -> void:
 
 func _update_drone(dt: float) -> void:
 	var input_vec := _read_move_input(dt)
+	var spd := 95.0 if _is_key_held(KEY_SHIFT) else 45.0
 	if input_vec.length_squared() > 0.01:
 		input_vec = input_vec.normalized()
 		var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
 		var right := Vector2(cos(cam_yaw), -sin(cam_yaw))
 		var world_dir := (right * input_vec.x + fwd * (-input_vec.y)).normalized()
-		var spd := 95.0 if _is_key_held(KEY_SHIFT) else 45.0
 		drone_target.x += world_dir.x * spd * dt
 		drone_target.z += world_dir.y * spd * dt
-	_clamp_drone_target()
+	var alt_dir := 0.0
+	if _is_key_held(KEY_E) or _is_key_held(KEY_SPACE):
+		alt_dir += 1.0
+	if _is_key_held(KEY_Q) or _is_key_held(KEY_C):
+		alt_dir -= 1.0
+	if alt_dir != 0.0:
+		drone_target.y += alt_dir * spd * 0.55 * dt
+	clamp_drone_view()
 
 func _update_companion(dt: float) -> void:
 	var target_xz := Vector2(char_pos.x, char_pos.z) - facing_dir * 1.25
@@ -1406,7 +1436,7 @@ func compute_safe_camera_dist(look_pt: Vector3, desired_pos: Vector3, target_dis
 
 func _update_camera(dt: float) -> void:
 	var target: Vector3 = char_pos if cam_mode == 0 else drone_target
-	var target_dist := 24.0 * cam_zoom
+	var target_dist: float = (24.0 * cam_zoom) if cam_mode == 0 else drone_dist
 	cam_yaw_smooth = lerp_angle(cam_yaw_smooth, cam_yaw, 1.0 - exp(-10.0 * dt))
 	var desired_look := target + Vector3(0.0, 1.0, 0.0)
 	var probe_h := cos(cam_pitch) * target_dist
@@ -1421,8 +1451,11 @@ func _update_camera(dt: float) -> void:
 	var horiz := cos(cam_pitch) * cam_dist_smooth
 	var vert := sin(cam_pitch) * cam_dist_smooth
 	var desired_cam := target + Vector3(sin(cam_yaw_smooth) * horiz, vert, cos(cam_yaw_smooth) * horiz)
-	if cam_mode == 0 and city:
-		desired_cam.y = maxf(desired_cam.y, city.get_floor_height(desired_cam.x, desired_cam.z, desired_cam.y) + 0.65)
+	if city:
+		if cam_mode == 0:
+			desired_cam.y = maxf(desired_cam.y, city.get_floor_height(desired_cam.x, desired_cam.z, desired_cam.y) + 0.65)
+		else:
+			desired_cam.y = maxf(desired_cam.y, city.get_floor_height(desired_cam.x, desired_cam.z, 999.0) + 2.5)
 	var smooth := 1.0 - exp(-(11.0 if cam_mode == 0 else 7.0) * dt)
 	cam.near = 0.25 if (cam_mode == 0 and cam_zoom < 2.5) else 1.8
 	if cam_mode == 1 or cam_zoom > 2.8:
@@ -1789,6 +1822,28 @@ func _capture() -> void:
 			var msg := (pause_menu.tr_loc("TOAST_RAMEN_BUFF", fb) % int(RAMEN_BUFF_DURATION)) if pause_menu else (fb % int(RAMEN_BUFF_DURATION))
 			missions.show_toast(msg, Color(1.0, 0.82, 0.34))
 		for _w2 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint14_drone_minimap":
+		cam_mode = 1
+		drone_dist = 92.0
+		cam_dist_smooth = drone_dist
+		cam_yaw = 0.42; cam_yaw_smooth = 0.42; cam_pitch = 0.68
+		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 130.0; ck = 122.0; score = 2850; combo_hits = 8; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 3200; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		ramen_buff_t = 14.5
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 42.0, city.ramen_pos.z + 36.0), 0.0, 8.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			drone_target = Vector3(city.ramen_pos.x - 16.0, 8.0, city.ramen_pos.z + 12.0)
+			clamp_drone_view()
+			var h_c := cos(cam_pitch) * drone_dist
+			var v_c := sin(cam_pitch) * drone_dist
+			cam.position = drone_target + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+			cam_look_pos = drone_target + Vector3(0.0, 1.0, 0.0)
+		for _w in 18:
 			await get_tree().process_frame
 	else:
 		for i in 25:

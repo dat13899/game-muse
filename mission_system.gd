@@ -22,9 +22,11 @@ var completed_fired := false
 
 var minimap_widget: Control
 var mission_label: RichTextLabel
+var minimap_legend: RichTextLabel
 var toast_label: Label
 var toast_timer := 0.0
 var tracker_cd := 0.0
+var loc_menu: Node = null
 
 var player_xz := Vector2.ZERO
 var player_facing := Vector2(0.0, -1.0)
@@ -42,12 +44,37 @@ class MinimapCanvas extends Control:
 	var scrolls_ref: Array = []
 	var landmarks_ref: Array = []
 	var enemies_ref: Array[Vector2] = []
+	var ramen_pos := Vector3.ZERO
+	var has_ramen := false
 	var nearest_label := ""
+
+	func get_px_per_m() -> float:
+		return (size.x * 0.5 - 5.0) / view_radius_m
+
+	func get_half_box() -> float:
+		return size.x * 0.5 - 8.0
+
+	func world_to_minimap(world_xz: Vector2) -> Dictionary:
+		var px_per_m := get_px_per_m()
+		var hb := get_half_box()
+		var center := size * 0.5
+		var rel := (world_xz - p_xz) * px_per_m
+		var inside := absf(rel.x) <= hb and absf(rel.y) <= hb
+		var clamped_rel := rel
+		if not inside:
+			var max_c := maxf(absf(rel.x), absf(rel.y))
+			clamped_rel = rel * (hb / maxf(0.001, max_c))
+		return {
+			"pos": center + rel,
+			"clamped": center + clamped_rel,
+			"rel": rel,
+			"inside": inside,
+			"dist_m": rel.length() / maxf(0.001, px_per_m),
+		}
 
 	func _draw() -> void:
 		var sz := size
 		var center := sz * 0.5
-		var rad := minf(sz.x, sz.y) * 0.5 - 6.0
 
 		# Framed square radar bezel so map tiles fill cleanly edge-to-edge
 		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.10, 0.15, 0.90), true)
@@ -66,44 +93,58 @@ class MinimapCanvas extends Control:
 			draw_texture_rect_region(tex, dst_rect, src_rect, Color(1, 1, 1, 0.94))
 
 		draw_rect(Rect2(Vector2(2, 2), sz - Vector2(4, 4)), Color(0.95, 0.62, 0.22, 0.92), false, 2.0)
-		var px_per_m := (sz.x * 0.5 - 5.0) / view_radius_m
 
 		var best_dist := 1e9
 		var best_rel := Vector2.ZERO
 		var best_col := Color(0.20, 0.85, 1.0)
-		var half_box := sz.x * 0.5 - 8.0
+		var half_box := get_half_box()
 
 		for s in scrolls_ref:
 			if s["done"]:
 				continue
-			var rel := (Vector2(s["pos"].x, s["pos"].z) - p_xz) * px_per_m
-			var d_m := rel.length() / maxf(0.001, px_per_m)
+			var proj := world_to_minimap(Vector2(s["pos"].x, s["pos"].z))
+			var d_m: float = proj["dist_m"]
 			if d_m < best_dist:
-				best_dist = d_m; best_rel = rel; best_col = Color(1.0, 0.82, 0.18)
-			if absf(rel.x) <= half_box and absf(rel.y) <= half_box:
-				draw_circle(center + rel, 4.8, Color(0.15, 0.10, 0.04))
-				draw_circle(center + rel, 3.4, Color(1.0, 0.84, 0.20))
+				best_dist = d_m; best_rel = proj["rel"]; best_col = Color(1.0, 0.82, 0.18)
+			if proj["inside"]:
+				var pt: Vector2 = proj["pos"]
+				draw_circle(pt, 4.8, Color(0.15, 0.10, 0.04))
+				draw_circle(pt, 3.4, Color(1.0, 0.84, 0.20))
 
 		for lm in landmarks_ref:
 			if lm["done"]:
 				continue
-			var rel := (Vector2(lm["pos"].x, lm["pos"].z) - p_xz) * px_per_m
-			var d_m := rel.length() / maxf(0.001, px_per_m)
+			var proj := world_to_minimap(Vector2(lm["pos"].x, lm["pos"].z))
+			var d_m: float = proj["dist_m"]
 			if d_m < best_dist:
-				best_dist = d_m; best_rel = rel; best_col = Color(0.18, 0.88, 1.0)
-			if absf(rel.x) <= half_box and absf(rel.y) <= half_box:
-				draw_circle(center + rel, 6.2, Color(0.05, 0.25, 0.35, 0.75))
-				draw_circle(center + rel, 4.2, Color(0.22, 0.92, 1.0))
+				best_dist = d_m; best_rel = proj["rel"]; best_col = Color(0.18, 0.88, 1.0)
+			if proj["inside"]:
+				var pt: Vector2 = proj["pos"]
+				draw_circle(pt, 6.2, Color(0.05, 0.25, 0.35, 0.75))
+				draw_circle(pt, 4.2, Color(0.22, 0.92, 1.0))
 
 		for ep in enemies_ref:
-			var rel := (ep - p_xz) * px_per_m
-			var d_m := rel.length() / maxf(0.001, px_per_m)
+			var proj := world_to_minimap(ep)
+			var d_m: float = proj["dist_m"]
 			if best_dist > 1e8 or d_m < best_dist:
 				if scrolls_ref.all(func(x): return x["done"]) and landmarks_ref.all(func(x): return x["done"]):
-					best_dist = d_m; best_rel = rel; best_col = Color(0.98, 0.28, 0.26)
-			if absf(rel.x) <= half_box and absf(rel.y) <= half_box:
-				draw_circle(center + rel, 3.8, Color(0.18, 0.04, 0.05))
-				draw_circle(center + rel, 2.7, Color(0.95, 0.24, 0.22))
+					best_dist = d_m; best_rel = proj["rel"]; best_col = Color(0.98, 0.28, 0.26)
+			if proj["inside"]:
+				var pt: Vector2 = proj["pos"]
+				draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05))
+				draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22))
+
+		if has_ramen:
+			var r_proj := world_to_minimap(Vector2(ramen_pos.x, ramen_pos.z))
+			var r_pt: Vector2 = r_proj["pos"] if r_proj["inside"] else r_proj["clamped"]
+			draw_rect(Rect2(r_pt - Vector2(6.5, 6.5), Vector2(13.0, 13.0)), Color(0.16, 0.07, 0.02, 0.96), true)
+			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(0.96, 0.48, 0.10, 1.0), true)
+			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(1.0, 0.90, 0.36, 0.95), false, 1.0)
+			var font := get_theme_default_font()
+			if font == null:
+				font = ThemeDB.fallback_font
+			if font:
+				draw_string(font, r_pt + Vector2(-5.5, 3.8), "R", HORIZONTAL_ALIGNMENT_CENTER, 11.0, 10, Color(1.0, 0.98, 0.90))
 
 		# Edge compass arrow if nearest active objective is outside minimap box
 		if best_dist < 1e8 and (absf(best_rel.x) > half_box or absf(best_rel.y) > half_box):
@@ -319,6 +360,9 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	mc.half_extent = city.minimap_half_extent
 	mc.scrolls_ref = scrolls
 	mc.landmarks_ref = landmark_goals
+	if city.ramen_pos != Vector3.ZERO:
+		mc.ramen_pos = city.ramen_pos
+		mc.has_ramen = true
 	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.add_child(mc)
 	minimap_widget = mc
@@ -337,13 +381,26 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.add_child(card)
 
+	var card_vb := VBoxContainer.new()
+	card_vb.add_theme_constant_override("separation", 4)
+	card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(card_vb)
+
 	mission_label = RichTextLabel.new()
 	mission_label.bbcode_enabled = true
 	mission_label.fit_content = true
 	mission_label.scroll_active = false
 	mission_label.add_theme_font_size_override("normal_font_size", 12)
 	mission_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(mission_label)
+	card_vb.add_child(mission_label)
+
+	minimap_legend = RichTextLabel.new()
+	minimap_legend.bbcode_enabled = true
+	minimap_legend.fit_content = true
+	minimap_legend.scroll_active = false
+	minimap_legend.add_theme_font_size_override("normal_font_size", 10)
+	minimap_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_vb.add_child(minimap_legend)
 
 	# Center-top Toast notification when picking up a scroll or clearing an objective
 	toast_label = Label.new()
@@ -382,6 +439,13 @@ func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
 		toast_label.add_theme_color_override("font_color", col)
 		toast_label.visible = true
 		toast_timer = 2.8
+
+func set_minimap_ramen_pos(pos: Vector3) -> void:
+	if minimap_widget:
+		var mc := minimap_widget as MinimapCanvas
+		mc.ramen_pos = pos
+		mc.has_ramen = true
+		mc.queue_redraw()
 
 func set_wave_modifier(p_wave: int, p_mod: Dictionary) -> void:
 	wave_level = maxi(1, p_wave)
@@ -496,3 +560,6 @@ func _refresh_tracker() -> void:
 	else:
 		lines += "[color=#7ef58a]%s[/color]" % ("All objectives cleared!" if en else "Đã hoàn tất mọi mục tiêu!")
 	mission_label.text = lines
+	if minimap_legend:
+		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]  [color=#ff6e6e]● Enemy[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]  [color=#ff6e6e]● Địch[/color]"
+		minimap_legend.text = loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
