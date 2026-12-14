@@ -60,15 +60,39 @@ func _run_suite(m: Node) -> void:
 	m.pause_menu.toggle_open(false)
 	assert(not paused, "Pause menu failed to resume")
 
-	# 6. VI/EN Language Propagation (pause_menu -> main -> rpg_hud & missions)
+	# 6. VI/EN Language Propagation, 3D Labels & Record Persistence
+	if m.pause_menu.lang_code != "vi":
+		m.pause_menu.set_language("vi")
 	assert(m.pause_menu.lang_code == "vi" and "NHIỆM VỤ HOKAGE" in m.missions.mission_label.text, "Default VI mission header missing")
+	assert(m.city.ramen_label.text == "Ichiraku Ramen (Hồi HP/CK)", "Default VI ramen label missing")
 	m.pause_menu.lang_btn.pressed.emit()
-	assert(m.pause_menu.lang_code == "en" and m.rpg_hud.lang_code == "en" and m.missions.lang_code == "en", "EN propagation failed")
+	assert(m.lang_code == "en" and m.pause_menu.lang_code == "en" and m.rpg_hud.lang_code == "en" and m.missions.lang_code == "en", "EN propagation failed")
 	assert("HOKAGE MISSIONS" in m.missions.mission_label.text and "Hokage Scrolls" in m.missions.mission_label.text, "Mission tracker EN mismatch")
 	assert("[Click] Attack" in m.rpg_hud.skill_slots["melee"]["top"].text and "MOVE:" in m.rpg_hud.help_label.text, "HUD EN mismatch")
+	assert(m.city.ramen_label.text == "Ichiraku Ramen (Heal HP/CK)", "City 3D ramen label EN mismatch")
+	var b_info_en: Dictionary = m.enemies.get_active_boss_info(boss_list[0]["pos"])
+	assert("Boss" in str(b_info_en["name"]) and "Boss" in boss_list[0]["tag"].text, "Enemy 3D Boss EN mismatch")
+	m.lang_code = "vi"
+	m._load_records()
+	assert(m.lang_code == "en", "Language EN persistence across _save_records/_load_records failed")
 	m.pause_menu.lang_btn.pressed.emit()
-	assert(m.pause_menu.lang_code == "vi" and m.rpg_hud.lang_code == "vi" and m.missions.lang_code == "vi", "VI propagation failed")
+	assert(m.lang_code == "vi" and m.pause_menu.lang_code == "vi" and m.rpg_hud.lang_code == "vi" and m.missions.lang_code == "vi", "VI propagation failed")
 	assert("NHIỆM VỤ HOKAGE" in m.missions.mission_label.text and "[Click] Đánh" in m.rpg_hud.skill_slots["melee"]["top"].text, "HUD/Mission VI restore failed")
+	assert(m.city.ramen_label.text == "Ichiraku Ramen (Hồi HP/CK)" and "Thủ Lĩnh" in boss_list[0]["tag"].text, "3D VI restore failed")
+
+	# 7. Perfect Parry (negates damage, +15 CK, staggers nearby enemies)
+	var alive_list: Array = m.enemies.enemies.filter(func(x): return not x["dead"])
+	var parry_e: Dictionary = alive_list[0]
+	var prev_e_hp: float = parry_e["hp"]
+	m.char_pos = parry_e["pos"] + Vector3(0.0, 0.0, 1.8)
+	m.dash_timer = 0.0; m.rasengan_state = 0; m.invuln_t = 0.0
+	m.hp = 80.0; m.ck = 50.0
+	m.is_blocking = true; m.parry_window_t = 0.26
+	m.enemies.player_hit.emit(24.0, Vector2(0.0, 1.0))
+	assert(m.hp == 80.0, "Perfect Parry should negate 100% damage")
+	assert(m.ck == 65.0, "Perfect Parry should grant +15 CK")
+	assert(parry_e["state"] == "stagger" and parry_e["hp"] < prev_e_hp, "Perfect Parry should stagger and damage nearby attacker")
+	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0
 
 	m.enemies.respawn_wave(2)
 	assert(m.enemies.wave_level == 2 and m.enemies.total_enemies >= 5, "Wave respawn failed")

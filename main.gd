@@ -30,6 +30,7 @@ var air_jumps := 1
 var was_sprinting := 0.0
 var is_climbing := false
 var is_blocking := false
+var parry_window_t := 0.0
 var on_water := false
 
 var dash_timer := 0.0
@@ -63,6 +64,7 @@ var wave_start_ms := 0
 var wave_dmg_taken := 0.0
 var best_score := 0
 var best_rank := "-"
+var lang_code := "vi"
 var skill_cds: Dictionary = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
 var hitstop_t := 0.0
 var cam_shake := 0.0
@@ -152,6 +154,8 @@ func _ready() -> void:
 	missions.set_enemy_counts(0, enemies.total_enemies)
 	wave_start_ms = Time.get_ticks_msec()
 	_load_records()
+	pause_menu.set_language(lang_code)
+	_apply_language(lang_code)
 	_connect_gameplay_signals()
 
 	if is_capture_mode and OS.get_environment("HERO_SHOW_HUD") == "":
@@ -161,8 +165,19 @@ func _ready() -> void:
 		if OS.get_environment("HERO_BENCH") == "":
 			fps_label.get_parent().visible = false
 	elif not is_capture_mode and DisplayServer.get_name() != "headless":
-		pause_menu.show_screen("start", "%s  •  Kỷ lục: %d (%s)" % [city.location_name, best_score, best_rank])
+		pause_menu.show_screen("start", "%s  •  %s: %d (%s)" % [city.location_name, "Best" if lang_code == "en" else "Kỷ lục", best_score, best_rank])
 	_capture()
+
+func _apply_language(code: String) -> void:
+	lang_code = "en" if code == "en" else "vi"
+	if rpg_hud:
+		rpg_hud.set_language(lang_code)
+	if missions:
+		missions.set_language(lang_code)
+	if city:
+		city.set_language(lang_code)
+	if enemies:
+		enemies.set_language(lang_code)
 
 func _load_records() -> void:
 	if not FileAccess.file_exists("user://hokage_records.json"):
@@ -173,11 +188,13 @@ func _load_records() -> void:
 		best_score = clampi(int(parsed.get("best_score", 0)), 0, 9999999)
 		var r := str(parsed.get("best_rank", "-"))
 		best_rank = r if r in ["S", "A", "B", "C", "-"] else "-"
+		var lc := str(parsed.get("lang", "vi"))
+		lang_code = "en" if lc == "en" else "vi"
 
 func _save_records() -> void:
 	var f := FileAccess.open("user://hokage_records.json", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"best_score": best_score, "best_rank": best_rank}))
+		f.store_string(JSON.stringify({"best_score": best_score, "best_rank": best_rank, "lang": lang_code}))
 
 func _compute_wave_rank(sec: float, dmg_taken: float, m_combo: int) -> String:
 	if sec <= 90.0 and dmg_taken <= 40.0 and m_combo >= 6:
@@ -203,7 +220,7 @@ func _gain_exp(amount: int, pos: Vector3) -> void:
 		if sfx:
 			sfx.play("mission_done", 0.0, -4.0)
 		if missions:
-			missions.show_toast("LÊN CẤP LV.%d! (+15 HP/CK & +12%% Sát thương)" % lv, Color(1.0, 0.90, 0.35))
+			missions.show_toast(("LEVEL UP LV.%d! (+15 HP/CK & +12%% DMG)" if lang_code == "en" else "LÊN CẤP LV.%d! (+15 HP/CK & +12%% Sát thương)") % lv, Color(1.0, 0.90, 0.35))
 
 func _connect_gameplay_signals() -> void:
 	pause_menu.new_wave_requested.connect(func():
@@ -211,7 +228,7 @@ func _connect_gameplay_signals() -> void:
 		wave_start_ms = Time.get_ticks_msec()
 		wave_dmg_taken = 0.0
 		missions.set_enemy_counts(0, enemies.total_enemies)
-		missions.show_toast("Đợt Ninja Lưu Vong Lv.%d đã xuất hiện!" % enemies.wave_level, Color(1.0, 0.55, 0.42))
+		missions.show_toast(("Rogue Ninja Wave Lv.%d arrived!" if lang_code == "en" else "Đợt Ninja Lưu Vong Lv.%d đã xuất hiện!") % enemies.wave_level, Color(1.0, 0.55, 0.42))
 	)
 	pause_menu.mute_toggled.connect(func(m: bool):
 		sfx.set_muted(m)
@@ -220,10 +237,8 @@ func _connect_gameplay_signals() -> void:
 		mouse_sens = v
 	)
 	pause_menu.language_changed.connect(func(code: String):
-		if rpg_hud:
-			rpg_hud.set_language(code)
-		if missions:
-			missions.set_language(code)
+		_apply_language(code)
+		_save_records()
 	)
 	missions.scroll_collected.connect(func(_c, _t, p):
 		hp = minf(max_hp, hp + 15.0)
@@ -266,14 +281,27 @@ func _connect_gameplay_signals() -> void:
 			if score > best_score:
 				best_score = score; best_rank = rnk
 				_save_records()
-			missions.show_toast("DỌN SẠCH ĐỢT %d! Rank %s | %d điểm" % [enemies.wave_level, rnk, score], Color(0.45, 1.0, 0.65))
+			missions.show_toast(("WAVE %d CLEARED! Rank %s | %d pts" if lang_code == "en" else "DỌN SẠCH ĐỢT %d! Rank %s | %d điểm") % [enemies.wave_level, rnk, score], Color(0.45, 1.0, 0.65))
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
-				pause_menu.show_screen("victory", "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)" % [enemies.wave_level, rnk, score, best_score])
+				pause_menu.show_screen("victory", ("Wave %d | Rank %s | %d pts (Best: %d)" if lang_code == "en" else "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)") % [enemies.wave_level, rnk, score, best_score])
 		else:
-			missions.show_toast("Hạ gục %s (%d/%d)!" % ["Thủ Lĩnh" if is_boss else "Ninja Lưu Vong", done, total], Color(1.0, 0.56, 0.48))
+			var e_lbl := ("Boss" if is_boss else "Rogue Ninja") if lang_code == "en" else ("Thủ Lĩnh" if is_boss else "Ninja Lưu Vong")
+			missions.show_toast(("Defeated %s (%d/%d)!" if lang_code == "en" else "Hạ gục %s (%d/%d)!") % [e_lbl, done, total], Color(1.0, 0.56, 0.48))
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
+			return
+		if is_blocking and parry_window_t > 0.0:
+			parry_window_t = 0.0
+			invuln_t = 0.35
+			ck = minf(max_ck, ck + 15.0)
+			if vfx:
+				vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 2.8, 0.35)
+				vfx.spawn_damage_num(char_pos, "PARRY! +15 CK", Color(1.0, 0.9, 0.3), 1.1)
+			if sfx:
+				sfx.play("pickup")
+			if enemies:
+				enemies.apply_aoe_hit(char_pos, 3.2, 10.0, 6.0, false)
 			return
 		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0)
 		hp = maxf(0.0, hp - actual_dmg)
@@ -285,10 +313,10 @@ func _connect_gameplay_signals() -> void:
 		if hp <= 0.0:
 			hp = max_hp; ck = max_ck
 			if hero: hero.trigger_action("Knockdown")
-			missions.show_toast("Hồi phục tại điểm xuất phát!", Color(1.0, 0.45, 0.42))
+			missions.show_toast("Respawned at start!" if lang_code == "en" else "Hồi phục tại điểm xuất phát!", Color(1.0, 0.45, 0.42))
 			_ensure_clear_spawn()
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
-				pause_menu.show_screen("defeat", "Điểm hiện tại: %d | Kỷ lục: %d (%s)" % [score, best_score, best_rank])
+				pause_menu.show_screen("defeat", ("Score: %d | Best: %d (%s)" if lang_code == "en" else "Điểm hiện tại: %d | Kỷ lục: %d (%s)") % [score, best_score, best_rank])
 		elif hero and not is_blocking:
 			hero.trigger_action("Hit_Stagger")
 	)
@@ -370,7 +398,8 @@ func _set_mouse_look(active: bool) -> void:
 	mouse_look = active
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if active else Input.MOUSE_MODE_VISIBLE)
 	if missions:
-		missions.show_toast("Xoay chuột tự do: BẬT (Esc/V để thoát)" if active else "Xoay chuột tự do: TẮT", Color(0.62, 0.92, 1.0))
+		var msg := ("Free Mouse Look: ON (Esc/V to exit)" if active else "Free Mouse Look: OFF") if lang_code == "en" else ("Xoay chuột tự do: BẬT (Esc/V để thoát)" if active else "Xoay chuột tự do: TẮT")
+		missions.show_toast(msg, Color(0.62, 0.92, 1.0))
 
 func _soft_lock(max_r: float) -> Dictionary:
 	if not enemies:
@@ -449,7 +478,7 @@ func _do_kunai() -> void:
 		if hero: hero.trigger_smoke_burst()
 		if vfx: vfx.spawn_shockwave(char_pos, Color(1.0, 0.86, 0.28), 2.6, 0.35)
 		if sfx: sfx.play("poof", 0.05, -5.0)
-		if missions: missions.show_toast("Phi Lôi Thần (Hiraishin)!", Color(1.0, 0.88, 0.32))
+		if missions: missions.show_toast("Flying Raijin (Hiraishin)!" if lang_code == "en" else "Phi Lôi Thần (Hiraishin)!", Color(1.0, 0.88, 0.32))
 		return
 	if skill_cds["kunai"] > 0.0 or ck < 8.0:
 		return
@@ -532,7 +561,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if pause_menu.is_open:
 					pause_menu.toggle_open(false)
 				else:
-					pause_menu.show_screen("pause", "Điểm: %d | Kỷ lục: %d (%s)" % [score, best_score, best_rank])
+					pause_menu.show_screen("pause", ("Score: %d | Best: %d (%s)" if lang_code == "en" else "Điểm: %d | Kỷ lục: %d (%s)") % [score, best_score, best_rank])
 		elif event.keycode == KEY_V:
 			_set_mouse_look(not mouse_look)
 		elif event.keycode == KEY_F1 and rpg_hud:
@@ -681,7 +710,14 @@ func _update_player(dt: float) -> void:
 	# Brisk run speed by default so exploring a 2km2 city feels snappy without holding Shift!
 	var speed := 13.2 if sprinting else 9.6
 
+	var prev_blocking := is_blocking
 	is_blocking = (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_CTRL)) and is_grounded and rasengan_state == 0
+	if is_blocking and not prev_blocking:
+		parry_window_t = 0.26
+	elif not is_blocking:
+		parry_window_t = 0.0
+	else:
+		parry_window_t = maxf(0.0, parry_window_t - dt)
 	if is_blocking:
 		speed = 0.0
 
@@ -832,7 +868,7 @@ func _update_player(dt: float) -> void:
 			ramen_cd = 2.5
 			if vfx: vfx.spawn_shockwave(city.ramen_pos, Color(0.38, 0.96, 0.56), 2.8, 0.50)
 			if sfx: sfx.play("pickup", 0.02, -5.0)
-			if missions: missions.show_toast("Ichiraku Ramen: Đã hồi đầy HP & Chakra!", Color(0.45, 0.98, 0.58))
+			if missions: missions.show_toast("Ichiraku Ramen: Restored full HP & Chakra!" if lang_code == "en" else "Ichiraku Ramen: Đã hồi đầy HP & Chakra!", Color(0.45, 0.98, 0.58))
 
 	# Chakra & passive HP recovery
 	if on_water and speed_norm > 0.15:

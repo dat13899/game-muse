@@ -15,6 +15,7 @@ var enemy_shurikens: Array = []
 var total_enemies := 0
 var defeated_count := 0
 var wave_level := 1
+var lang_code := "vi"
 var lock_ring: MeshInstance3D
 var boss_ring: MeshInstance3D
 
@@ -142,7 +143,8 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int) -> void:
 	fg.position = Vector3(0.0, 0.0, 0.01)
 	hp_root.add_child(fg)
 
-	var boss_title := ("Thủ Lĩnh %s" % city.nearest_landmark(xz.x, xz.y)) if is_boss else ("Ninja Lưu Vong #%d" % (idx + 1))
+	var landmark := city.nearest_landmark(xz.x, xz.y)
+	var boss_title := _enemy_title(is_boss, landmark, idx)
 	var tag := Label3D.new()
 	tag.text = boss_title
 	tag.font_size = 24; tag.pixel_size = 0.011
@@ -157,6 +159,9 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int) -> void:
 		"node": hc,
 		"hp_bar": fg,
 		"hp_root": hp_root,
+		"tag": tag,
+		"landmark": landmark,
+		"idx": idx,
 		"boss_title": boss_title,
 		"pos": Vector3(xz.x, fy, xz.y),
 		"home": xz,
@@ -376,6 +381,19 @@ func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 			n.queue_free(); enemy_shurikens.remove_at(i)
 		elif s["life"] <= 0.0 or city.is_blocked(n.position.x, n.position.z, 0.15, n.position.y):
 			n.queue_free(); enemy_shurikens.remove_at(i)
+
+func _enemy_title(is_boss: bool, landmark: String, idx: int) -> String:
+	var prefix := "Boss" if lang_code == "en" else "Thủ Lĩnh"
+	var mob := "Rogue Ninja" if lang_code == "en" else "Ninja Lưu Vong"
+	return ("%s %s" % [prefix, landmark]) if is_boss else ("%s #%d" % [mob, idx + 1])
+
+func set_language(code: String) -> void:
+	lang_code = "en" if code == "en" else "vi"
+	for e in enemies:
+		var title := _enemy_title(e["is_boss"], e["landmark"], e["idx"])
+		e["boss_title"] = title
+		if is_instance_valid(e["tag"]):
+			e["tag"].text = title
 
 func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 	for e in enemies:

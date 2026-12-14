@@ -15,6 +15,7 @@ var street_spots: Array[Vector2] = []
 var traffic_mm: MultiMesh
 var traffic_cars: Array = []
 var ramen_pos := Vector3.ZERO
+var ramen_label: Label3D
 var minimap_tex: ImageTexture
 var minimap_half_extent := 600.0
 var map_size_m := 1450.0
@@ -767,13 +768,17 @@ func _build_ichiraku_ramen(parent: Node3D) -> void:
 	tm.material = rmat; ring.mesh = tm; ring.position = Vector3(0.0, 0.08, 0.0)
 	stall.add_child(ring)
 
-	var lbl := Label3D.new()
-	lbl.text = "Ichiraku Ramen (Hồi HP/CK)"
-	lbl.font_size = 30; lbl.pixel_size = 0.015
-	lbl.modulate = Color(0.98, 0.94, 0.65); lbl.outline_size = 8
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 3.3, 0.0); lbl.visibility_range_end = 55.0
-	stall.add_child(lbl)
+	ramen_label = Label3D.new()
+	ramen_label.text = "Ichiraku Ramen (Hồi HP/CK)"
+	ramen_label.font_size = 30; ramen_label.pixel_size = 0.015
+	ramen_label.modulate = Color(0.98, 0.94, 0.65); ramen_label.outline_size = 8
+	ramen_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	ramen_label.position = Vector3(0.0, 3.3, 0.0); ramen_label.visibility_range_end = 55.0
+	stall.add_child(ramen_label)
+
+func set_language(code: String) -> void:
+	if ramen_label:
+		ramen_label.text = "Ichiraku Ramen (Heal HP/CK)" if code == "en" else "Ichiraku Ramen (Hồi HP/CK)"
 
 func _build_steles(parent: Node3D, steles: Array) -> void:
 	if steles.is_empty():
