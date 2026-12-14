@@ -1833,7 +1833,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2555,6 +2555,34 @@ func _capture() -> void:
 				var pd: Vector2 = pr["dir"]
 				pn.position += Vector3(pd.x, 0.0, pd.y) * 1.1
 		for i in 5:
+			await get_tree().process_frame
+	elif pose_env == "sprint65_kunai_telegraph":
+		cam_zoom = 0.66
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 80; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 115.0; ck = 95.0; score = 1480; combo_hits = 5; parry_streak = 1; parry_streak_t = 2.8
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var r_cap65: Dictionary = {}
+		if enemies:
+			var r_list65: Array = enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged" and not x["dead"])
+			if not r_list65.is_empty():
+				r_cap65 = r_list65[0]
+				var r_xz65: Vector2 = city.find_clear_ground(Vector2(char_pos.x + 1.8, char_pos.z - 6.8), 0.0, 8.0)
+				var r_fy65: float = city.get_floor_height(r_xz65.x, r_xz65.y, char_pos.y)
+				r_cap65["pos"] = Vector3(r_xz65.x, r_fy65, r_xz65.y)
+				r_cap65["node"].position = r_cap65["pos"]
+				r_cap65["facing"] = Vector2(char_pos.x - r_xz65.x, char_pos.z - r_xz65.y).normalized()
+				facing_dir = -r_cap65["facing"]
+				r_cap65["shuriken_cd"] = 99.0
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not r_cap65.is_empty():
+			r_cap65["state"] = "kunai_windup"
+			r_cap65["state_t"] = 0.16
+			r_cap65["hit_pending"] = true
+			r_cap65["node"].trigger_action("Throw")
+			enemies._update_kunai_telegraph(r_cap65, r_cap65["pos"], char_pos, 0.76)
+		for i in 2:
 			await get_tree().process_frame
 	elif pose_env == "sprint11_clones":
 		cam_zoom = 0.68

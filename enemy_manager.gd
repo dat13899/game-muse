@@ -47,6 +47,8 @@ var boss_ring: MeshInstance3D
 var boss_aura: MeshInstance3D
 var _boss_ring_mat: StandardMaterial3D
 var _aura_pulse_t := 0.0
+var _kunai_telegraphs: Array = []
+var _kunai_telegraph_mesh: BoxMesh
 
 func setup(p_city: CityBuilder, p_root: Node3D) -> void:
 	city = p_city
@@ -62,6 +64,7 @@ func respawn_wave(next_wave: int = -1) -> void:
 	enemies.clear()
 	clear_projectiles()
 	clear_orbs()
+	_hide_all_kunai_telegraphs()
 	last_hit_attacker = {}
 	defeated_count = 0
 	if boss_ring:
@@ -81,6 +84,12 @@ func cleanup() -> void:
 	boss_ring = null
 	boss_aura = null
 	_boss_ring_mat = null
+	for kt in _kunai_telegraphs:
+		var kn: Variant = kt.get("node")
+		if is_instance_valid(kn):
+			(kn as Node).queue_free()
+	_kunai_telegraphs.clear()
+	_kunai_telegraph_mesh = null
 
 func _build_lock_ring() -> void:
 	lock_ring = MeshInstance3D.new()
@@ -280,6 +289,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"pattern_i": 0,
 		"hit_pending": false,
 		"dead": false,
+		"telegraph_idx": -1,
 	})
 
 func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false) -> void:
@@ -484,10 +494,15 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		elif e["state"] == "kunai_windup":
 			e["state_t"] -= dt
 			e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
+			if e["hit_pending"] and e["state_t"] > 0.08:
+				var k_prog := clampf(1.0 - (float(e["state_t"]) - 0.08) / 0.34, 0.0, 1.0)
+				_update_kunai_telegraph(e, pos, player_pos, k_prog)
 			if e["hit_pending"] and e["state_t"] <= 0.08:
 				e["hit_pending"] = false
+				_hide_kunai_telegraph(e)
 				_spawn_enemy_projectile(pos, e["facing"], true, e)
 			if e["state_t"] <= 0.0:
+				_hide_kunai_telegraph(e)
 				if is_instance_valid(e["tag"]):
 					e["tag"].modulate = e["tag_col"]
 				e["state"] = "recover"
@@ -537,6 +552,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 						e["state_t"] = 0.42
 						e["hit_pending"] = true
 						hc.trigger_action("Throw")
+						_update_kunai_telegraph(e, pos, player_pos, 0.0)
 						if is_instance_valid(e["tag"]):
 							e["tag"].modulate = Color(1.0, 0.78, 0.25)
 					elif d_p < 6.0:
@@ -595,6 +611,77 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 	if not boss_aoe_active and boss_ring:
 		boss_ring.visible = false
 	_sync_boss_aura(boss_p2_active, boss_p2_pos, dt)
+
+func _update_kunai_telegraph(e: Dictionary, origin: Vector3, target: Vector3, prog: float) -> void:
+	if not world_root:
+		return
+	var idx: int = int(e.get("telegraph_idx", -1))
+	if idx < 0 or idx >= _kunai_telegraphs.size():
+		idx = -1
+		for i in _kunai_telegraphs.size():
+			if not bool(_kunai_telegraphs[i]["in_use"]):
+				idx = i
+				break
+		if idx < 0:
+			if not _kunai_telegraph_mesh:
+				_kunai_telegraph_mesh = BoxMesh.new()
+				_kunai_telegraph_mesh.size = Vector3.ONE
+			var mi := MeshInstance3D.new()
+			mi.mesh = _kunai_telegraph_mesh
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.emission_enabled = true
+			mi.material_override = mat
+			mi.visible = false
+			world_root.add_child(mi)
+			idx = _kunai_telegraphs.size()
+			_kunai_telegraphs.append({"node": mi, "mat": mat, "in_use": false})
+		e["telegraph_idx"] = idx
+	var slot: Dictionary = _kunai_telegraphs[idx]
+	slot["in_use"] = true
+	var mi: MeshInstance3D = slot["node"]
+	var mat: StandardMaterial3D = slot["mat"]
+	var p0 := origin + Vector3(0.0, 1.08, 0.0)
+	var p1 := target + Vector3(0.0, 1.05, 0.0)
+	var delta := p1 - p0
+	var raw_len := delta.length()
+	var dir := delta / raw_len if raw_len > 0.001 else Vector3(e["facing"].x, 0.0, e["facing"].y).normalized()
+	if dir.length_squared() < 0.001:
+		dir = Vector3(0.0, 0.0, 1.0)
+	var dist := clampf(raw_len, 0.5, 16.0)
+	var p := clampf(prog, 0.0, 1.0)
+	var w := lerpf(0.045, 0.08, p)
+	var col := Color(1.0, 0.48, 0.14).lerp(Color(1.0, 0.90, 0.34), p)
+	col.a = lerpf(0.32, 0.88, p)
+	mat.albedo_color = col
+	mat.emission = col
+	mat.emission_energy_multiplier = lerpf(1.4, 4.2, p)
+	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	mi.basis = Basis.looking_at(dir, up)
+	mi.scale = Vector3(w, w, dist)
+	mi.position = p0 + dir * (dist * 0.5)
+	mi.visible = true
+
+func _hide_kunai_telegraph(e: Dictionary) -> void:
+	var idx: int = int(e.get("telegraph_idx", -1))
+	if idx >= 0 and idx < _kunai_telegraphs.size():
+		var slot: Dictionary = _kunai_telegraphs[idx]
+		slot["in_use"] = false
+		var mi: MeshInstance3D = slot["node"]
+		if is_instance_valid(mi):
+			mi.visible = false
+	e["telegraph_idx"] = -1
+
+func _hide_all_kunai_telegraphs() -> void:
+	for slot in _kunai_telegraphs:
+		slot["in_use"] = false
+		var mi: MeshInstance3D = slot["node"]
+		if is_instance_valid(mi):
+			mi.visible = false
+	for e in enemies:
+		e["telegraph_idx"] = -1
 
 func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> void:
 	last_hit_attacker = attacker
@@ -790,6 +877,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
 	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
 	e["hit_pending"] = false
+	_hide_kunai_telegraph(e)
 
 	var hc: HeroController = e["node"]
 	hc.trigger_smoke_burst()

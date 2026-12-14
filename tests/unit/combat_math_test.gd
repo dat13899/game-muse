@@ -2057,6 +2057,37 @@ func _test_unit(m: Node) -> void:
 	m.enemies.respawn_wave(1)
 	if not Helpers.check(self, not m.enemies.boss_aura.visible, "Sprint 64 boss_aura must stay hidden after respawn_wave"): return
 
+	# Sprint 65: Enemy Ranged Kunai Aim Telegraph
+	var r65_list: Array = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged" and not x["dead"])
+	if not Helpers.check(self, not r65_list.is_empty(), "Sprint 65 expected >= 1 ranged enemy"): return
+	var r65: Dictionary = r65_list[0]
+	var p65 := (r65["pos"] as Vector3) + Vector3(0.0, 0.0, 7.5)
+	r65["shuriken_cd"] = 0.0
+	r65["state"] = "chase"
+	m.enemies.clear_projectiles()
+	m.enemies.update_enemies(0.016, p65)
+	var kt65_idx: int = int(r65.get("telegraph_idx", -1))
+	if not Helpers.check(self, r65["state"] == "kunai_windup" and kt65_idx >= 0 and m.enemies._kunai_telegraphs[kt65_idx]["node"].visible, "Sprint 65 ranged kunai_windup must show aim telegraph"): return
+	var kt65_mat: StandardMaterial3D = m.enemies._kunai_telegraphs[kt65_idx]["mat"]
+	var e65_early: float = kt65_mat.emission_energy_multiplier
+	m.enemies.update_enemies(0.24, p65)
+	var e65_late: float = kt65_mat.emission_energy_multiplier
+	if not Helpers.check(self, m.enemies._kunai_telegraphs[kt65_idx]["node"].visible and e65_late > e65_early and kt65_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED, "Sprint 65 late windup telegraph must brighten unshaded emission"): return
+	m.enemies.update_enemies(0.14, p65)
+	if not Helpers.check(self, not m.enemies._kunai_telegraphs[kt65_idx]["node"].visible and int(r65.get("telegraph_idx", -1)) == -1 and m.enemies.enemy_shurikens.size() >= 1, "Sprint 65 kunai throw must hide telegraph and spawn projectile"): return
+	var pool_sz65: int = m.enemies._kunai_telegraphs.size()
+	r65["state"] = "chase"; r65["shuriken_cd"] = 0.0
+	m.enemies.update_enemies(0.016, p65)
+	if not Helpers.check(self, m.enemies._kunai_telegraphs.size() == pool_sz65 and int(r65.get("telegraph_idx", -1)) >= 0, "Sprint 65 telegraph pool must reuse existing MeshInstance3D"): return
+	m.enemies._damage_enemy(r65, 5.0, Vector2(0, -1), 0.0, false, 0.0)
+	if not Helpers.check(self, int(r65.get("telegraph_idx", -1)) == -1 and not m.enemies._kunai_telegraphs[0]["node"].visible, "Sprint 65 stagger/stun must immediately hide telegraph"): return
+	r65["state"] = "chase"; r65["shuriken_cd"] = 0.0
+	m.enemies.update_enemies(0.016, p65)
+	m.enemies._damage_enemy(r65, float(r65["max_hp"]) + 10.0, Vector2(0, -1), 0.0, false, 0.0)
+	if not Helpers.check(self, bool(r65["dead"]) and int(r65.get("telegraph_idx", -1)) == -1 and not m.enemies._kunai_telegraphs[0]["node"].visible, "Sprint 65 enemy death must immediately hide telegraph"): return
+	m.enemies.respawn_wave(1)
+	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 65 respawn_wave must hide all telegraphs"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

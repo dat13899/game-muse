@@ -3106,5 +3106,25 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.enemies.boss_aura.visible and not m.enemies.boss_ring.visible, "E2E Sprint 64 KEY_F5 must reset boss_aura and boss_ring"): return
 
+	# Sprint 65: Enemy Ranged Kunai Aim Telegraph E2E
+	var r65_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "ranged" and not x["dead"])[0]
+	m.enemies.clear_projectiles()
+	r65_e2e["pos"] = m.char_pos + Vector3(0.0, 0.0, -7.5)
+	r65_e2e["node"].position = r65_e2e["pos"]
+	r65_e2e["state"] = "chase"
+	r65_e2e["shuriken_cd"] = 0.0
+	m.enemies.update_enemies(0.016, m.char_pos)
+	var kt65_e2e_idx: int = int(r65_e2e.get("telegraph_idx", -1))
+	if not Helpers.check(self, r65_e2e["state"] == "kunai_windup" and kt65_e2e_idx >= 0 and m.enemies._kunai_telegraphs[kt65_e2e_idx]["node"].visible, "E2E Sprint 65 ranged enemy must show kunai aim telegraph on windup"): return
+	m.enemies.update_enemies(0.24, m.char_pos)
+	if not Helpers.check(self, m.enemies._kunai_telegraphs[kt65_e2e_idx]["mat"].emission_energy_multiplier > 2.5, "E2E Sprint 65 late windup telegraph must glow brighter"): return
+	m.enemies.update_enemies(0.14, m.char_pos)
+	if not Helpers.check(self, not m.enemies._kunai_telegraphs[kt65_e2e_idx]["node"].visible and m.enemies.enemy_shurikens.size() >= 1, "E2E Sprint 65 throw must hide telegraph and spawn kunai"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "E2E Sprint 65 KEY_F5 must clear/hide all kunai telegraphs"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
