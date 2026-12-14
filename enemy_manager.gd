@@ -9,6 +9,7 @@ signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: 
 signal boss_stance_broken(pos: Vector3, boss_title: String)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
+signal projectile_deflected(pos: Vector3)
 signal player_hit(dmg: float, knock_dir: Vector2)
 signal orb_collected(pos: Vector3)
 
@@ -39,6 +40,7 @@ var enemies: Array = []
 var enemy_shurikens: Array = []
 var orbs: Array = []
 var last_hit_attacker: Dictionary = {}
+var _last_hit_parried := false
 var total_enemies := 0
 var defeated_count := 0
 var wave_level := 1
@@ -735,10 +737,12 @@ func _hide_all_kunai_telegraphs() -> void:
 
 func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> void:
 	last_hit_attacker = attacker
+	_last_hit_parried = false
 	player_hit.emit(dmg, kdir)
 	last_hit_attacker = {}
 
 func handle_parry(player_pos: Vector3) -> void:
+	_last_hit_parried = true
 	apply_aoe_hit(player_pos, 3.2, 10.0, 6.0, false, 38.0)
 	if not last_hit_attacker.is_empty() and not last_hit_attacker.get("dead", true):
 		var ep: Vector3 = last_hit_attacker["pos"]
@@ -797,9 +801,9 @@ func _spawn_enemy_projectile(origin: Vector3, dir2: Vector2, is_kunai: bool, own
 	m.position = origin + Vector3(d.x * 0.6, 1.1, d.y * 0.6)
 	world_root.add_child(m)
 	enemy_shurikens.append({
-		"node": m, "dir": d, "life": 1.5 if is_kunai else 1.4,
+		"node": m, "mat": mat, "dir": d, "life": 1.5 if is_kunai else 1.4,
 		"speed": 16.0 if is_kunai else 18.0, "dmg": 10.0 if is_kunai else 11.0,
-		"is_kunai": is_kunai, "owner": owner_e,
+		"is_kunai": is_kunai, "owner": owner_e, "deflected": false,
 	})
 
 func _spawn_shuriken_fan(origin: Vector3, dir2: Vector2, angles: Array, owner_e: Dictionary = {}) -> void:
@@ -808,6 +812,25 @@ func _spawn_shuriken_fan(origin: Vector3, dir2: Vector2, angles: Array, owner_e:
 
 func _spawn_boss_shurikens(origin: Vector3, dir2: Vector2, owner_e: Dictionary = {}) -> void:
 	_spawn_shuriken_fan(origin, dir2, _boss_shuriken_angles(owner_e), owner_e)
+
+func _deflect_projectile(s: Dictionary, n: MeshInstance3D) -> void:
+	var rev := -(s["dir"] as Vector2).normalized()
+	if rev.length_squared() < 0.001:
+		rev = Vector2(0.0, -1.0)
+	s["dir"] = rev
+	s["deflected"] = true
+	s["speed"] = float(s.get("speed", 18.0)) * 1.45
+	s["life"] = 1.4
+	s["dmg"] = maxf(float(s.get("dmg", 11.0)) * 1.8, 18.0)
+	s["stance_dmg"] = 24.0
+	var yaw := atan2(-rev.x, -rev.y)
+	n.rotation = Vector3(-PI * 0.5, yaw, 0.0) if bool(s.get("is_kunai", false)) else Vector3(0.0, yaw, 0.0)
+	var mat: StandardMaterial3D = s.get("mat")
+	if mat:
+		mat.albedo_color = Color(1.0, 0.92, 0.30)
+		mat.emission = Color(1.0, 0.85, 0.20)
+		mat.emission_energy_multiplier = 3.6
+	projectile_deflected.emit(n.position)
 
 func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 	for i in range(enemy_shurikens.size() - 1, -1, -1):
@@ -823,12 +846,21 @@ func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 			n.rotate_object_local(Vector3.UP, dt * 16.0)
 		else:
 			n.rotate_object_local(Vector3.FORWARD, dt * 14.0)
-		var hit_p := Vector2(n.position.x - player_pos.x, n.position.z - player_pos.z).length() < 0.85 and absf(n.position.y - (player_pos.y + 0.9)) < 1.2
-		if hit_p:
-			_emit_player_hit(float(s.get("dmg", 11.0)), d, s.get("owner", {}))
-			n.queue_free(); enemy_shurikens.remove_at(i)
-		elif s["life"] <= 0.0 or city.is_blocked(n.position.x, n.position.z, 0.15, n.position.y):
-			n.queue_free(); enemy_shurikens.remove_at(i)
+		if bool(s.get("deflected", false)):
+			var hit_e := check_projectile_hit(n.position, 0.95, float(s.get("dmg", 18.0)), float(s.get("stance_dmg", 24.0)))
+			if hit_e or s["life"] <= 0.0 or city.is_blocked(n.position.x, n.position.z, 0.15, n.position.y):
+				n.queue_free(); enemy_shurikens.remove_at(i)
+		else:
+			var hit_p := Vector2(n.position.x - player_pos.x, n.position.z - player_pos.z).length() < 0.85 and absf(n.position.y - (player_pos.y + 0.9)) < 1.2
+			if hit_p:
+				_emit_player_hit(float(s.get("dmg", 11.0)), d, s.get("owner", {}))
+				if _last_hit_parried:
+					_last_hit_parried = false
+					_deflect_projectile(s, n)
+				else:
+					n.queue_free(); enemy_shurikens.remove_at(i)
+			elif s["life"] <= 0.0 or city.is_blocked(n.position.x, n.position.z, 0.15, n.position.y):
+				n.queue_free(); enemy_shurikens.remove_at(i)
 
 func _enemy_title(is_boss: bool, landmark: String, idx: int, kind: String = "melee") -> String:
 	var prefix := "Boss" if lang_code == "en" else "Thủ Lĩnh"

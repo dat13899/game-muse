@@ -2118,6 +2118,44 @@ func _test_unit(m: Node) -> void:
 	m.enemies.respawn_wave(1)
 	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "Sprint 66 respawn_wave must hide all fan lines"): return
 
+	# Sprint 67: Boss Phase 2 5-Way Fan & Parry Deflect Counter
+	var b67: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var p67 := (b67["pos"] as Vector3) + Vector3(0.0, 0.0, 9.0)
+	b67["phase2"] = true
+	b67["special_cd"] = 99.0
+	b67["shuriken_cd"] = 0.0
+	b67["state"] = "chase"
+	m.enemies.clear_projectiles()
+	m.enemies.update_enemies(0.016, p67)
+	var b67_slots: Array = b67.get("telegraph_slots", [])
+	if not Helpers.check(self, b67["state"] == "kunai_windup" and b67_slots.size() == 5 and b67_slots.all(func(idx): return m.enemies._kunai_telegraphs[int(idx)]["node"].visible), "Sprint 67 Phase 2 boss windup must show 5-way fan telegraph"): return
+	m.enemies.update_enemies(0.44, p67)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 5, "Sprint 67 Phase 2 boss throw must spawn 5 shurikens"): return
+
+	# Deflect center shuriken via Perfect Parry -> reversed vel * 1.45, hits boss for HP + bonus stance damage, then cleans up
+	m.enemies.clear_projectiles()
+	b67["hp"] = 300.0; b67["max_hp"] = 300.0; b67["stance"] = 100.0; b67["stance_grace_t"] = 0.0
+	m.enemies._spawn_enemy_projectile(b67["pos"], Vector2(0, 1), false, b67)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 1, "Sprint 67 expected 1 shuriken for deflect test"): return
+	var sh67: Dictionary = m.enemies.enemy_shurikens[0]
+	var spd_before67: float = float(sh67["speed"])
+	var dir_before67: Vector2 = sh67["dir"]
+	m.char_pos = (b67["pos"] as Vector3) + Vector3(0.0, 0.0, 8.0)
+	sh67["node"].position = m.char_pos + Vector3(0.0, 0.9, -0.1)
+	m.dash_timer = 0.0; m.rasengan_state = 0; m.invuln_t = 0.0
+	m.is_blocking = true; m.parry_window_t = 0.26
+	var hp_pre67: float = float(b67["hp"])
+	var stance_pre67: float = float(b67["stance"])
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() == 1 and bool(sh67.get("deflected", false)), "Sprint 67 Perfect Parry must deflect projectile instead of freeing it"): return
+	if not Helpers.check(self, (sh67["dir"] as Vector2).is_equal_approx(-dir_before67) and absf(float(sh67["speed"]) - spd_before67 * 1.45) < 0.01, "Sprint 67 deflected projectile must reverse dir and scale speed by 1.45x"): return
+	# Move deflected projectile onto boss -> damages boss HP + stance and frees projectile
+	sh67["node"].position = (b67["pos"] as Vector3) + Vector3(0.0, 0.95, 0.2)
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	if not Helpers.check(self, float(b67["hp"]) < hp_pre67 and float(b67["stance"]) < stance_pre67 and m.enemies.enemy_shurikens.is_empty(), "Sprint 67 deflected projectile must damage boss HP + stance and clean up on hit"): return
+	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

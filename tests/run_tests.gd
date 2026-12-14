@@ -3148,5 +3148,46 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.enemies._kunai_telegraphs.all(func(s): return not bool(s["in_use"]) and not s["node"].visible), "E2E Sprint 66 KEY_F5 must clear/hide all telegraphs"): return
 
+	# Sprint 67: Boss Phase 2 5-Way Fan & Parry Deflect Counter E2E
+	var b67_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	m.enemies.clear_projectiles()
+	b67_e2e["pos"] = m.char_pos + Vector3(0.0, 0.0, -9.0)
+	b67_e2e["node"].position = b67_e2e["pos"]
+	b67_e2e["phase2"] = true
+	b67_e2e["special_cd"] = 99.0
+	b67_e2e["shuriken_cd"] = 0.0
+	b67_e2e["state"] = "chase"
+	m.enemies.update_enemies(0.016, m.char_pos)
+	var b67_e2e_slots: Array = b67_e2e.get("telegraph_slots", [])
+	if not Helpers.check(self, b67_e2e["state"] == "kunai_windup" and b67_e2e_slots.size() == 5, "E2E Sprint 67 Phase 2 boss windup must show 5-way fan telegraph"): return
+	m.enemies.update_enemies(0.44, m.char_pos)
+	if not Helpers.check(self, m.enemies.enemy_shurikens.size() >= 5, "E2E Sprint 67 Phase 2 boss throw must spawn 5 shurikens"): return
+
+	# Real KEY_B Perfect Parry deflects incoming center shuriken back into Boss
+	m.enemies.clear_projectiles()
+	b67_e2e["hp"] = 300.0; b67_e2e["max_hp"] = 300.0; b67_e2e["stance"] = 100.0; b67_e2e["stance_grace_t"] = 0.0
+	m.enemies._spawn_enemy_projectile(b67_e2e["pos"], Vector2(0, 1), false, b67_e2e)
+	var sh67_e2e: Dictionary = m.enemies.enemy_shurikens[0]
+	var dir67_e2e: Vector2 = sh67_e2e["dir"]
+	var spd67_e2e: float = float(sh67_e2e["speed"])
+	m.dash_timer = 0.0; m.rasengan_state = 0; m.invuln_t = 0.0
+	send_key_state.call(KEY_B, true)
+	await process_frame
+	sh67_e2e["node"].position = m.char_pos + Vector3(0.0, 0.9, -0.1)
+	var hp67_e2e_pre: float = float(b67_e2e["hp"])
+	var st67_e2e_pre: float = float(b67_e2e["stance"])
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	if not Helpers.check(self, bool(sh67_e2e.get("deflected", false)) and (sh67_e2e["dir"] as Vector2).is_equal_approx(-dir67_e2e) and absf(float(sh67_e2e["speed"]) - spd67_e2e * 1.45) < 0.01, "E2E Sprint 67 KEY_B Perfect Parry must deflect shuriken back at 1.45x speed"): return
+	sh67_e2e["node"].position = (b67_e2e["pos"] as Vector3) + Vector3(0.0, 0.95, 0.2)
+	m.enemies._update_shurikens(0.01, m.char_pos)
+	if not Helpers.check(self, float(b67_e2e["hp"]) < hp67_e2e_pre and float(b67_e2e["stance"]) < st67_e2e_pre and m.enemies.enemy_shurikens.is_empty(), "E2E Sprint 67 deflected shuriken must damage Boss HP + stance and clean up"): return
+	send_key_state.call(KEY_B, false)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "E2E Sprint 67 KEY_F5 must leave zero projectiles"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
