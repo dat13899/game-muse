@@ -397,6 +397,31 @@ func _test_unit(m: Node) -> void:
 	m._update_hud()
 	if not Helpers.check(self, not m.missions.low_hp_aid and not ("Ichiraku Hồi Máu" in m.missions.mission_label.get_parsed_text()), "Low-HP Ichiraku Aid must hide when HP >= 45%"): return
 
+	# Sprint 16: Minimap inverse projection roundtrip (210m & 420m), Waypoint distance tracker VI/EN & strings.csv keys
+	for k16 in ["HUD_WAYPOINT_DIST", "TOAST_WAYPOINT_SET", "TOAST_WAYPOINT_CLEARED"]:
+		if not Helpers.check(self, m.pause_menu.loc_table.has(k16), "%s missing in strings.csv" % k16): return
+	mc.p_xz = Vector2(42.5, -18.25)
+	for rad16 in [210.0, 420.0]:
+		m.missions.set_minimap_zoom(rad16)
+		var world_ref := Vector3(115.0, 0.3, -84.0)
+		var proj_rt: Dictionary = mc.world_to_minimap(Vector2(world_ref.x, world_ref.z))
+		var world_back: Vector3 = mc.minimap_to_world(proj_rt["pos"])
+		if not Helpers.check(self, absf(world_back.x - world_ref.x) < 0.01 and absf(world_back.z - world_ref.z) < 0.01, "minimap_to_world inverse roundtrip failed at %.0fm" % rad16): return
+		var local_ref: Vector2 = mc.size * 0.5 + Vector2(-27.5, 31.25)
+		var w_from_local: Vector3 = mc.minimap_to_world(local_ref)
+		var proj_back: Dictionary = mc.world_to_minimap(Vector2(w_from_local.x, w_from_local.z))
+		if not Helpers.check(self, proj_back["pos"].distance_to(local_ref) < 0.05, "world_to_minimap(minimap_to_world) roundtrip failed at %.0fm" % rad16): return
+	m.missions.set_minimap_zoom(210.0)
+
+	m.missions.player_xz = Vector2(10.0, -5.0)
+	m.missions.set_waypoint(Vector3(46.0, 0.3, 43.0))
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "• WP ~60m" in m.missions.mission_label.get_parsed_text(), "Waypoint distance EN tracker line mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "• Điểm Hẹn ~60m" in m.missions.mission_label.get_parsed_text(), "Waypoint distance VI tracker line mismatch"): return
+	m.missions.clear_waypoint()
+	if not Helpers.check(self, not ("• Điểm Hẹn ~" in m.missions.mission_label.get_parsed_text()) and not ("• WP ~" in m.missions.mission_label.get_parsed_text()), "Waypoint distance line must hide when waypoint cleared"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

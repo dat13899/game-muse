@@ -7,6 +7,7 @@ const CityBuilder = preload("res://city_builder.gd")
 signal scroll_collected(collected: int, total: int, pos: Vector3)
 signal landmark_visited(landmark_name: String, visited: int, total: int, pos: Vector3)
 signal all_missions_completed
+signal waypoint_changed(active: bool, pos: Vector3)
 
 var city: CityBuilder
 var world_root: Node3D
@@ -44,6 +45,8 @@ var waypoint_node: Node3D = null
 var low_hp_aid := false
 
 class MinimapCanvas extends Control:
+	signal ping_requested(local_pos: Vector2)
+
 	var tex: Texture2D
 	var half_extent := 600.0
 	var p_xz := Vector2.ZERO
@@ -81,6 +84,21 @@ class MinimapCanvas extends Control:
 			"inside": inside,
 			"dist_m": rel.length() / maxf(0.001, px_per_m),
 		}
+
+	func minimap_to_world(local_pos: Vector2) -> Vector3:
+		var px_per_m := maxf(0.001, get_px_per_m())
+		var center := size * 0.5
+		var world_xz := p_xz + (local_pos - center) / px_per_m
+		return Vector3(world_xz.x, 0.3, world_xz.y)
+
+	func _gui_input(event: InputEvent) -> void:
+		if not is_visible_in_tree() or get_tree().paused:
+			return
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.pressed and (mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE):
+				ping_requested.emit(mb.position)
+				accept_event()
 
 	func _draw() -> void:
 		var sz := size
@@ -403,7 +421,8 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	if city.ramen_pos != Vector3.ZERO:
 		mc.ramen_pos = city.ramen_pos
 		mc.has_ramen = true
-	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.mouse_filter = Control.MOUSE_FILTER_PASS
+	mc.ping_requested.connect(_on_minimap_ping)
 	wrap.add_child(mc)
 	minimap_widget = mc
 
@@ -558,6 +577,7 @@ func set_waypoint(wpos: Vector3) -> Vector3:
 		mc.waypoint_pos = waypoint_pos
 		mc.has_waypoint = true
 		mc.queue_redraw()
+	_refresh_tracker()
 	return waypoint_pos
 
 func clear_waypoint() -> void:
@@ -571,14 +591,30 @@ func clear_waypoint() -> void:
 		mc.has_waypoint = false
 		mc.waypoint_pos = Vector3.ZERO
 		mc.queue_redraw()
+	_refresh_tracker()
+
+func _tr_msg(key: String, fb: String) -> String:
+	return loc_menu.tr_loc(key, fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
+
+func _on_minimap_ping(local_pos: Vector2) -> void:
+	if not minimap_widget or not minimap_widget.is_visible_in_tree() or get_tree().paused:
+		return
+	var mc := minimap_widget as MinimapCanvas
+	set_waypoint(mc.minimap_to_world(local_pos))
+	var fb := "Cyan Waypoint set" if lang_code == "en" else "Đã đặt Điểm hẹn Cyan"
+	show_toast(_tr_msg("TOAST_WAYPOINT_SET", fb), Color(0.18, 0.96, 1.0))
+	waypoint_changed.emit(true, waypoint_pos)
 
 func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> bool:
 	var en := lang_code == "en"
+	var clr_fb := "Waypoint cleared" if en else "Đã xóa Điểm hẹn"
+	var set_fb := "Cyan Waypoint set" if en else "Đã đặt Điểm hẹn Cyan"
 	if force_clear:
 		var had := has_waypoint
 		clear_waypoint()
 		if had:
-			show_toast("Waypoint cleared" if en else "Đã xóa Điểm hẹn", Color(0.75, 0.90, 0.98))
+			show_toast(_tr_msg("TOAST_WAYPOINT_CLEARED", clr_fb), Color(0.75, 0.90, 0.98))
+			waypoint_changed.emit(false, Vector3.ZERO)
 		return false
 	var px := target_pos.x
 	var pz := target_pos.z
@@ -588,10 +624,12 @@ func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> b
 		pz = clampf(pz, -bnd, bnd)
 	if has_waypoint and Vector2(px, pz).distance_to(Vector2(waypoint_pos.x, waypoint_pos.z)) < WAYPOINT_CLEAR_DIST:
 		clear_waypoint()
-		show_toast("Waypoint cleared" if en else "Đã xóa Điểm hẹn", Color(0.75, 0.90, 0.98))
+		show_toast(_tr_msg("TOAST_WAYPOINT_CLEARED", clr_fb), Color(0.75, 0.90, 0.98))
+		waypoint_changed.emit(false, Vector3.ZERO)
 		return false
 	set_waypoint(Vector3(px, target_pos.y, pz))
-	show_toast("Cyan Waypoint set" if en else "Đã đặt Điểm hẹn Cyan", Color(0.18, 0.96, 1.0))
+	show_toast(_tr_msg("TOAST_WAYPOINT_SET", set_fb), Color(0.18, 0.96, 1.0))
+	waypoint_changed.emit(true, waypoint_pos)
 	return true
 
 func set_low_hp_aid(active: bool) -> void:
@@ -680,7 +718,7 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 		mc.queue_redraw()
 
 func _refresh_tracker() -> void:
-	if not mission_label:
+	if not is_instance_valid(mission_label):
 		return
 	var en := lang_code == "en"
 	var best_d := 1e9
@@ -718,6 +756,10 @@ func _refresh_tracker() -> void:
 		lines += "[color=#b8c2d8]%s: %s[/color]" % ["Nearest" if en else "Gần nhất", best_hint]
 	else:
 		lines += "[color=#7ef58a]%s[/color]" % ("All objectives cleared!" if en else "Đã hoàn tất mọi mục tiêu!")
+	if has_waypoint:
+		var wp_dist := int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
+		var wp_fb := "• WP ~%dm" if en else "• Điểm Hẹn ~%dm"
+		lines += "\n[color=#2ef2ff][b]%s[/b][/color]" % (_tr_msg("HUD_WAYPOINT_DIST", wp_fb) % wp_dist)
 	if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
 		var r_dist := int(player_xz.distance_to(Vector2(city.ramen_pos.x, city.ramen_pos.z)))
 		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["[lb]R[rb] Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]

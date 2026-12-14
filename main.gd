@@ -642,6 +642,10 @@ func _connect_gameplay_signals() -> void:
 	missions.all_missions_completed.connect(func():
 		sfx.play("mission_done", 0.0, -4.0)
 	)
+	missions.waypoint_changed.connect(func(active: bool, _pos: Vector3):
+		if sfx:
+			sfx.play("pickup", 0.03, -10.0, 1.18 if active else 0.88)
+	)
 	enemies.enemy_damaged.connect(func(pos, dmg, heavy):
 		hitstop_t = 0.055 if heavy else 0.028
 		cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
@@ -1592,7 +1596,7 @@ func _capture() -> void:
 		var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		print("BENCHMARK: avg_fps=%.1f avg_ms=%.1f prims=%d calls=%d" % [float(frames) / maxf(0.001, dt_s), dt_s * 1000.0 / float(frames), prims, calls])
 		if OS.get_environment("HERO_OUT") == "":
-			get_tree().quit()
+			await _quit_capture()
 			return
 	var out := OS.get_environment("HERO_OUT")
 	if out == "":
@@ -1879,6 +1883,32 @@ func _capture() -> void:
 			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
 		for _w in 18:
 			await get_tree().process_frame
+	elif pose_env == "sprint16_minimap_ping":
+		cam_mode = 0
+		cam_zoom = 1.0
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.28; cam_yaw_smooth = -0.28; cam_pitch = 0.42
+		lv = 3; exp_cur = 96; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 114.0; ck = 104.0; score = 3120; combo_hits = 7; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 3200; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 96.0, city.ramen_pos.z - 54.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.55, -0.83).normalized()
+			if missions and missions.minimap_widget:
+				missions.player_xz = Vector2(char_pos.x, char_pos.z)
+				var mc_p := missions.minimap_widget as MissionSystem.MinimapCanvas
+				mc_p.p_xz = missions.player_xz
+				missions.set_minimap_zoom(210.0)
+				missions._on_minimap_ping(mc_p.size * 0.5 + Vector2(6.5, -5.5))
+			var h_c := cos(cam_pitch) * cam_dist_smooth
+			var v_c := sin(cam_pitch) * cam_dist_smooth
+			cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		for _w in 18:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
@@ -1894,7 +1924,27 @@ func _capture() -> void:
 		var img2 := get_viewport().get_texture().get_image()
 		img2.save_png(out2)
 		print("HERO_SAVED ", out2, " ", img2.get_size())
-	get_tree().quit()
+	await _quit_capture()
+
+func _quit_capture() -> void:
+	set_process(false)
+	if sfx:
+		sfx.cleanup()
+	if vfx:
+		vfx.cleanup()
+	if missions:
+		missions.clear_waypoint()
+	_clear_clones()
+	for item in kunais:
+		var kn: Variant = item.get("node")
+		if is_instance_valid(kn):
+			(kn as Node).queue_free()
+	kunais.clear()
+	var tree := get_tree()
+	await tree.create_timer(0.25).timeout
+	await tree.process_frame
+	await tree.process_frame
+	tree.quit()
 
 func _spawn_kunai(aim_dir3: Vector3 = Vector3.ZERO) -> void:
 	var k := MeshInstance3D.new()

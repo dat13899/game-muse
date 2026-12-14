@@ -822,5 +822,56 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, not m.missions.low_hp_aid, "E2E Low-HP hint must hide while ramen_cd > 0"): return
 	m.hp = m.max_hp; m.ramen_cd = 0.0; m._update_hud()
 
+	# 23. Sprint 16: Minimap Click-to-Ping (MOUSE_BUTTON_RIGHT / MIDDLE), Bounds Clamp, Paused Guard & • WP ~XXm VI/EN
+	m.missions.clear_waypoint()
+	m.missions.set_minimap_zoom(210.0)
+	m.pause_menu.set_language("en")
+	m.rmb_held = false; m.mouse_look = false
+	await process_frame
+	var send_minimap_click := func(btn: MouseButton, local_pt: Vector2) -> void:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = btn
+		mb.pressed = true
+		var win_pos: Vector2 = root.get_final_transform() * (mc.get_global_rect().position + local_pt)
+		mb.position = win_pos
+		mb.global_position = win_pos
+		root.push_input(mb)
+
+	var click_local: Vector2 = mc.size * 0.5 + Vector2(18.0, -24.0)
+	var expected_wp: Vector3 = mc.minimap_to_world(click_local)
+	expected_wp.x = clampf(expected_wp.x, -bnd, bnd)
+	expected_wp.z = clampf(expected_wp.z, -bnd, bnd)
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, click_local)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and is_instance_valid(m.missions.waypoint_node) and mc.has_waypoint, "E2E Right-Click on Minimap must place Cyan Waypoint"): return
+	if not Helpers.check(self, not m.rmb_held, "E2E Minimap Right-Click must accept_event() without engaging rmb_held"): return
+	if not Helpers.check(self, absf(m.missions.waypoint_pos.x - expected_wp.x) < 0.05 and absf(m.missions.waypoint_pos.z - expected_wp.z) < 0.05, "E2E Minimap Right-Click waypoint XZ must match minimap_to_world"): return
+	if not Helpers.check(self, "• WP ~" in m.missions.mission_label.get_parsed_text(), "E2E Minimap ping EN must show • WP ~XXm in Mission Tracker"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "• Điểm Hẹn ~" in m.missions.mission_label.get_parsed_text(), "E2E Minimap ping VI must show • Điểm Hẹn ~XXm in Mission Tracker"): return
+	if not Helpers.check(self, m.missions.minimap_legend.position.y >= m.missions.mission_label.position.y + m.missions.mission_label.size.y - 1.0, "E2E Mission Tracker waypoint line must not overlap Minimap legend"): return
+
+	# Middle-click ping at 420m zoom near city border -> must update & clamp to city bounds without toggling mouse_look
+	m.missions.set_minimap_zoom(420.0)
+	m.char_pos = Vector3(bnd - 25.0, m.char_pos.y, -bnd + 25.0)
+	await process_frame
+	send_minimap_click.call(MOUSE_BUTTON_MIDDLE, mc.size * 0.5 + Vector2(82.0, -82.0))
+	await process_frame
+	if not Helpers.check(self, not m.mouse_look, "E2E Minimap Middle-Click must accept_event() without toggling mouse_look"): return
+	if not Helpers.check(self, absf(m.missions.waypoint_pos.x - bnd) < 0.05 and absf(m.missions.waypoint_pos.z + bnd) < 0.05, "E2E Minimap edge click must clamp waypoint to city bounds"): return
+
+	# Paused guard: clicking Minimap while PauseMenu open must not overwrite waypoint
+	var wp_before_pause: Vector3 = m.missions.waypoint_pos
+	m.pause_menu.toggle_open(true)
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mc.size * 0.5 + Vector2(-32.0, 26.0))
+	await process_frame
+	if not Helpers.check(self, m.missions.waypoint_pos.is_equal_approx(wp_before_pause), "E2E Minimap click must be ignored while game is paused"): return
+	m.pause_menu.toggle_open(false)
+
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	m.missions.set_minimap_zoom(210.0)
+	m.pause_menu.set_language("vi")
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
