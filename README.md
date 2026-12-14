@@ -207,14 +207,3 @@ python3 tools/prep_v12_textures.py
 ```
 Ảnh: `~/workspace/millbrook-hero-v12.png`,
 so sánh: `~/workspace/millbrook-hero-compare-v12.png`.
-
-## Bản playable + Web (v12, 2026-12-14)
-
-- Chơi: WASD/phím mũi tên dạo quanh 3 tầng cỏ; kéo vuốt trên điện thoại.
-  Leo thang gỗ ở đường đất (x≈-3.6) giữa tầng giữa/tầng dưới; không đi
-  xuống hồ/suối, không leo vách dốc trực tiếp. HUD: 3 tim, tên khu,
-  hotbar 4 ô (trang trí, chưa gắn chức năng).
-- Autotest: `./run_autotest.sh` (đi đông, leo thang xuống, tới mép hồ bị
-  chặn, quay lại leo lên; chụp `~/workspace/millbrook-hero-v12-playable.png`).
-- Export Web: `./export_web.sh` → `~/workspace/millbrook-hero-web-build/web/`
-  (~49,3MB tải đầu). Bản tĩnh v12 giữ ở `main_v12.gd.bak`.
