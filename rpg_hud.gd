@@ -2,6 +2,8 @@ extends Node
 ## Bottom-left Hokage RPG Status & Skill Bar + Collapsible [F1] Help Overlay.
 
 const EnemyManager = preload("res://enemy_manager.gd")
+const CK_BASE_COLOR := Color(0.18, 0.78, 0.98)
+const CK_SURGE_COLOR := Color(0.62, 0.96, 1.0)
 
 var top_root: Control
 var bl_root: Control
@@ -36,6 +38,8 @@ var help_visible := false
 var lang_code := "vi"
 var _place_init := ""
 var _last_stats: Array = []
+var _ck_flash_t: float = 0.0
+var _ck_flash_dur: float = 0.4
 
 func setup(hud: CanvasLayer, place_init: String) -> void:
 	_place_init = place_init
@@ -121,7 +125,7 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	hp_bar = hp_row["bar"]; hp_label = hp_row["lbl"]
 	sv.add_child(hp_row["root"])
 
-	var ck_row := _make_stat_bar("CK", Color(0.18, 0.78, 0.98), Color(0.07, 0.18, 0.28))
+	var ck_row := _make_stat_bar("CK", CK_BASE_COLOR, Color(0.07, 0.18, 0.28))
 	ck_bar = ck_row["bar"]; ck_label = ck_row["lbl"]
 	sv.add_child(ck_row["root"])
 	bl.add_child(stat_box)
@@ -347,6 +351,32 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		else:
 			cd_lbl.text = ("%dCK" % cost) if cost > 0 else ("Ready" if en else "Sẵn")
 			pan.modulate = Color(1, 1, 1, 1)
+
+func flash_chakra_surge(dur: float = 0.4) -> void:
+	_ck_flash_dur = maxf(dur, 0.01)
+	_ck_flash_t = _ck_flash_dur
+	_sync_ck_flash()
+
+func reset_ck_flash() -> void:
+	_ck_flash_t = 0.0
+	_sync_ck_flash()
+
+func _sync_ck_flash() -> void:
+	if not is_instance_valid(ck_bar):
+		return
+	var ck_fill := ck_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if ck_fill:
+		var w := clampf(_ck_flash_t / _ck_flash_dur, 0.0, 1.0) if _ck_flash_t > 0.0 else 0.0
+		ck_fill.bg_color = CK_BASE_COLOR.lerp(CK_SURGE_COLOR, w)
+
+func _process(dt: float) -> void:
+	if _ck_flash_t > 0.0:
+		_ck_flash_t = maxf(0.0, _ck_flash_t - dt)
+		_sync_ck_flash()
+
+func _exit_tree() -> void:
+	_ck_flash_t = 0.0
+	_last_stats.clear()
 
 func set_visible_all(vis: bool) -> void:
 	visible = vis

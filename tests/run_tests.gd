@@ -3621,5 +3621,27 @@ func _run_suite(m: Node) -> void:
 	var b84_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, not bool(b84_after_f5.get("deep_broken", false)) and float(b84_after_f5.get("broken_t", 0.0)) == 0.0 and not bool(b84_after_f5.get("phase2", false)), "E2E Sprint 84 KEY_F5 must reset deep_broken, broken_t, and phase2"): return
 
+	# 88. Sprint 85: Deep-Break Finisher HUD Toast (EN/VI), Chakra Bar Flash & KEY_F5 cleanup
+	var b85_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b85_e2e["hp"] = 400.0; b85_e2e["max_hp"] = 500.0; b85_e2e["phase2"] = true
+	b85_e2e["stance"] = 25.0; b85_e2e["broken_t"] = 0.0; b85_e2e["stance_grace_t"] = 0.0; b85_e2e["stance_flash_t"] = 0.0; b85_e2e["stance_regen_delay"] = 1.9; b85_e2e["state"] = "chase"
+	m.char_pos = (b85_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m.pause_menu.set_language("en")
+	m.rpg_hud.reset_ck_flash()
+	m.missions.toast_label.text = ""
+	m.enemies._damage_enemy(b85_e2e, 20.0, b85_e2e["facing"], 0.0, true, 30.0)
+	m.enemies._damage_enemy(b85_e2e, 40.0, b85_e2e["facing"], 0.0, true, 10.0)
+	var ck_fill85_e2e := m.rpg_hud.ck_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, m.rpg_hud._ck_flash_t > 0.0 and ck_fill85_e2e != null and ck_fill85_e2e.bg_color.g > m.rpg_hud.CK_BASE_COLOR.g and m.missions.toast_label.visible and m.missions.toast_label.text == "DEEP FINISHER! +20 CK", "E2E Sprint 85 EN Deep-Break Finisher must flash ck_bar ice-cyan and show EN toast"): return
+	m.pause_menu.set_language("vi")
+	b85_e2e["finisher_ready"] = true
+	m.enemies._damage_enemy(b85_e2e, 40.0, b85_e2e["facing"], 0.0, true, 10.0)
+	if not Helpers.check(self, m.missions.toast_label.visible and m.missions.toast_label.text == "KẾT LIỄU SÂU! +20 CK", "E2E Sprint 85 VI Deep-Break Finisher must show VI toast"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and ck_fill85_e2e.bg_color.is_equal_approx(m.rpg_hud.CK_BASE_COLOR), "E2E Sprint 85 KEY_F5 must reset ck_bar flash"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

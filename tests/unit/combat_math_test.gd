@@ -2558,6 +2558,18 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(m.ck, 80.0), "Sprint 84 normal Finisher must not grant +20 CK"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 85: Deep-Break Finisher Chakra Bar Flash (ice-cyan -> base over 0.4s) & reset
+	var ck_fill85 := m.rpg_hud.ck_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	m.rpg_hud.flash_chakra_surge(0.4)
+	if not Helpers.check(self, ck_fill85 != null and ck_fill85.bg_color.is_equal_approx(m.rpg_hud.CK_SURGE_COLOR), "Sprint 85 flash_chakra_surge must set ck_bar fill to ice-cyan"): return
+	m.rpg_hud._process(0.2)
+	if not Helpers.check(self, m.rpg_hud._ck_flash_t > 0.0 and ck_fill85.bg_color.g > m.rpg_hud.CK_BASE_COLOR.g, "Sprint 85 ck_bar flash must remain partially lit at 0.2s"): return
+	m.rpg_hud._process(0.25)
+	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and ck_fill85.bg_color.is_equal_approx(m.rpg_hud.CK_BASE_COLOR), "Sprint 85 ck_bar flash must restore base color after 0.4s"): return
+	m.rpg_hud.flash_chakra_surge(0.4)
+	m.rpg_hud.reset_ck_flash()
+	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and ck_fill85.bg_color.is_equal_approx(m.rpg_hud.CK_BASE_COLOR), "Sprint 85 reset_ck_flash must immediately restore base color"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
