@@ -1176,6 +1176,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if missions:
 				missions.set_low_hp_aid(false)
 				missions.clear_waypoint()
+				missions.clear_card_hover()
 			if sfx:
 				sfx.bgm_duck_t = 0.0
 				sfx.bgm_duck_db = 0.0
@@ -2446,6 +2447,53 @@ func _capture() -> void:
 		for _w2 in 24:
 			await get_tree().process_frame
 			if mc26 and mc26.hover_active and bool(mc26.get_hover_info()["snap_active"]) and bool(mc26.get_hover_info()["is_roof"]):
+				break
+	elif pose_env == "sprint27_card_hover_ping":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 158; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 48.0; ck = 112.0; ramen_cd = 0.0; score = 6140; combo_hits = 14; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 6140; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var r27 := city.ramen_pos
+			var base27 := Vector2(r27.x - 58.0, r27.z + 42.0) if r27 != Vector3.ZERO else city.spawn_xz
+			var p_xz27 := city.find_clear_ground(base27, 0.0, 14.0)
+			var p_fy27 := city.get_floor_height(p_xz27.x, p_xz27.y, 0.25)
+			char_pos = Vector3(p_xz27.x, p_fy27, p_xz27.y)
+			hero.position = char_pos
+			if r27 != Vector3.ZERO:
+				var to_r := Vector2(r27.x - char_pos.x, r27.z - char_pos.z)
+				if to_r.length_squared() > 0.01:
+					facing_dir = to_r.normalized()
+					hero.rotation.y = atan2(-facing_dir.x, -facing_dir.y)
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+			missions.set_low_hp_aid(true)
+			missions.ping_ichiraku_ramen()
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		if missions and is_instance_valid(missions.mission_card):
+			var cr27: Rect2 = missions.mission_card.get_global_rect()
+			var mm27 := InputEventMouseMotion.new()
+			var win_pt27: Vector2 = get_viewport().get_final_transform() * (cr27.position + cr27.size * 0.5)
+			mm27.position = win_pt27
+			mm27.global_position = win_pt27
+			get_viewport().push_input(mm27)
+		for _w2 in 16:
+			await get_tree().process_frame
+			if missions and missions.card_hovered:
 				break
 	else:
 		for i in 25:

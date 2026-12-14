@@ -24,6 +24,9 @@ var completed_fired := false
 var minimap_widget: Control
 var compass_widget: Control
 var mission_card: PanelContainer
+var _card_style: StyleBoxFlat
+var card_hovered := false
+var minimap_ramen_pos := Vector3.ZERO
 var mission_label: RichTextLabel
 var minimap_legend: RichTextLabel
 var toast_label: Label
@@ -828,6 +831,7 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	mc.lang_code = lang_code
 	mc.loc_menu = loc_menu
 	if city.ramen_pos != Vector3.ZERO:
+		minimap_ramen_pos = city.ramen_pos
 		mc.ramen_pos = city.ramen_pos
 		mc.has_ramen = true
 	mc.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -846,9 +850,13 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	st.content_margin_left = 10; st.content_margin_right = 10
 	st.content_margin_top = 8; st.content_margin_bottom = 8
 	card.add_theme_stylebox_override("panel", st)
+	_card_style = st
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.gui_input.connect(_on_mission_card_gui_input)
+	card.mouse_entered.connect(_on_mission_card_mouse_entered)
+	card.mouse_exited.connect(_on_mission_card_mouse_exited)
+	card.visibility_changed.connect(_on_mission_card_visibility_changed)
 	wrap.add_child(card)
 	mission_card = card
 
@@ -927,6 +935,7 @@ func trigger_radar_ping(world_pos: Vector3, color: Color = Color(1.0, 0.46, 0.12
 		(minimap_widget as MinimapCanvas).trigger_radar_ping(world_pos, color, duration)
 
 func set_minimap_ramen_pos(pos: Vector3) -> void:
+	minimap_ramen_pos = pos
 	if minimap_widget:
 		var mc := minimap_widget as MinimapCanvas
 		mc.ramen_pos = pos
@@ -1218,6 +1227,39 @@ func ping_nearest_objective() -> bool:
 		return false
 	return toggle_or_set_waypoint(obj["pos"] as Vector3, false)
 
+func ping_ichiraku_ramen() -> bool:
+	var rpos := minimap_ramen_pos if minimap_ramen_pos != Vector3.ZERO else (city.ramen_pos if city else Vector3.ZERO)
+	if rpos == Vector3.ZERO:
+		return false
+	return toggle_or_set_waypoint(rpos, false)
+
+func set_card_hovered(hovered: bool) -> void:
+	var active := hovered and is_instance_valid(mission_card) and mission_card.is_visible_in_tree() and (not is_inside_tree() or not get_tree().paused)
+	if card_hovered == active:
+		return
+	card_hovered = active
+	if is_instance_valid(_card_style):
+		_card_style.border_color = Color(0.22, 0.92, 1.0, 0.88) if card_hovered else Color(0.95, 0.62, 0.22, 0.55)
+		_card_style.set_border_width_all(2 if card_hovered else 1)
+	_refresh_tracker()
+
+func clear_card_hover() -> void:
+	set_card_hovered(false)
+
+func _on_mission_card_mouse_entered() -> void:
+	set_card_hovered(true)
+
+func _on_mission_card_mouse_exited() -> void:
+	set_card_hovered(false)
+
+func _on_mission_card_visibility_changed() -> void:
+	if not is_instance_valid(mission_card) or not mission_card.is_visible_in_tree():
+		clear_card_hover()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		clear_card_hover()
+
 func _on_mission_card_gui_input(event: InputEvent) -> void:
 	if not is_instance_valid(mission_card) or not mission_card.is_visible_in_tree():
 		return
@@ -1226,7 +1268,12 @@ func _on_mission_card_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			ping_nearest_objective()
+			var ml_bottom: float = (mission_label.position.y + mission_label.size.y) if is_instance_valid(mission_label) else (mission_card.size.y * 0.6)
+			var ichi_y_min: float = maxf(mission_card.size.y * 0.5, ml_bottom - 22.0)
+			if low_hp_aid and (mb.shift_pressed or mb.alt_pressed or mb.position.y >= ichi_y_min):
+				ping_ichiraku_ramen()
+			else:
+				ping_nearest_objective()
 			mission_card.accept_event()
 
 func _on_minimap_ping(local_pos: Vector2) -> void:
@@ -1352,6 +1399,8 @@ func _exit_tree() -> void:
 	enemies_ref = null
 	loc_menu = null
 	mission_card = null
+	_card_style = null
+	card_hovered = false
 	if is_instance_valid(minimap_widget):
 		(minimap_widget as MinimapCanvas).loc_menu = null
 	clear_waypoint()
@@ -1511,4 +1560,12 @@ func _refresh_tracker() -> void:
 	if minimap_legend:
 		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]"
 		var lg_txt: String = str(loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code)) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
-		minimap_legend.text = lg_txt.replace("\\n", "\n")
+		lg_txt = lg_txt.replace("\\n", "\n")
+		if card_hovered:
+			var near_hint := _tr_msg("HUD_CARD_PING_NEAREST", "[lb]LMB: Ping Nearest[rb]" if en else "[lb]Click: Hẹn Gần[rb]")
+			if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
+				var ichi_hint := _tr_msg("HUD_CARD_PING_ICHIRAKU", "[lb]Click Ichiraku[rb]")
+				lg_txt += "\n[font_size=9][color=#5ee6ff]%s[/color] [color=#ff9e38]%s[/color][/font_size]" % [near_hint, ichi_hint]
+			else:
+				lg_txt += "\n[color=#5ee6ff]%s[/color]" % near_hint
+		minimap_legend.text = lg_txt

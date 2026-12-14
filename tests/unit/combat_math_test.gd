@@ -1070,6 +1070,26 @@ func _test_unit(m: Node) -> void:
 	var clr26: bool = m.missions.ping_nearest_objective()
 	if not Helpers.check(self, not clr26 and not m.missions.has_waypoint, "ping_nearest_objective second call must toggle-clear Waypoint"): return
 
+	# Sprint 27: Mission Card hover highlight & ping_ichiraku_ramen() unit tests
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(false)
+	m.pause_menu.set_language("en")
+	m.missions.set_card_hovered(true)
+	if not Helpers.check(self, m.missions.card_hovered and m.missions._card_style.border_width_left == 2 and m.missions._card_style.border_color.b > 0.8, "card_hovered must set 2px Cyan border"): return
+	if not Helpers.check(self, "[LMB: Ping Nearest]" in m.missions.minimap_legend.get_parsed_text(), "EN hovered mission_card must show [LMB: Ping Nearest]"): return
+	m.missions.set_low_hp_aid(true)
+	if not Helpers.check(self, "[Click Ichiraku]" in m.missions.minimap_legend.get_parsed_text(), "Hovered mission_card with low_hp_aid must show [Click Ichiraku]"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Click: Hẹn Gần]" in m.missions.minimap_legend.get_parsed_text(), "VI hovered mission_card must show [Click: Hẹn Gần]"): return
+	m.missions.clear_card_hover()
+	if not Helpers.check(self, not m.missions.card_hovered and m.missions._card_style.border_width_left == 1 and not ("[Click: Hẹn Gần]" in m.missions.minimap_legend.get_parsed_text()), "clear_card_hover must restore 1px border and hide hint"): return
+	var set27: bool = m.missions.ping_ichiraku_ramen()
+	var r27_pos: Vector3 = m.missions.minimap_ramen_pos
+	if not Helpers.check(self, set27 and m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - r27_pos.x) < 0.05 and absf(m.missions.waypoint_pos.z - r27_pos.z) < 0.05, "ping_ichiraku_ramen first call must place Waypoint at minimap_ramen_pos"): return
+	var clr27: bool = m.missions.ping_ichiraku_ramen()
+	if not Helpers.check(self, not clr27 and not m.missions.has_waypoint, "ping_ichiraku_ramen second call must toggle-clear Waypoint"): return
+	m.missions.set_low_hp_aid(false)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

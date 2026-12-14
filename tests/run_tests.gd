@@ -1530,6 +1530,79 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.missions.has_waypoint and m.action_lock == 0.0 and m.combo_step == 0, "E2E Second Left-Click on Nearest tracker line must toggle-clear Waypoint without triggering melee"): return
 
+	# 34. Sprint 27: Mission Card Hover Highlight & Low-HP Ichiraku Quick-Ping E2E
+	m.missions.clear_waypoint()
+	m.missions.clear_card_hover()
+	m.missions.set_low_hp_aid(false)
+	m.pause_menu.set_language("en")
+	await process_frame
+	m.missions.mission_card.mouse_entered.emit()
+	await process_frame
+	if not Helpers.check(self, m.missions.card_hovered and m.missions._card_style.border_width_left == 2 and "[LMB: Ping Nearest]" in m.missions.minimap_legend.get_parsed_text(), "E2E mission_card mouse_entered must enable Cyan border and EN ping hint"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Click: Hẹn Gần]" in m.missions.minimap_legend.get_parsed_text(), "E2E mission_card hover VI must show [Click: Hẹn Gần]"): return
+	m.missions.mission_card.mouse_exited.emit()
+	await process_frame
+	if not Helpers.check(self, not m.missions.card_hovered and m.missions._card_style.border_width_left == 1 and not ("[Click: Hẹn Gần]" in m.missions.minimap_legend.get_parsed_text()), "E2E mission_card mouse_exited must restore border and hide hint"): return
+
+	# Esc pause & KEY_F5 clear card hover
+	m.missions.mission_card.mouse_entered.emit()
+	await process_frame
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, paused and not m.missions.card_hovered, "E2E Esc pause must clear mission_card hover"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	m.missions.mission_card.mouse_entered.emit()
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, not m.missions.card_hovered, "E2E KEY_F5 must clear mission_card hover"): return
+
+	# Low-HP Ichiraku Card Click-to-Ping (lower region & Shift+Click) + upper Nearest click
+	m.cam_mode = 0
+	m.hp = m.max_hp * 0.35
+	m.ramen_cd = 0.0
+	m.action_lock = 0.0
+	m.combo_step = 0
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(true)
+	m.pause_menu.set_language("en")
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_minimap_markers())
+	await process_frame
+	var card_r27: Rect2 = m.missions.mission_card.get_global_rect()
+	var click_ichi_pt: Vector2 = card_r27.position + Vector2(card_r27.size.x * 0.5, card_r27.size.y - 16.0)
+	var click_top_pt: Vector2 = card_r27.position + Vector2(card_r27.size.x * 0.5, 24.0)
+	var rpos27: Vector3 = m.missions.minimap_ramen_pos
+	send_ui_left_click.call(click_ichi_pt)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(rpos27.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(rpos27.z, -bnd, bnd)) < 0.05, "E2E Left-Click on Ichiraku region must place Waypoint at minimap_ramen_pos"): return
+	if not Helpers.check(self, m.action_lock == 0.0 and m.combo_step == 0, "E2E Ichiraku card click must consume event without triggering melee"): return
+	send_ui_left_click.call(click_ichi_pt)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and m.action_lock == 0.0 and m.combo_step == 0, "E2E Second Left-Click on Ichiraku region must toggle-clear Waypoint"): return
+
+	# Shift+Click anywhere on card when low_hp_aid is active pings Ichiraku
+	var win_top27: Vector2 = root.get_final_transform() * click_top_pt
+	for is_down in [true, false]:
+		var smb := InputEventMouseButton.new()
+		smb.button_index = MOUSE_BUTTON_LEFT
+		smb.shift_pressed = true
+		smb.pressed = is_down
+		smb.position = win_top27
+		smb.global_position = win_top27
+		root.push_input(smb)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(rpos27.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(rpos27.z, -bnd, bnd)) < 0.05, "E2E Shift+Click on mission_card must ping Ichiraku when low_hp_aid is active"): return
+	m.missions.clear_waypoint()
+	send_ui_left_click.call(click_top_pt)
+	await process_frame
+	var near27: Dictionary = m.missions.get_nearest_objective()
+	var npos27: Vector3 = near27["pos"]
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - clampf(npos27.x, -bnd, bnd)) < 0.05 and absf(m.missions.waypoint_pos.z - clampf(npos27.z, -bnd, bnd)) < 0.05, "E2E upper click on mission_card while low_hp_aid active must still ping Nearest objective"): return
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(false)
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
