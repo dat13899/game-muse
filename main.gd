@@ -127,6 +127,7 @@ const CAM_DEFAULT_FOV := 42.0
 const PHOTO_FOV_MIN := 35.0
 const PHOTO_FOV_MAX := 85.0
 const PHOTO_FOV_SPEED := 32.0
+const PHOTO_HERO_TURN_SPEED := 2.4
 const PHOTO_FILTERS: Array[Dictionary] = [
 	{"id": "normal", "enabled": false, "sat": 1.0, "con": 1.0, "bri": 1.0},
 	{"id": "vivid", "enabled": true, "sat": 1.32, "con": 1.10, "bri": 1.04},
@@ -1685,9 +1686,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				for cl in clones: cl["node"].trigger_action("Slide")
 		elif event.keycode == KEY_J and cam_mode == 0:
 			_do_melee()
-		elif (event.keycode == KEY_E or event.keycode == KEY_1 or event.keycode == KEY_K) and cam_mode == 0:
+		elif (event.keycode == KEY_E or event.keycode == KEY_1 or event.keycode == KEY_K) and cam_mode == 0 and hud_visible:
 			_do_rasengan()
-		elif (event.keycode == KEY_Q or event.keycode == KEY_2 or event.keycode == KEY_L) and cam_mode == 0:
+		elif (event.keycode == KEY_Q or event.keycode == KEY_2 or event.keycode == KEY_L) and cam_mode == 0 and hud_visible:
 			_do_kunai()
 		elif (event.keycode == KEY_R or event.keycode == KEY_3 or event.keycode == KEY_U) and cam_mode == 0:
 			_do_clones()
@@ -1802,6 +1803,17 @@ func _update_photo_camera_adjust(dt: float) -> void:
 		fov_dir -= 1.0
 	if fov_dir != 0.0:
 		cam_fov_deg = clampf(cam_fov_deg + fov_dir * PHOTO_FOV_SPEED * dt, PHOTO_FOV_MIN, PHOTO_FOV_MAX)
+	var turn_dir := 0.0
+	if _is_key_held(KEY_Q):
+		turn_dir += 1.0
+	if _is_key_held(KEY_E):
+		turn_dir -= 1.0
+	if turn_dir != 0.0 and hero:
+		var new_yaw := wrapf(hero.rotation.y + turn_dir * PHOTO_HERO_TURN_SPEED * dt, -PI, PI)
+		hero.rotation.y = new_yaw
+		hero.current_yaw = new_yaw
+		hero.prev_yaw = new_yaw
+		facing_dir = Vector2(-sin(new_yaw), -cos(new_yaw))
 
 func _is_key_held(kc: Key) -> bool:
 	return Input.is_key_pressed(kc) or bool(_held_keys.get(kc, false))
@@ -3630,7 +3642,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3683,6 +3695,17 @@ func _capture() -> void:
 			apply_photo_angle(1, false)
 			_update_camera(0.016)
 			set_photo_pose(2, true)
+		elif pose_env == "sprint58_photo_hero_turn":
+			set_photo_look(1, false)
+			apply_photo_angle(0, false)
+			_update_camera(0.016)
+			set_photo_pose(1, true)
+			if hero:
+				var yaw_58 := wrapf(cam_yaw + PI - 0.55, -PI, PI)
+				hero.rotation.y = yaw_58
+				hero.current_yaw = yaw_58
+				hero.prev_yaw = yaw_58
+				facing_dir = Vector2(-sin(yaw_58), -cos(yaw_58))
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

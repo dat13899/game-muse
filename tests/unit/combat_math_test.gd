@@ -1883,6 +1883,34 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "Sprint 57 set_hud_visible(true) must reset photo_pose_idx to live"): return
 
+	# Sprint 58: Photo Mode Hero Turn [Q]/[E]
+	if not Helpers.check(self, is_equal_approx(m.PHOTO_HERO_TURN_SPEED, 2.4), "Sprint 58 PHOTO_HERO_TURN_SPEED must be 2.4"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[Q/E] Turn" in m.rpg_hud.help_label.text, "Sprint 58 [F1] EN help must include [Q/E] Turn"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Q/E] Xoay" in m.rpg_hud.help_label.text, "Sprint 58 [F1] VI help must include [Q/E] Xoay"): return
+	var yaw58_0: float = m.hero.rotation.y
+	m._held_keys[KEY_Q] = true
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.hero.rotation.y, yaw58_0), "Sprint 58 _update_photo_camera_adjust must ignore Q/E while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_frozen(true, false)
+	m._held_keys[KEY_Q] = true
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.hero.rotation.y, wrapf(yaw58_0 + m.PHOTO_HERO_TURN_SPEED * 0.25, -PI, PI)), "Sprint 58 Q must rotate hero +yaw while frozen"): return
+	m._held_keys[KEY_E] = true
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.hero.rotation.y, yaw58_0), "Sprint 58 E must rotate hero -yaw while frozen"): return
+	m.set_photo_frozen(false, false)
+	m._held_keys[KEY_E] = true
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.hero.rotation.y, wrapf(yaw58_0 - m.PHOTO_HERO_TURN_SPEED * 0.25, -PI, PI)), "Sprint 58 E must rotate hero -yaw in live Photo Mode"): return
+	m.set_hud_visible(true)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

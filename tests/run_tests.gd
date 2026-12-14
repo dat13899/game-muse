@@ -2743,5 +2743,75 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "E2E Sprint 57 KEY_F5 must restore HUD and reset photo_pose_idx to live"): return
 
+	# E2E Sprint 58: Photo Mode Hero Turn [Q]/[E]
+	m.ck = m.max_ck
+	m.action_lock = 0.0
+	m.rasengan_state = 0
+	m.skill_cds["kunai"] = 0.0
+	m.skill_cds["rasengan"] = 0.0
+	for _k58 in m.kunais:
+		_k58["node"].queue_free()
+	m.kunais.clear()
+	var ck_before_q: float = m.ck
+	send_key_state.call(KEY_Q, true)
+	await process_frame
+	send_key_state.call(KEY_Q, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.ck < ck_before_q - 5.0 and m.skill_cds["kunai"] > 0.0, "E2E Sprint 58 KEY_Q while HUD visible must throw Kunai normally"): return
+	var ck_before_e: float = m.ck
+	send_key_state.call(KEY_E, true)
+	await process_frame
+	send_key_state.call(KEY_E, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.ck < ck_before_e - 20.0 and m.rasengan_state == 1, "E2E Sprint 58 KEY_E while HUD visible must trigger Rasengan normally"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	m.skill_cds["kunai"] = 0.0
+	m.skill_cds["rasengan"] = 0.0
+	for _k58b in m.kunais:
+		_k58b["node"].queue_free()
+	m.kunais.clear()
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	var ck_photo58: float = m.ck
+	var yaw_photo58: float = m.hero.rotation.y
+	send_key_state.call(KEY_Q, true)
+	for _q58 in 4:
+		await process_frame
+	send_key_state.call(KEY_Q, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and not is_equal_approx(m.hero.rotation.y, yaw_photo58) and is_equal_approx(m.ck, ck_photo58) and m.rasengan_state == 0 and m.kunais.is_empty() and m.skill_cds["kunai"] <= 0.0, "E2E Sprint 58 KEY_Q while frozen in Photo Mode must turn hero without triggering Kunai"): return
+	var yaw_after_q58: float = m.hero.rotation.y
+	send_key_state.call(KEY_E, true)
+	for _e58 in 4:
+		await process_frame
+	send_key_state.call(KEY_E, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and not is_equal_approx(m.hero.rotation.y, yaw_after_q58) and is_equal_approx(m.ck, ck_photo58) and m.rasengan_state == 0 and m.kunais.is_empty(), "E2E Sprint 58 KEY_E while frozen in Photo Mode must turn hero back without triggering Rasengan"): return
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	var yaw_live58: float = m.hero.rotation.y
+	send_key_state.call(KEY_Q, true)
+	for _ql58 in 3:
+		await process_frame
+	send_key_state.call(KEY_Q, false)
+	await process_frame
+	if not Helpers.check(self, not m.photo_frozen and not m.hud_visible and not is_equal_approx(m.hero.rotation.y, yaw_live58) and is_equal_approx(m.ck, ck_photo58) and m.rasengan_state == 0 and m.kunais.is_empty(), "E2E Sprint 58 KEY_Q in live Photo Mode must turn hero without triggering Kunai"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
