@@ -2217,6 +2217,31 @@ func _test_unit(m: Node) -> void:
 	var b69_rw: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, not bool(b69_rw.get("finisher_ready", false)) and float(b69_rw.get("broken_t", 0.0)) == 0.0, "Sprint 69 respawn_wave must reset finisher_ready & broken_t"): return
 
+	# Sprint 70: Boss Stance Recovery Burst (signal, no-dmg close pushback <2.8m, far no-pushback)
+	var b70: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b70["hp"] = 500.0; b70["max_hp"] = 500.0; b70["stance"] = 25.0; b70["stance_grace_t"] = 0.0
+	var rec70 := []
+	var cb70 := func(p: Vector3): rec70.append(p)
+	m.enemies.boss_stance_recovered.connect(cb70)
+	m.enemies._damage_enemy(b70, 10.0, Vector2(0, -1), 0.0, true, 30.0)
+	m.char_pos = (b70["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	var hp70_before: float = m.hp
+	m.hurt_vel = Vector3.ZERO
+	b70["broken_t"] = 0.04
+	m.enemies.update_enemies(0.08, m.char_pos)
+	if not Helpers.check(self, rec70.size() == 1 and float(b70["broken_t"]) == 0.0 and not bool(b70.get("finisher_ready", false)) and b70["state"] != "stance_broken", "Sprint 70 broken_t expiry must emit boss_stance_recovered and restore stance state"): return
+	if not Helpers.check(self, m.hurt_vel.length() > 3.0 and absf(m.hp - hp70_before) < 0.01, "Sprint 70 close recovery (<2.8m) must push back player without dealing damage"): return
+	m.hurt_vel = Vector3.ZERO
+	b70["stance"] = 25.0; b70["stance_grace_t"] = 0.0
+	m.enemies._damage_enemy(b70, 10.0, Vector2(0, -1), 0.0, true, 30.0)
+	m.char_pos = (b70["pos"] as Vector3) + Vector3(0.0, 0.0, 4.0)
+	b70["broken_t"] = 0.04
+	m.enemies.update_enemies(0.08, m.char_pos)
+	m.enemies.boss_stance_recovered.disconnect(cb70)
+	if not Helpers.check(self, rec70.size() == 2 and m.hurt_vel.length() < 0.01, "Sprint 70 far recovery (>=2.8m) must emit signal without pushback"): return
+	m.hurt_vel = Vector3.ZERO
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

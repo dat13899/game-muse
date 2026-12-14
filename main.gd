@@ -1283,11 +1283,24 @@ func _connect_gameplay_signals() -> void:
 		if vfx:
 			vfx.spawn_shockwave(pos, Color(1.0, 0.24, 0.14), 5.2, 0.58)
 			vfx.spawn_shockwave(pos + Vector3(0.0, 0.2, 0.0), Color(1.0, 0.84, 0.20), 3.8, 0.48)
-			vfx.spawn_damage_num(pos + Vector3(0.0, 1.85, 0.0), "PHASE 2: ENRAGE!" if lang_code == "en" else "PHA 2: CUỒNG NỘ!", Color(1.0, 0.42, 0.14), 1.25)
+			vfx.spawn_damage_num(pos + Vector3(0.0, 2.55, 0.0), "PHASE 2: ENRAGE!" if lang_code == "en" else "PHA 2: CUỒNG NỘ!", Color(1.0, 0.42, 0.14), 1.25)
 		if missions:
 			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
 			missions.trigger_radar_ping(pos, Color(1.0, 0.46, 0.12), 1.6)
 		_play_fanfare("phase2_roar", 1.4, SfxManager.BGM_EVENT_DUCK_DB, -2.5, 0.03)
+	)
+	enemies.boss_stance_recovered.connect(func(pos: Vector3):
+		if vfx:
+			vfx.spawn_shockwave(pos, Color(0.76, 0.90, 1.0), 3.6, 0.38)
+			var sr_lbl := "STANCE RECOVERED!" if lang_code == "en" else "HỒI THẾ!"
+			vfx.spawn_damage_num(pos + Vector3(0.0, 1.75, 0.0), sr_lbl, Color(0.82, 0.94, 1.0), 1.05)
+		if sfx:
+			sfx.play("poof", 0.04, -5.0, 1.18)
+		var to_player := Vector2(char_pos.x - pos.x, char_pos.z - pos.z)
+		var dist := to_player.length()
+		if dist < 2.8:
+			var push_dir := to_player / dist if dist > 0.05 else (-facing_dir if facing_dir.length_squared() > 0.01 else Vector2(0.0, 1.0))
+			hurt_vel = Vector3(push_dir.x, 0.0, push_dir.y) * 5.2
 	)
 	enemies.attack_telegraph_cue.connect(func(_pos: Vector3, is_boss: bool):
 		if sfx:
@@ -1852,7 +1865,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2571,6 +2584,34 @@ func _capture() -> void:
 			enemies._damage_enemy(boss_cap69, 60.0, boss_cap69["facing"], 0.0, true, 0.0)
 		for i in 6:
 			await get_tree().process_frame
+	elif pose_env == "sprint70_stance_recovery":
+		cam_zoom = 0.70
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 86.0; score = 2640; combo_hits = 11; parry_streak = 2; parry_streak_t = 3.1
+		best_score = 2640; best_rank = "S"; best_streak = 3; best_combo = 12
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap70: Dictionary = {}
+		if enemies:
+			var b_list70: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list70.is_empty():
+				boss_cap70 = b_list70[0]
+				var b_xz70: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 1.1, char_pos.z - 1.9), 0.0, 8.0)
+				var b_fy70: float = city.get_floor_height(b_xz70.x, b_xz70.y, char_pos.y)
+				boss_cap70["pos"] = Vector3(b_xz70.x, b_fy70, b_xz70.y)
+				boss_cap70["node"].position = boss_cap70["pos"]
+				boss_cap70["facing"] = Vector2(char_pos.x - b_xz70.x, char_pos.z - b_xz70.y).normalized()
+				facing_dir = -boss_cap70["facing"]
+				boss_cap70["hp"] = boss_cap70["max_hp"]
+				boss_cap70["stance"] = 20.0
+				boss_cap70["stance_grace_t"] = 0.0
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not boss_cap70.is_empty():
+			enemies._damage_enemy(boss_cap70, 20.0, boss_cap70["facing"], 0.0, true, 48.0)
+			boss_cap70["broken_t"] = 0.03
+			for _w2 in 4:
+				await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom

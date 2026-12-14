@@ -3261,5 +3261,45 @@ func _run_suite(m: Node) -> void:
 	var b69_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b69_after_f5.get("broken_t", 0.0)) == 0.0 and not bool(b69_after_f5.get("finisher_ready", false)), "E2E Sprint 69 KEY_F5 must reset broken_t and finisher_ready"): return
 
+	# 73. Sprint 70: Boss Stance Recovery Burst, Floating Text Y-Stacking & KEY_F5 cleanup
+	var b70_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b70_e2e["hp"] = 500.0; b70_e2e["max_hp"] = 500.0; b70_e2e["stance"] = 20.0; b70_e2e["stance_grace_t"] = 0.0
+	m.char_pos = (b70_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 1.8)
+	m.facing_dir = Vector2(0.0, -1.0)
+	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, true, 32.0)
+	var rec70_e2e := []
+	var cb70_e2e := func(p: Vector3): rec70_e2e.append(p)
+	m.enemies.boss_stance_recovered.connect(cb70_e2e)
+	var hp70_e2e: float = m.hp
+	m.hurt_vel = Vector3.ZERO
+	m.invuln_t = 0.0
+	m.hitstop_t = 0.0
+	b70_e2e["broken_t"] = 0.005
+	for _f70 in 4:
+		await process_frame
+	m.enemies.boss_stance_recovered.disconnect(cb70_e2e)
+	if not Helpers.check(self, rec70_e2e.size() == 1 and absf(m.hp - hp70_e2e) < 0.01 and m.hurt_vel.length() > 1.0, "E2E Sprint 70 broken_t expiry must trigger recovery burst & no-damage pushback"): return
+	# Verify Finisher + Phase 2 floating text Y-stacking separation
+	b70_e2e["hp"] = 270.0; b70_e2e["max_hp"] = 500.0; b70_e2e["phase2"] = false
+	b70_e2e["stance"] = 20.0; b70_e2e["stance_grace_t"] = 0.0
+	m.enemies._damage_enemy(b70_e2e, 10.0, Vector2(0.0, -1.0), 0.0, true, 30.0)
+	m.enemies.apply_aoe_hit(b70_e2e["pos"], 3.0, 60.0, 0.0, true, 10.0)
+	var y_fin70 := -999.0
+	var y_p2_70 := -999.0
+	for fx70 in m.vfx.fx_items:
+		if fx70["type"] == "text" and is_instance_valid(fx70["node"]):
+			var txt70: String = (fx70["node"] as Label3D).text
+			if "FINISHER!" in txt70 or "KẾT LIỄU!" in txt70:
+				y_fin70 = (fx70["node"] as Label3D).position.y
+			elif "PHASE 2:" in txt70 or "PHA 2:" in txt70:
+				y_p2_70 = (fx70["node"] as Label3D).position.y
+	if not Helpers.check(self, y_fin70 > -900.0 and y_p2_70 > -900.0 and absf(y_p2_70 - y_fin70) >= 0.45, "E2E Sprint 70 Finisher and Phase 2 floating texts must be Y-separated"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b70_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b70_after_f5.get("broken_t", 0.0)) == 0.0 and not bool(b70_after_f5.get("finisher_ready", false)), "E2E Sprint 70 KEY_F5 must leave clean boss stance state"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -7,6 +7,7 @@ const HeroController = preload("res://hero_controller.gd")
 signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
 signal boss_stance_broken(pos: Vector3, boss_title: String)
+signal boss_stance_recovered(pos: Vector3)
 signal stance_finisher_landed(pos: Vector3, dmg: float)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
@@ -428,6 +429,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					e["state"] = "chase"
 					e["stance_grace_t"] = BOSS_STANCE_GRACE_DUR
 					_refresh_boss_tag(e)
+					boss_stance_recovered.emit(e["pos"])
 			else:
 				if float(e.get("stance_grace_t", 0.0)) > 0.0:
 					e["stance_grace_t"] = maxf(0.0, float(e.get("stance_grace_t", 0.0)) - dt)
