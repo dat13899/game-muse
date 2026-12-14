@@ -74,6 +74,7 @@ var ramen_buff_t: float = 0.0
 var score := 0
 var combo_hits := 0
 var combo_decay_t := 0.0
+const COMBO_DECAY_WINDOW := 3.5
 var max_combo := 0
 var wave_start_ms := 0
 var wave_dmg_taken := 0.0
@@ -638,7 +639,7 @@ func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
 	hitstop_t = 0.055 if heavy else 0.028
 	cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
 	combo_hits += 1
-	combo_decay_t = 3.5
+	combo_decay_t = COMBO_DECAY_WINDOW
 	max_combo = maxi(max_combo, combo_hits)
 	best_combo = maxi(best_combo, max_combo)
 	score += int(roundf(float(int(roundf(dmg)) * mini(5, 1 + int(combo_hits / 4))) * _wave_score_mult()))
@@ -1632,7 +1633,7 @@ func _update_hud() -> void:
 		var pos_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
 		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
 		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
-		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t)
+		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_decay_t / COMBO_DECAY_WINDOW, combo_decay_t)
 		if missions:
 			missions.set_low_hp_aid(hp < max_hp * 0.45 and ramen_cd <= 0.0)
 			if cam:
@@ -2947,6 +2948,29 @@ func _capture() -> void:
 			hero.trigger_action("Attack3")
 		_on_hit_landed(char_pos + Vector3(facing_dir.x * 2.2, 0.9, facing_dir.y * 2.2), 28.0, true)
 		for _w2 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint39_combo_decay_bar":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.34
+		cam_zoom = 0.62
+		cam_dist_smooth = 24.0 * cam_zoom
+		hp = 112.0; ck = 96.0; score = 2480; combo_hits = 12; combo_decay_t = 0.90; max_combo = 12
+		parry_streak = 2; parry_streak_t = 3.2; ramen_buff_t = 8.4
+		best_score = 8120; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		cam_yaw = -0.35
+		cam_yaw_smooth = -0.35
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c39 := cos(cam_pitch) * cam_dist_smooth
+		var v_c39 := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c39, v_c39, cos(cam_yaw) * h_c39)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 12:
+			await get_tree().process_frame
+		combo_decay_t = 0.90
+		for _w2 in 2:
 			await get_tree().process_frame
 	else:
 		for i in 25:

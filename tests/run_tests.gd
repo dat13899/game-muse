@@ -2056,5 +2056,30 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.combo_hits == 0 and m.missions.minimap_legend.modulate.is_equal_approx(Color.WHITE), "E2E KEY_F5 must reset combo_hits=0 and restore minimap_legend Color.WHITE"): return
 
+	# 34. Sprint 39: Combo Decay Countdown Bar & Urgent Pulse E2E
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 18.0, false)
+	await process_frame
+	if not Helpers.check(self, m.combo_hits == 1 and not m.rpg_hud.combo_bar.visible, "E2E combo == 1 must keep combo_bar hidden"): return
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 18.0, false)
+	await process_frame
+	var s39_norm_c: Color = (m.rpg_hud.combo_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+	if not Helpers.check(self, m.combo_hits == 2 and m.rpg_hud.combo_bar.visible and m.rpg_hud.combo_bar.value > 50.0, "E2E combo == 2 must show combo_bar"): return
+	m.combo_decay_t = 0.85
+	await process_frame
+	var s39_urg_c: Color = (m.rpg_hud.combo_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+	if not Helpers.check(self, m.rpg_hud.combo_bar.visible and not s39_urg_c.is_equal_approx(s39_norm_c), "E2E combo_decay_t < 1.2s must switch combo_bar to urgent color"): return
+	m.hitstop_t = 0.0
+	m.combo_decay_t = 0.01
+	m._process(0.05)
+	await process_frame
+	if not Helpers.check(self, m.combo_hits == 0 and not m.rpg_hud.combo_bar.visible, "E2E expired combo_decay_t must reset combo_hits=0 and hide combo_bar"): return
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 18.0, false)
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 18.0, false)
+	await process_frame
+	if not Helpers.check(self, m.rpg_hud.combo_bar.visible, "E2E combo_bar must be visible before F5 reset"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.combo_hits == 0 and not m.rpg_hud.combo_bar.visible, "E2E KEY_F5 must hide combo_bar"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

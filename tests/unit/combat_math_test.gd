@@ -1426,6 +1426,20 @@ func _test_unit(m: Node) -> void:
 	m.missions.clear_card_hover()
 	if not Helpers.check(self, m.missions.minimap_legend.modulate.is_equal_approx(Color.WHITE), "clear_card_hover() must restore minimap_legend modulate to Color.WHITE"): return
 
+	# Sprint 39: Combo Decay Countdown Bar & Urgent Pulse
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 100, 0, 100, "-", 0, 0.0, 0.0, 0.0, 0.0)
+	if not Helpers.check(self, not m.rpg_hud.combo_bar.visible, "combo_bar must hide when combo == 0"): return
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 100, 1, 100, "-", 0, 0.0, 0.0, 1.0, 3.5)
+	if not Helpers.check(self, not m.rpg_hud.combo_bar.visible, "combo_bar must hide when combo == 1"): return
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 100, 5, 100, "-", 0, 0.0, 0.0, 2.5 / 3.5, 2.5)
+	var normal_fill: Color = (m.rpg_hud.combo_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+	if not Helpers.check(self, m.rpg_hud.combo_bar.visible and absf(m.rpg_hud.combo_bar.value - (2.5 / 3.5) * 100.0) < 0.05 and normal_fill.is_equal_approx(Color(1.0, 0.84, 0.22)), "combo_bar must show gold fill and exact ratio when combo >= 2"): return
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 100, 5, 100, "-", 0, 0.0, 0.0, 0.8 / 3.5, 0.8)
+	var urgent_fill: Color = (m.rpg_hud.combo_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color
+	if not Helpers.check(self, m.rpg_hud.combo_bar.visible and absf(m.rpg_hud.combo_bar.value - (0.8 / 3.5) * 100.0) < 0.05 and not urgent_fill.is_equal_approx(normal_fill), "combo_bar urgent (< 1.2s) must switch fill color"): return
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 100, 5, 100, "-", 0, 0.0, 0.0, 0.0, 0.0)
+	if not Helpers.check(self, not m.rpg_hud.combo_bar.visible, "combo_bar must hide when combo_ratio <= 0.0"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

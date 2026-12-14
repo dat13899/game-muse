@@ -9,6 +9,8 @@ var ck_bar: ProgressBar
 var ck_label: Label
 var lv_label: Label
 var score_label: Label
+var combo_bar: ProgressBar
+var _combo_fill: StyleBoxFlat
 var badge_row: HBoxContainer
 var parry_badge: PanelContainer
 var parry_label: Label
@@ -83,6 +85,18 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	score_label.add_theme_color_override("font_color", Color(0.68, 0.94, 1.0))
 	score_label.text = "Điểm: 0  |  Kỷ lục: 0 (-)"
 	score_row.add_child(score_label)
+
+	combo_bar = ProgressBar.new()
+	combo_bar.custom_minimum_size = Vector2(0, 4)
+	combo_bar.max_value = 100.0
+	combo_bar.value = 100.0
+	combo_bar.show_percentage = false
+	combo_bar.visible = false
+	var cb_bg := StyleBoxFlat.new(); cb_bg.bg_color = Color(0.18, 0.14, 0.06, 0.85); cb_bg.set_corner_radius_all(2)
+	_combo_fill = StyleBoxFlat.new(); _combo_fill.bg_color = Color(1.0, 0.84, 0.22); _combo_fill.set_corner_radius_all(2)
+	combo_bar.add_theme_stylebox_override("background", cb_bg)
+	combo_bar.add_theme_stylebox_override("fill", _combo_fill)
+	sv.add_child(combo_bar)
 
 	badge_row = HBoxContainer.new()
 	badge_row.add_theme_constant_override("separation", 6)
@@ -189,8 +203,8 @@ func toggle_help() -> void:
 	if help_panel:
 		help_panel.visible = help_visible
 
-func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0) -> void:
-	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t]
+func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0, combo_ratio: float = 1.0, combo_sec_left: float = 0.0) -> void:
+	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_ratio, combo_sec_left]
 	var en := lang_code == "en"
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
@@ -202,6 +216,16 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 	if score_label:
 		var cb_str := ("  |  Combo x%d" % combo) if combo >= 2 else ""
 		score_label.text = ("Score: %d%s  |  Best: %d (%s)" if en else "Điểm: %d%s  |  Kỷ lục: %d (%s)") % [score, cb_str, best_score, best_rank]
+	if combo_bar:
+		var show_cb := combo >= 2 and combo_ratio > 0.0
+		combo_bar.visible = show_cb
+		if show_cb:
+			combo_bar.value = clampf(combo_ratio, 0.0, 1.0) * 100.0
+			var urgent := combo_sec_left > 0.0 and combo_sec_left < 1.2
+			if _combo_fill:
+				_combo_fill.bg_color = Color(1.0, 0.34, 0.16) if urgent else Color(1.0, 0.84, 0.22)
+			var pulse := 0.72 + 0.28 * absf(sin(float(Time.get_ticks_msec()) * 0.016)) if urgent else 1.0
+			combo_bar.modulate = Color(1.0, 1.0, 1.0, pulse)
 	if parry_badge and parry_label:
 		parry_badge.visible = parry_streak > 0
 		if parry_badge.visible:
