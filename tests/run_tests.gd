@@ -416,5 +416,107 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.enemies.wave_level == 1 and m.enemies.orbs.is_empty() and m.enemies.enemy_shurikens.is_empty(), "KEY_F5 should reset wave, orbs, and projectiles"): return
 	if not Helpers.check(self, m.hp == m.max_hp and m.ck == m.max_ck, "KEY_F5 should reset HP and CK to max"): return
 
+	# 17. Sprint 10: Tamper Notice, 2-Step Reset Records, Hiraishin Gold Flash & Combat Input E2E
+	m.is_capture_mode = false
+	m.pause_menu.set_language("vi")
+	m._reset_records()
+	m._record_run(2400, 2, 3, "S")
+	var tam10: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam10["best_score"] = 777777
+	var tf10 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	tf10.store_string(JSON.stringify(tam10))
+	tf10.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and m.best_score == 0, "Tamper should set save_tamper_detected and reset records"): return
+	if not Helpers.check(self, m.missions.toast_label.visible and "đặt lại về 0" in m.missions.toast_label.text, "VI SAVE_TAMPER_RESET toast missing"): return
+	if not Helpers.check(self, m.pause_menu.status_lbl.visible and m.pause_menu.status_key == "SAVE_TAMPER_RESET", "PauseMenu SAVE_TAMPER_RESET notice missing"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "Save file tampered" in m.pause_menu.status_lbl.text, "EN live SAVE_TAMPER_RESET notice missing"): return
+
+	# Capture mode must NOT auto-display tamper toast/notice
+	m.missions.toast_label.visible = false
+	m.pause_menu.status_lbl.visible = false
+	m.pause_menu.status_key = ""
+	var tf_cap := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	tf_cap.store_string(JSON.stringify(tam10))
+	tf_cap.close()
+	m.is_capture_mode = true
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and not m.missions.toast_label.visible and not m.pause_menu.status_lbl.visible, "Capture mode should suppress auto tamper notice"): return
+	m.is_capture_mode = false
+
+	# 2-Step Reset Records in PauseMenu + SHA-256 re-sign
+	m.pause_menu.set_language("vi")
+	m._reset_records()
+	m._record_run(2800, 3, 4, "S")
+	m._record_run(1950, 2, 2, "A")
+	m.pause_menu.show_screen("pause", m.format_records_summary("pause"))
+	if not Helpers.check(self, m.pause_menu.reset_btn.text == "Xóa Kỷ Lục", "VI Reset Records button text mismatch"): return
+	m.pause_menu.reset_btn.pressed.emit()
+	if not Helpers.check(self, m.pause_menu.reset_confirm_t > 3.0 and m.pause_menu.reset_btn.text == "Xác nhận Xóa?" and m.best_score == 2800, "1st reset press should enter 3.5s confirm state without deleting"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.reset_btn.text == "Confirm Reset?", "Live EN Confirm Reset text mismatch"): return
+	m.pause_menu._process(3.6)
+	if not Helpers.check(self, m.pause_menu.reset_confirm_t == 0.0 and m.pause_menu.reset_btn.text == "Reset Records", "Reset confirm state should revert after 3.5s"): return
+	m.pause_menu.reset_btn.pressed.emit()
+	m.pause_menu.reset_btn.pressed.emit()
+	if not Helpers.check(self, m.best_score == 0 and m.best_combo == 0 and m.best_streak == 0 and m.best_wave == 0 and m.best_rank == "-" and m.top_runs.is_empty(), "2nd reset press must clear all records"): return
+	if not Helpers.check(self, "No recorded runs yet" in m.pause_menu.sub_lbl.text and "Best: 0 (-)" in m.rpg_hud.score_label.text, "Reset should update PauseMenu and HUD immediately"): return
+	m.best_score = 999
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and m.best_score == 0 and m.top_runs.is_empty(), "Reset must write a valid SHA-256 signed JSON"): return
+
+	# Combat Input E2E Smoke via root.push_input (unpaused, no Title/Pause overlay)
+	if m.pause_menu.is_open:
+		m.pause_menu.toggle_open(false)
+	paused = false
+	m.cam_mode = 0
+	m.is_capture_mode = false
+	var send_key_state := func(kc: Key, is_pressed: bool) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = kc
+		ev.pressed = is_pressed
+		ev.echo = false
+		root.push_input(ev)
+
+	# KEY_E -> Rasengan
+	m.rasengan_state = 0; m.rasengan_timer = 0.0; m.skill_cds["rasengan"] = 0.0; m.ck = 100.0; m.action_lock = 0.0
+	send_key_state.call(KEY_E, true)
+	await process_frame
+	if not Helpers.check(self, m.rasengan_state == 1 and m.ck == 70.0 and m.skill_cds["rasengan"] > 0.0, "E2E KEY_E should trigger Rasengan and spend 30 CK"): return
+	m.rasengan_state = 0; m.rasengan_timer = 0.0; m.hero.set_rasengan_visible(false); m.skill_cds["rasengan"] = 0.0
+
+	# KEY_Q #1 -> Kunai throw; KEY_Q #2 -> Hiraishin teleport + Gold Flash + clear kunai
+	m._ensure_clear_spawn()
+	m.enemies.respawn_wave(1)
+	m.facing_dir = Vector2(0.0, -1.0)
+	m.kunais.clear(); m.skill_cds["kunai"] = 0.0; m.ck = 100.0; m.action_lock = 0.0
+	send_key_state.call(KEY_Q, true)
+	await process_frame
+	if not Helpers.check(self, m.kunais.size() == 1 and m.skill_cds["kunai"] > 0.0, "E2E KEY_Q #1 should throw Kunai"): return
+	m.kunais[0]["node"].position = m.char_pos + Vector3(6.0, 0.8, 0.0)
+	var pre_tp: Vector3 = m.char_pos
+	m.vfx.cleanup()
+	m.ck = 100.0
+	send_key_state.call(KEY_Q, true)
+	await process_frame
+	if not Helpers.check(self, m.kunais.is_empty() and m.char_pos.distance_to(pre_tp) > 1.0 and m.ck <= 86.0, "E2E KEY_Q #2 should trigger Hiraishin teleport and clear kunai"): return
+	if not Helpers.check(self, m.vfx.fx_items.size() >= 4, "Hiraishin should spawn origin + destination Gold Flash VFX"): return
+
+	# KEY_4 (lv >= 2) -> Chidori
+	m.lv = 2; m.ck = 100.0; m.skill_cds["chidori"] = 0.0; m.rasengan_state = 0; m.action_lock = 0.0
+	send_key_state.call(KEY_4, true)
+	await process_frame
+	if not Helpers.check(self, m.skill_cds["chidori"] > 0.0 and m.ck < 60.0, "E2E KEY_4 at Lv.2+ should trigger Chidori"): return
+
+	# KEY_B rising edge -> Perfect Parry window
+	m.is_grounded = true; m.rasengan_state = 0; m.is_blocking = false; m._block_input_held = false; m.parry_window_t = 0.0
+	send_key_state.call(KEY_B, true)
+	await process_frame
+	if not Helpers.check(self, m.is_blocking and m.parry_window_t > 0.0, "E2E KEY_B rising edge should activate parry_window_t > 0"): return
+	send_key_state.call(KEY_B, false)
+	await process_frame
+	if not Helpers.check(self, not m.is_blocking and m.parry_window_t == 0.0, "E2E KEY_B release should clear blocking"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -32,6 +32,7 @@ var is_climbing := false
 const PARRY_STREAK_WINDOW := 4.0
 
 var is_blocking := false
+var _block_input_held := false
 var parry_window_t := 0.0
 var parry_streak := 0
 var parry_streak_t := 0.0
@@ -74,6 +75,7 @@ var best_wave := 0
 var last_wave_rank := "-"
 var run_best_streak := 0
 var top_runs: Array = []
+var save_tamper_detected := false
 const SAVE_PATH := "user://hokage_records.json"
 const SAVE_SALT := "MillbrookHokage3D_v1.7_RecordSalt"
 const MAX_BEST_SCORE := 9999999
@@ -185,6 +187,8 @@ func _ready() -> void:
 			fps_label.get_parent().visible = false
 	elif not is_capture_mode and DisplayServer.get_name() != "headless":
 		pause_menu.show_screen("start", format_records_summary("start"))
+	if save_tamper_detected and not is_capture_mode:
+		_show_tamper_notice()
 	_capture()
 
 func _apply_language(code: String) -> void:
@@ -264,14 +268,26 @@ static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
 	var f := float(v)
 	return f >= 0.0 and f <= float(max_v) and floorf(f) == f
 
+func _show_tamper_notice() -> void:
+	var fb := "Save file tampered — records reset to 0!" if lang_code == "en" else "Phát hiện file kỷ lục bị sửa — đã đặt lại về 0!"
+	var msg := pause_menu.tr_loc("SAVE_TAMPER_RESET", fb) if pause_menu else fb
+	if missions:
+		missions.show_toast(msg, Color(1.0, 0.45, 0.38))
+	if pause_menu:
+		pause_menu._set_map_status("SAVE_TAMPER_RESET", fb, "", Color(1.0, 0.52, 0.42))
+
 func _load_records() -> void:
+	save_tamper_detected = false
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var txt := FileAccess.get_file_as_string(SAVE_PATH)
 	var parsed: Variant = JSON.parse_string(txt)
 	if not (parsed is Dictionary):
 		push_warning("Save integrity: invalid hokage_records.json format, resetting records to 0.")
+		save_tamper_detected = true
 		_reset_records()
+		if not is_capture_mode:
+			_show_tamper_notice()
 		return
 	var d: Dictionary = parsed
 	var r := str(d.get("best_rank", "-"))
@@ -297,7 +313,10 @@ func _load_records() -> void:
 	)
 	if not bounds_ok:
 		push_warning("Save integrity: out-of-bounds or invalid values in hokage_records.json, resetting records to 0.")
+		save_tamper_detected = true
 		_reset_records()
+		if not is_capture_mode:
+			_show_tamper_notice()
 		return
 	var canonical := {
 		"best_score": int(d.get("best_score", 0)),
@@ -311,7 +330,10 @@ func _load_records() -> void:
 	var legacy_no_sig := not d.has("sig")
 	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical):
 		push_warning("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
+		save_tamper_detected = true
 		_reset_records()
+		if not is_capture_mode:
+			_show_tamper_notice()
 		return
 	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
 	best_rank = canonical["best_rank"]
@@ -498,6 +520,30 @@ func _connect_gameplay_signals() -> void:
 		if pause_menu.is_open:
 			pause_menu._apply_mode_texts(pause_menu.cur_mode_str, format_records_summary(pause_menu.cur_mode_str))
 		_save_records()
+	)
+	pause_menu.reset_records_requested.connect(func():
+		_reset_records()
+		max_combo = 0
+		parry_streak = 0
+		parry_streak_t = 0.0
+		run_best_streak = 0
+		last_wave_rank = "-"
+		save_tamper_detected = false
+		_save_records()
+		if pause_menu.is_open:
+			pause_menu._apply_mode_texts(pause_menu.cur_mode_str, format_records_summary(pause_menu.cur_mode_str))
+		_update_hud()
+		var fb := "All records cleared!" if lang_code == "en" else "Đã xóa toàn bộ kỷ lục!"
+		var msg := pause_menu.tr_loc("TOAST_RECORDS_RESET", fb)
+		if missions:
+			missions.show_toast(msg, Color(1.0, 0.78, 0.36))
+		pause_menu._set_map_status("TOAST_RECORDS_RESET", fb, "", Color(0.55, 0.96, 0.65))
+		if sfx:
+			sfx.play("pickup", 0.0, -6.0)
+	)
+	pause_menu.resumed.connect(func():
+		save_tamper_detected = false
+		_block_input_held = false
 	)
 	missions.scroll_collected.connect(func(_c, _t, p):
 		hp = minf(max_hp, hp + 15.0)
@@ -795,17 +841,19 @@ func _do_kunai() -> void:
 		return
 	# Hiraishin recast: teleport directly to active flying Kunai!
 	if not kunais.is_empty() and ck >= 15.0:
+		var origin_pos := char_pos
 		var kpos: Vector3 = kunais.back()["node"].position
 		var xz := city.find_clear_ground(Vector2(kpos.x, kpos.z), 0.0, 4.0)
 		var fy := city.get_floor_height(xz.x, xz.y, kpos.y)
 		char_pos = Vector3(xz.x, maxf(fy, kpos.y - 0.6), xz.y)
 		ck -= 15.0
 		invuln_t = 0.35
+		cam_shake = maxf(cam_shake, 0.14)
 		for item in kunais:
 			item["node"].queue_free()
 		kunais.clear()
 		if hero: hero.trigger_smoke_burst()
-		if vfx: vfx.spawn_shockwave(char_pos, Color(1.0, 0.86, 0.28), 2.6, 0.35)
+		if vfx: vfx.spawn_hiraishin_flash(origin_pos, char_pos)
 		if sfx: sfx.play("poof", 0.05, -5.0)
 		if missions: missions.show_toast("Flying Raijin (Hiraishin)!" if lang_code == "en" else "Phi Lôi Thần (Hiraishin)!", Color(1.0, 0.88, 0.32))
 		return
@@ -881,7 +929,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * mouse_sens, -PI, PI)
 		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * mouse_sens, 0.22, 1.22)
-	elif event is InputEventKey and event.pressed and not event.echo:
+	elif event is InputEventKey and not event.echo:
+		if event.keycode == KEY_B or event.keycode == KEY_CTRL:
+			_block_input_held = event.pressed
+		if not event.pressed:
+			return
 		if event.keycode == KEY_ESCAPE:
 			if mouse_look:
 				_set_mouse_look(false)
@@ -891,6 +943,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					pause_menu.toggle_open(false)
 				else:
 					pause_menu.show_screen("pause", format_records_summary("pause"))
+					if save_tamper_detected:
+						_show_tamper_notice()
 		elif event.keycode == KEY_V:
 			_set_mouse_look(not mouse_look)
 		elif event.keycode == KEY_F1 and rpg_hud:
@@ -1049,7 +1103,7 @@ func _update_player(dt: float) -> void:
 	var speed := 13.2 if sprinting else 9.6
 
 	var prev_blocking := is_blocking
-	is_blocking = (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_CTRL)) and is_grounded and rasengan_state == 0
+	is_blocking = (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_CTRL) or _block_input_held) and is_grounded and rasengan_state == 0
 	if is_blocking and not prev_blocking:
 		parry_window_t = get_parry_window()
 	elif not is_blocking:
@@ -1418,7 +1472,7 @@ func _capture() -> void:
 	if lang_env != "" and pause_menu:
 		pause_menu.set_language(lang_env)
 	var pose_env := OS.get_environment("HERO_POSE")
-	if pose_env == "sprint9_hof":
+	if pose_env in ["sprint9_hof", "sprint10_skills_reset"]:
 		lv = 3; exp_cur = 60; exp_next = 182; max_hp = 130.0; max_ck = 130.0
 		hp = 124.0; ck = 110.0; score = 2640; combo_hits = 12; max_combo = 14
 		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3

@@ -6,6 +6,7 @@ signal new_wave_requested
 signal mute_toggled(muted: bool)
 signal sensitivity_changed(val: float)
 signal language_changed(code: String)
+signal reset_records_requested
 
 var panel: PanelContainer
 var title_lbl: Label
@@ -23,7 +24,10 @@ var status_arg := ""
 var sens_lbl: Label
 var map_hdr: Label
 var quit_btn: Button
+var reset_btn: Button
+var reset_confirm_t := 0.0
 var status_lbl: Label
+var status_col := Color(0.85, 0.88, 0.94)
 var is_open := false
 var is_muted := false
 var sens_val := 1.0
@@ -136,14 +140,27 @@ func _build_ui() -> void:
 
 	status_lbl = Label.new()
 	status_lbl.add_theme_font_size_override("font_size", 11)
-	status_lbl.add_theme_color_override("font_color", Color(0.85, 0.88, 0.94))
+	status_lbl.add_theme_color_override("font_color", status_col)
 	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_lbl.custom_minimum_size = Vector2(368, 0)
 	status_lbl.visible = false
 	vb.add_child(status_lbl)
 
+	var bottom_row := HBoxContainer.new()
+	bottom_row.add_theme_constant_override("separation", 8)
+	vb.add_child(bottom_row)
+
+	reset_btn = _btn("Xóa Kỷ Lục")
+	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_btn.pressed.connect(_on_reset_pressed)
+	bottom_row.add_child(reset_btn)
+
 	quit_btn = _btn("Thoát Game")
+	quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quit_btn.pressed.connect(func(): get_tree().quit())
-	vb.add_child(quit_btn)
+	bottom_row.add_child(quit_btn)
+	_refresh_reset_btn()
 
 func _btn(txt: String) -> Button:
 	var b := Button.new()
@@ -180,6 +197,31 @@ func sync_mute(muted: bool) -> void:
 		else:
 			mute_btn.text = "Âm thanh (BGM + SFX): %s" % ("TẮT" if muted else "BẬT")
 
+func _process(delta: float) -> void:
+	if reset_confirm_t > 0.0:
+		reset_confirm_t = maxf(0.0, reset_confirm_t - delta)
+		if reset_confirm_t <= 0.0:
+			_refresh_reset_btn()
+
+func _refresh_reset_btn() -> void:
+	if not reset_btn:
+		return
+	if reset_confirm_t > 0.0:
+		reset_btn.text = tr_loc("MENU_RESET_CONFIRM", "Confirm Reset?" if lang_code == "en" else "Xác nhận Xóa?")
+		reset_btn.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
+	else:
+		reset_btn.text = tr_loc("MENU_RESET_RECORDS", "Reset Records" if lang_code == "en" else "Xóa Kỷ Lục")
+		reset_btn.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45))
+
+func _on_reset_pressed() -> void:
+	if reset_confirm_t <= 0.0:
+		reset_confirm_t = 3.5
+		_refresh_reset_btn()
+	else:
+		reset_confirm_t = 0.0
+		_refresh_reset_btn()
+		reset_records_requested.emit()
+
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
 	if lang_btn:
@@ -191,8 +233,9 @@ func set_language(code: String) -> void:
 		map_hdr.text = tr_loc("MENU_MAP_HDR", "Đổi khu vực bản đồ OSM:")
 	if quit_btn:
 		quit_btn.text = tr_loc("MENU_QUIT", "Thoát Game")
+	_refresh_reset_btn()
 	if status_key != "" and status_lbl and status_lbl.visible:
-		_set_map_status(status_key, status_fallback, status_arg)
+		_set_map_status(status_key, status_fallback, status_arg, status_col)
 	_apply_mode_texts(cur_mode_str, sub_lbl.text if sub_lbl else "")
 	language_changed.emit(lang_code)
 
@@ -200,9 +243,14 @@ func toggle_open(open: bool) -> void:
 	is_open = open
 	visible = open
 	get_tree().paused = open
+	reset_confirm_t = 0.0
+	_refresh_reset_btn()
 	if open:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
+		if status_key in ["SAVE_TAMPER_RESET", "TOAST_RECORDS_RESET"] and status_lbl:
+			status_lbl.visible = false
+			status_key = ""
 		resumed.emit()
 
 func _apply_mode_texts(mode: String, summary: String = "") -> void:
@@ -235,13 +283,15 @@ func show_screen(mode: String, summary: String = "") -> void:
 	_apply_mode_texts(mode, summary)
 	toggle_open(true)
 
-func _set_map_status(key: String, fallback: String, arg: String = "") -> void:
+func _set_map_status(key: String, fallback: String, arg: String = "", col: Color = Color(0.85, 0.88, 0.94)) -> void:
 	status_key = key
 	status_fallback = fallback
 	status_arg = arg
+	status_col = col
 	if status_lbl:
 		var fmt := tr_loc(key, fallback)
 		status_lbl.text = (fmt % arg) if arg != "" else fmt
+		status_lbl.add_theme_color_override("font_color", col)
 		status_lbl.visible = true
 
 func _on_switch_map(coords: String, area: String, mname: String) -> void:

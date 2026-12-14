@@ -117,6 +117,15 @@ func spawn_shockwave(pos: Vector3, col: Color, end_scale: float = 3.4, dur: floa
 		"type": "ring", "vel": Vector3.ZERO, "end_scale": end_scale, "spin": 0.0
 	})
 
+func spawn_hiraishin_flash(from_pos: Vector3, to_pos: Vector3) -> void:
+	if not get_parent():
+		return
+	spawn_shockwave(from_pos, Color(1.0, 0.84, 0.22), 2.4, 0.32)
+	spawn_shockwave(from_pos + Vector3(0.0, 0.75, 0.0), Color(1.0, 0.96, 0.62), 1.6, 0.22)
+	spawn_shockwave(to_pos, Color(1.0, 0.88, 0.28), 3.2, 0.38)
+	spawn_shockwave(to_pos + Vector3(0.0, 0.85, 0.0), Color(1.0, 0.98, 0.70), 2.1, 0.26)
+	spawn_damage_num(to_pos + Vector3(0.0, 0.25, 0.0), "HIRAISHIN!", Color(1.0, 0.92, 0.36), 1.05)
+
 func spawn_damage_num(pos: Vector3, text_str: String, col: Color, scale_mult: float = 1.0) -> void:
 	if not get_parent():
 		return

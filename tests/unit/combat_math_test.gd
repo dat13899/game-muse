@@ -119,7 +119,7 @@ func _test_unit(m: Node) -> void:
 	m._save_records()
 	m.best_score = 0; m.best_wave = 0
 	m._load_records()
-	if not Helpers.check(self, m.best_score == 1234 and m.best_wave == 2 and m.best_combo == 12, "Signed save roundtrip failed"): return
+	if not Helpers.check(self, m.best_score == 1234 and m.best_wave == 2 and m.best_combo == 12 and not m.save_tamper_detected, "Signed save roundtrip failed"): return
 
 	var raw_txt := FileAccess.get_file_as_string(m.SAVE_PATH)
 	var tampered: Dictionary = JSON.parse_string(raw_txt)
@@ -128,7 +128,7 @@ func _test_unit(m: Node) -> void:
 	fw.store_string(JSON.stringify(tampered))
 	fw.close()
 	m._load_records()
-	if not Helpers.check(self, m.best_score == 0 and m.best_combo == 0 and m.best_streak == 0 and m.best_wave == 0 and m.best_rank == "-", "Tampered save should reset records to 0"): return
+	if not Helpers.check(self, m.save_tamper_detected and m.best_score == 0 and m.best_combo == 0 and m.best_streak == 0 and m.best_wave == 0 and m.best_rank == "-", "Tampered save should set save_tamper_detected and reset records to 0"): return
 
 	# Out-of-bounds save without sig -> must reject
 	var fw_oob := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
@@ -188,6 +188,11 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.size() == 2 and m.vfx._label_pool.size() == 1, "VFX pool recycle failed"): return
 	m.vfx.spawn_slash(m.char_pos, Vector2(0, -1), 1)
 	if not Helpers.check(self, m.vfx._mesh_pool.size() == 1, "VFX pool reuse failed"): return
+	m.vfx.cleanup()
+	m.vfx.spawn_hiraishin_flash(m.char_pos, m.char_pos + Vector3(5.0, 0.0, 0.0))
+	if not Helpers.check(self, m.vfx.fx_items.size() == 5, "Hiraishin flash should spawn origin/dest shockwaves + text"): return
+	m.vfx._process(1.0)
+	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.size() == 4 and m.vfx._label_pool.size() == 1, "Hiraishin flash should recycle to VFX pool"): return
 	m.vfx.cleanup()
 	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.is_empty() and m.vfx._label_pool.is_empty(), "VFX cleanup failed"): return
 

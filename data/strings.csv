@@ -44,3 +44,7 @@ TOAST_BOSS_PHASE2,BOSS PHA 2: CUỒNG NỘ!,BOSS PHASE 2: HOKAGE FURY!
 MENU_HOF_HDR,Bảng Vàng Top 3:,Top 3 Hall of Fame:
 MENU_HOF_ROW,#%d  %dđ · Đợt %d · Chuỗi x%d (%s),#%d  %d pts · Wave %d · Streak x%d (%s)
 MENU_HOF_EMPTY,Chưa có lượt chơi nào,No recorded runs yet
+MENU_RESET_RECORDS,Xóa Kỷ Lục,Reset Records
+MENU_RESET_CONFIRM,Xác nhận Xóa?,Confirm Reset?
+TOAST_RECORDS_RESET,Đã xóa toàn bộ kỷ lục!,All records cleared!
+SAVE_TAMPER_RESET,Phát hiện file kỷ lục bị sửa — đã đặt lại về 0!,Save file tampered — records reset to 0!
