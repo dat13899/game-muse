@@ -2588,6 +2588,26 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(m.rpg_hud._ck_flash_t, 0.0) and m.rpg_hud._shaved_slots.is_empty() and sb_ras86.border_color.is_equal_approx(m.rpg_hud.skill_slots["rasengan"]["base_border"]), "Sprint 86 reset_ck_flash must immediately restore hotbar slot colors"): return
 	m.skill_cds = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
 
+	# Sprint 87: Deep-Break Finisher 3D Floating Text CD Shave Sync (EN/VI)
+	if not Helpers.check(self, m.format_cd_shave_suffix([], "en") == "" and m.format_cd_shave_suffix([], "vi") == "", "Sprint 87 format_cd_shave_suffix must return empty when shaved is empty"): return
+	if not Helpers.check(self, m.format_cd_shave_suffix(["rasengan"], "en") == " · -1.5s CD" and m.format_cd_shave_suffix(["rasengan"], "vi") == " · -1.5s HỒI CHIÊU", "Sprint 87 format_cd_shave_suffix must return localized EN/VI suffix when shaved is non-empty"): return
+	m.pause_menu.set_language("en")
+	m.skill_cds = {"rasengan": 2.4, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
+	m.vfx.cleanup()
+	m.enemies.stance_finisher_landed.emit(Vector3.ZERO, 70.0, true)
+	var lbl87_en: Label3D = m.vfx.fx_items[-1]["node"] as Label3D
+	if not Helpers.check(self, lbl87_en != null and lbl87_en.text == "DEEP FINISHER! -70\n+20 CK · -1.5s CD", "Sprint 87 EN deep finisher with shaved CD must sync 3D floating text"): return
+	m.pause_menu.set_language("vi")
+	m.skill_cds = {"rasengan": 0.0, "kunai": 0.0, "clones": 1.2, "chidori": 0.0, "dash": 0.0}
+	m.enemies.stance_finisher_landed.emit(Vector3.ZERO, 70.0, true)
+	var lbl87_vi: Label3D = m.vfx.fx_items[-1]["node"] as Label3D
+	if not Helpers.check(self, lbl87_vi != null and lbl87_vi.text == "KẾT LIỄU SÂU! -70\n+20 CK · -1.5s HỒI CHIÊU", "Sprint 87 VI deep finisher with shaved CD must sync 3D floating text"): return
+	m.enemies.stance_finisher_landed.emit(Vector3.ZERO, 70.0, true)
+	var lbl87_empty: Label3D = m.vfx.fx_items[-1]["node"] as Label3D
+	if not Helpers.check(self, lbl87_empty != null and lbl87_empty.text == "KẾT LIỄU SÂU! -70\n+20 CK", "Sprint 87 deep finisher with empty shaved must omit CD suffix in 3D floating text"): return
+	m.vfx.cleanup()
+	m.skill_cds = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
