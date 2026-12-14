@@ -2309,5 +2309,49 @@ func _run_suite(m: Node) -> void:
 	m.set_hud_visible(true)
 	await process_frame
 
+	# 42. Sprint 47: Photo Mode Camera Tilt/Roll [Z]/[X] & Level [C] E2E
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_X, true)
+	m._process(0.25)
+	send_key_state.call(KEY_X, false)
+	send_key_state.call(KEY_Z, true)
+	m._process(0.25)
+	send_key_state.call(KEY_Z, false)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 47 KEY_Z/KEY_X while HUD visible must not tilt camera"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_X, true)
+	m._process(0.25)
+	if not Helpers.check(self, m.cam_roll_deg > 0.0 and m.cam_roll_deg <= 25.0, "E2E Sprint 47 KEY_X in Photo Mode must tilt right (>0, <=25)"): return
+	for _r47 in 20:
+		m._process(0.05)
+	send_key_state.call(KEY_X, false)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 25.0), "E2E Sprint 47 KEY_X hold must clamp at +25.0"): return
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_Z, true)
+	for _r47b in 35:
+		m._process(0.05)
+	send_key_state.call(KEY_Z, false)
+	if not Helpers.check(self, m.photo_frozen and is_equal_approx(m.cam_roll_deg, -25.0), "E2E Sprint 47 KEY_Z hold while photo_frozen must tilt left and clamp at -25.0"): return
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	send_key_state.call(KEY_C, false)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 47 KEY_C in Photo Mode must level cam_roll_deg to 0.0"): return
+	send_key_state.call(KEY_X, true)
+	m._process(0.25)
+	send_key_state.call(KEY_X, false)
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 47 KEY_H restoring HUD must reset cam_roll_deg to 0.0"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_X, true)
+	m._process(0.25)
+	send_key_state.call(KEY_X, false)
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 47 KEY_F5 must restore HUD and reset cam_roll_deg to 0.0"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

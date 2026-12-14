@@ -1623,6 +1623,32 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, not m.photo_frozen and m.vfx.is_processing(), "Sprint 46 set_hud_visible(true) must clear photo_frozen"): return
 
+	# Sprint 47: Photo Mode Camera Tilt/Roll [Z]/[X] & Level [C]
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[Z/X] Tilt · [C] Level" in m.rpg_hud.help_label.text, "Sprint 47 [F1] EN help must include [Z/X] Tilt · [C] Level"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Z/X] Nghiêng · [C] Cân" in m.rpg_hud.help_label.text, "Sprint 47 [F1] VI help must include [Z/X] Nghiêng · [C] Cân"): return
+	if not Helpers.check(self, is_equal_approx(m.PHOTO_ROLL_MAX_DEG, 25.0) and is_equal_approx(m.PHOTO_ROLL_SPEED, 36.0) and is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 roll constants/initial state mismatch"): return
+	m.set_hud_visible(true)
+	m._held_keys[KEY_X] = true
+	m._update_photo_roll(0.25)
+	m._held_keys.erase(KEY_X)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 _update_photo_roll must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m._held_keys[KEY_X] = true
+	m._update_photo_roll(1.0)
+	m._held_keys.erase(KEY_X)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 25.0), "Sprint 47 roll right must clamp to +25.0"): return
+	m._held_keys[KEY_Z] = true
+	m._update_photo_roll(2.0)
+	m._held_keys.erase(KEY_Z)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, -25.0), "Sprint 47 roll left must clamp to -25.0"): return
+	m.cam_roll_deg = 16.0
+	m._update_camera(0.05)
+	if not Helpers.check(self, absf(m.cam.rotation.z) > 0.1, "Sprint 47 _update_camera must apply cam_roll_deg to cam"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0), "Sprint 47 set_hud_visible(true) must reset cam_roll_deg to 0.0"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

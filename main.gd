@@ -121,6 +121,8 @@ const DRONE_PITCH_MAX := 1.24
 const PLAY_ZOOM_MIN := 0.45
 const PLAY_ZOOM_MAX := 3.0
 const PHOTO_ZOOM_MIN := 3.5 / 24.0
+const PHOTO_ROLL_MAX_DEG := 25.0
+const PHOTO_ROLL_SPEED := 36.0
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -131,6 +133,7 @@ var cam_yaw := 0.0
 var cam_yaw_smooth := 0.0
 var cam_dist_smooth := 24.0
 var cam_pitch := 0.56
+var cam_roll_deg: float = 0.0
 var drone_target := Vector3(32.0, 0.0, 32.0)
 var drone_dist := 76.8
 var cam_look_pos := Vector3(12.0, 0.8, 108.0)
@@ -237,6 +240,7 @@ func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
 		set_photo_frozen(false, false)
+		cam_roll_deg = 0.0
 		cam_zoom = maxf(cam_zoom, PLAY_ZOOM_MIN)
 	if rpg_hud:
 		rpg_hud.set_visible_all(on)
@@ -1293,7 +1297,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var max_p := DRONE_PITCH_MAX if cam_mode == 1 else 1.22
 		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens * y_sign, min_p, max_p)
 	elif event is InputEventKey and not event.echo:
-		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT, KEY_E, KEY_Q, KEY_SPACE, KEY_C]:
+		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT, KEY_E, KEY_Q, KEY_SPACE, KEY_C, KEY_Z, KEY_X]:
 			if event.pressed:
 				_held_keys[event.keycode] = true
 			else:
@@ -1325,6 +1329,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_P and not get_tree().paused:
 			if not hud_visible:
 				set_photo_frozen(not photo_frozen)
+		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
+			cam_roll_deg = 0.0
 		elif event.keycode == KEY_F12:
 			take_user_screenshot()
 		elif event.keycode == KEY_M and sfx:
@@ -1409,9 +1415,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_do_clones()
 		elif event.keycode == KEY_4 and cam_mode == 0:
 			_do_chidori()
-		elif event.keycode == KEY_Z and cam_mode == 0:
+		elif event.keycode == KEY_Z and cam_mode == 0 and hud_visible:
 			if hero: hero.trigger_action("Pose_Hokage")
-		elif event.keycode == KEY_X and cam_mode == 0:
+		elif event.keycode == KEY_X and cam_mode == 0 and hud_visible:
 			if hero: hero.trigger_action("Wave")
 		elif event.keycode == KEY_H and cam_mode == 0:
 			var hit_seq := ["Hit_Stagger", "Knockdown", "GetUp"]
@@ -1447,6 +1453,7 @@ func _process(delta: float) -> void:
 		return
 	var dt := minf(delta, 0.05)
 	if photo_frozen:
+		_update_photo_roll(dt)
 		if cam_mode == 1:
 			_update_drone(dt)
 		if missions:
@@ -1492,8 +1499,20 @@ func _process(delta: float) -> void:
 			hero.update_hero(dt, facing_dir, 0.0, true)
 	if missions:
 		missions.update_missions(dt, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
+	_update_photo_roll(dt)
 	_update_camera(dt)
 	_update_hud()
+
+func _update_photo_roll(dt: float) -> void:
+	if hud_visible or get_tree().paused:
+		return
+	var roll_dir := 0.0
+	if _is_key_held(KEY_Z):
+		roll_dir -= 1.0
+	if _is_key_held(KEY_X):
+		roll_dir += 1.0
+	if roll_dir != 0.0:
+		cam_roll_deg = clampf(cam_roll_deg + roll_dir * PHOTO_ROLL_SPEED * dt, -PHOTO_ROLL_MAX_DEG, PHOTO_ROLL_MAX_DEG)
 
 func _is_key_held(kc: Key) -> bool:
 	return Input.is_key_pressed(kc) or bool(_held_keys.get(kc, false))
@@ -1779,6 +1798,8 @@ func _update_camera(dt: float) -> void:
 	if cam_shake > 0.01:
 		cam.position += Vector3(randf_range(-cam_shake, cam_shake), randf_range(-cam_shake, cam_shake) * 0.6, randf_range(-cam_shake, cam_shake))
 	cam.look_at(cam_look_pos, Vector3.UP)
+	if absf(cam_roll_deg) > 0.01:
+		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(cam_roll_deg))
 	if missions and cam:
 		missions.update_compass(cam)
 
@@ -3220,6 +3241,36 @@ func _capture() -> void:
 			await get_tree().process_frame
 		set_hud_visible(false)
 		set_photo_frozen(true, true)
+		for _w2 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint47_photo_roll":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.26
+		cam_zoom = PHOTO_ZOOM_MIN
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.36
+		cam_yaw_smooth = 0.36
+		cam_roll_deg = 16.0
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c47 := cos(cam_pitch) * cam_dist_smooth
+		var v_c47 := sin(cam_pitch) * cam_dist_smooth
+		cam.near = 0.25
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c47, v_c47, cos(cam_yaw) * h_c47)
+		cam_look_pos = char_pos + Vector3(0.0, 1.05, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(cam_roll_deg))
+		if hero:
+			hero.set_rasengan_visible(true)
+			hero.trigger_action("Rasengan")
+			hero.update_hero(0.05, facing_dir, 0.85, true)
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.8, 0.0), Color(0.28, 0.85, 1.0), 2.8, 0.85)
+		for _w in 8:
+			await get_tree().process_frame
+		set_hud_visible(false)
+		set_photo_frozen(true, false)
 		for _w2 in 4:
 			await get_tree().process_frame
 	else:
