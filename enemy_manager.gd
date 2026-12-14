@@ -45,8 +45,17 @@ const WAVE_MODIFIERS := [
 	{"id": "hokage_trial", "name_vi": "Thử thách Hokage", "name_en": "Hokage Trial", "desc_vi": "Địch nhanh hơn & x1.5 điểm", "desc_en": "Faster enemies & 1.5x score", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.5, "speed_mult": 1.22, "hex": "#ff5c7c"},
 ]
 
+func is_akatsuki_wave(w: int = -1) -> bool:
+	var lv_w := wave_level if w < 1 else w
+	return lv_w >= 6 and lv_w % 3 == 0
+
 func get_wave_modifier(w: int = -1) -> Dictionary:
 	var lv_w := wave_level if w < 1 else w
+	if is_akatsuki_wave(lv_w):
+		var ak := {"id": "akatsuki", "name_vi": "Akatsuki xâm lược", "name_en": "Akatsuki Invasion", "desc_vi": "Hộ Pháp & Sát Thủ, x1.5 điểm", "desc_en": "Brutes & Assassins, 1.5x score", "ck_regen_mult": 1.0, "orb_ck_bonus": 5.0, "score_mult": 1.5, "speed_mult": 1.08, "hex": "#ff2a2a"}
+		ak["name"] = ak["name_en"] if lang_code == "en" else ak["name_vi"]
+		ak["desc"] = ak["desc_en"] if lang_code == "en" else ak["desc_vi"]
+		return ak
 	var idx := clampi(lv_w - 1, 0, WAVE_MODIFIERS.size() - 1)
 	var m: Dictionary = WAVE_MODIFIERS[idx].duplicate()
 	m["name"] = m["name_en"] if lang_code == "en" else m["name_vi"]
@@ -238,17 +247,23 @@ func _spawn_squads() -> void:
 	for i in spots.size():
 		var is_boss := (i == spots.size() - 1 and spots.size() >= 4)
 		var is_ranged := (not is_boss) and (i >= 1 if mod["id"] == "ambush" else i % 2 == 1)
-		_spawn_enemy(spots[i], is_boss, i, is_ranged)
+		var kind_ov := ""
+		if not is_boss and is_akatsuki_wave():
+			kind_ov = ["brute", "assassin", "ranged", "brute", "assassin"][mini(i, 4)]
+		elif not is_boss and wave_level >= 2 and mod["id"] != "ambush":
+			if i == 0: kind_ov = "brute"
+			elif i == 2: kind_ov = "assassin"
+		_spawn_enemy(spots[i], is_boss, i, is_ranged, kind_ov)
 	total_enemies = enemies.size()
 
-func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false) -> void:
+func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false, kind_ov: String = "") -> void:
 	var hc := HeroController.new()
-	var sc := 1.32 if is_boss else 1.15
+	var sc := 1.32 if is_boss else (1.45 if kind_ov == "brute" else (1.05 if kind_ov == "assassin" else 1.15))
 	hc.scale = Vector3(sc, sc, sc)
 	var fy := city.get_floor_height(xz.x, xz.y, 0.3)
 	hc.position = Vector3(xz.x, fy, xz.y)
 	world_root.add_child(hc)
-	_recolor_rogue(hc, is_boss, is_ranged)
+	_recolor_rogue(hc, is_boss, is_ranged, kind_ov)
 
 	# Floating HP bar + label above head
 	var hp_root := Node3D.new()
@@ -295,10 +310,10 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		stance_fg.position = Vector3(0.0, -0.095, 0.01)
 		hp_root.add_child(stance_fg)
 
-	var kind := "boss" if is_boss else ("ranged" if is_ranged else "melee")
+	var kind := "boss" if is_boss else (kind_ov if kind_ov != "" else ("ranged" if is_ranged else "melee"))
 	var landmark := city.nearest_landmark(xz.x, xz.y)
 	var boss_title := _enemy_title(is_boss, landmark, idx, kind)
-	var base_tag_col := Color(1.0, 0.62, 0.96) if is_boss else (Color(0.65, 0.92, 1.0) if is_ranged else Color(1.0, 0.72, 0.72))
+	var base_tag_col := Color(1.0, 0.62, 0.96) if is_boss else (Color(1.0, 0.45, 0.30) if kind == "brute" else (Color(0.85, 0.55, 1.0) if kind == "assassin" else (Color(0.65, 0.92, 1.0) if is_ranged else Color(1.0, 0.72, 0.72))))
 	var tag := Label3D.new()
 	tag.text = boss_title
 	tag.font_size = 24; tag.pixel_size = 0.011
@@ -308,7 +323,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 	tag.visibility_range_end = 45.0
 	hp_root.add_child(tag)
 
-	var max_hp := (170.0 + float(wave_level - 1) * 45.0) if is_boss else (90.0 + float(wave_level - 1) * 20.0)
+	var max_hp := (170.0 + float(wave_level - 1) * 45.0) if is_boss else (90.0 + float(wave_level - 1) * 20.0) * (2.2 if kind == "brute" else (0.7 if kind == "assassin" else 1.0))
 	enemies.append({
 		"node": hc,
 		"hp_bar": fg,
@@ -351,7 +366,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"cue_played": false,
 	})
 
-func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false) -> void:
+func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false, kind_ov: String = "") -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		for s in mi.get_surface_override_material_count():
@@ -361,7 +376,7 @@ func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false) -> void:
 				var orig := mi.mesh.surface_get_material(s) if mi.mesh else null
 				var mn := orig.resource_name.to_lower() if orig else ""
 				if "cloak" in mn:
-					var cloak_col := Color(0.24, 0.15, 0.22) if is_boss else (Color(0.14, 0.24, 0.28) if is_ranged else Color(0.20, 0.20, 0.26))
+					var cloak_col := Color(0.08, 0.05, 0.08) if kind_ov in ["brute", "assassin"] else (Color(0.24, 0.15, 0.22) if is_boss else (Color(0.14, 0.24, 0.28) if is_ranged else Color(0.20, 0.20, 0.26)))
 					mat.set_shader_parameter("base_color", cloak_col)
 					mat.set_shader_parameter("shadow_tint", Color(0.10, 0.24, 0.34) if is_ranged else Color(0.45, 0.10, 0.14))
 					mat.set_shader_parameter("rim_strength", 0.38)
@@ -376,7 +391,7 @@ func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false) -> void:
 					mat.set_shader_parameter("base_color", Color(0.86, 0.80, 0.78))
 				mi.set_surface_override_material(s, mat)
 	for ch in node.get_children():
-		_recolor_rogue(ch, is_boss, is_ranged)
+		_recolor_rogue(ch, is_boss, is_ranged, kind_ov)
 
 func clear_projectiles() -> void:
 	for s in enemy_shurikens:
@@ -600,8 +615,8 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 			e["state_t"] -= dt
 			if e["hit_pending"] and e["state_t"] <= 0.22:
 				e["hit_pending"] = false
-				if d_p < (2.5 if e["is_boss"] else 2.15) and absf(pos.y - player_pos.y) < 2.2:
-					var dmg := 14.0 if e["is_boss"] else 9.0
+				if d_p < (2.5 if e["is_boss"] else (2.45 if e["kind"] == "brute" else 2.15)) and absf(pos.y - player_pos.y) < 2.2:
+					var dmg := 14.0 if e["is_boss"] else (18.0 if e["kind"] == "brute" else (11.0 if e["kind"] == "assassin" else 9.0))
 					_emit_player_hit(dmg, to_p.normalized() if d_p > 0.01 else e["facing"], e)
 			if e["state_t"] <= 0.0:
 				e["state"] = "recover"
@@ -663,9 +678,20 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 						spd_norm = 0.62
 					else:
 						e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
+				elif e["kind"] == "assassin" and d_p >= 6.0 and d_p <= 15.0 and e["special_cd"] <= 0.0 and absf(pos.y - player_pos.y) < 3.0:
+					e["special_cd"] = 5.0
+					hc.trigger_smoke_burst()
+					var back_dir := (exz - p_xz).normalized()
+					pos.x = player_pos.x + back_dir.x * 1.7
+					pos.z = player_pos.z + back_dir.y * 1.7
+					pos.y = city.get_floor_height(pos.x, pos.z, player_pos.y)
+					e["facing"] = -back_dir
+					e["atk_cd"] = minf(float(e["atk_cd"]), 0.35)
+					hc.trigger_smoke_burst()
+					hc.trigger_action("Attack_1")
 				elif d_p > 1.75:
 					move_dir = to_p.normalized()
-					var chase_spd := ((6.6 if p2 else 5.8) if e["is_boss"] else 4.9) * spd_mult
+					var chase_spd := ((6.6 if p2 else 5.8) if e["is_boss"] else (3.6 if e["kind"] == "brute" else (6.2 if e["kind"] == "assassin" else 4.9))) * spd_mult
 					var step := move_dir * chase_spd * dt
 					if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y):
 						pos.x += step.x
@@ -981,7 +1007,7 @@ func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 
 func _enemy_title(is_boss: bool, landmark: String, idx: int, kind: String = "melee") -> String:
 	var prefix := "Boss" if lang_code == "en" else "Thủ Lĩnh"
-	var mob := ("Ranged Ninja" if kind == "ranged" else "Rogue Ninja") if lang_code == "en" else ("Ninja Tầm Xa" if kind == "ranged" else "Ninja Lưu Vong")
+	var mob := ("Akatsuki Brute" if kind == "brute" else ("Akatsuki Assassin" if kind == "assassin" else ("Ranged Ninja" if kind == "ranged" else "Rogue Ninja"))) if lang_code == "en" else ("Hộ Pháp Akatsuki" if kind == "brute" else ("Sát Thủ Akatsuki" if kind == "assassin" else ("Ninja Tầm Xa" if kind == "ranged" else "Ninja Lưu Vong")))
 	return ("%s %s" % [prefix, landmark]) if is_boss else ("%s #%d" % [mob, idx + 1])
 
 func _set_quad_bar(bar: Variant, ratio: float) -> void:
@@ -1168,7 +1194,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	var final_dmg := dmg * fin_mult if is_finisher else dmg
 	e["hp"] = maxf(0.0, e["hp"] - final_dmg)
 	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
-	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
+	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock) * (0.35 if e.get("kind", "") == "brute" else 1.0)
 	e["hit_pending"] = false
 	var regen_interrupted := is_p2_stance_regen_active(e)
 	var was_max_locked := is_p2_stance_max_locked(e)

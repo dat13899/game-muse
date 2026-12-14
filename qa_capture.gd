@@ -67,7 +67,19 @@ func capture() -> void:
 		m.pause_menu.show_screen("pause", m.format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	if pose_env == "bijuu":
+	if pose_env == "akatsuki":
+		for _w in 14:
+			await get_tree().process_frame
+		m.enemies.respawn_wave(6)
+		var i98 := 0
+		for e98 in m.enemies.enemies:
+			if e98.get("kind", "") in ["brute", "assassin"]:
+				e98["pos"] = m.char_pos + Vector3(-2.5 + float(i98) * 2.5, 0.0, -3.5)
+				e98["node"].position = e98["pos"]
+				i98 += 1
+		for i in 3:
+			await get_tree().process_frame
+	elif pose_env == "bijuu":
 		for _w in 14:
 			await get_tree().process_frame
 		m.lv = 3; m.bijuu_gauge = 100.0

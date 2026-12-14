@@ -1535,6 +1535,14 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.bijuu_t > 0.0 and m.bijuu_dmg_mult() == 1.5, "Sprint 97 activate gives 1.5x dmg"): return
 	m._do_bijuu()
 	if not Helpers.check(self, m.bijuu_t == 0.0 and m.bijuu_gauge == 0.0, "Sprint 97 bijuudama ends mode and drains gauge"): return
+	# Sprint 98: Akatsuki wave + brute/assassin kinds
+	if not Helpers.check(self, m.enemies.is_akatsuki_wave(6) and m.enemies.is_akatsuki_wave(9) and not m.enemies.is_akatsuki_wave(3) and not m.enemies.is_akatsuki_wave(7), "Sprint 98 akatsuki wave cadence"): return
+	if not Helpers.check(self, m.enemies.get_wave_modifier(6)["id"] == "akatsuki", "Sprint 98 akatsuki modifier"): return
+	m.enemies.respawn_wave(6)
+	var kinds98: Array = m.enemies.enemies.map(func(x): return x.get("kind", ""))
+	if not Helpers.check(self, "brute" in kinds98 and "assassin" in kinds98, "Sprint 98 wave 6 must spawn brute+assassin"): return
+	var brute98: Dictionary = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "brute")[0]
+	if not Helpers.check(self, float(brute98["max_hp"]) > 200.0, "Sprint 98 brute must be tanky"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false
