@@ -1,0 +1,273 @@
+extends Node
+## Bottom-left Hokage RPG Status & Skill Bar + Collapsible [F1] Help Overlay.
+
+var top_root: Control
+var bl_root: Control
+var hp_bar: ProgressBar
+var hp_label: Label
+var ck_bar: ProgressBar
+var ck_label: Label
+var lv_label: Label
+var score_label: Label
+var boss_panel: PanelContainer
+var boss_name: Label
+var boss_bar: ProgressBar
+var skill_slots: Dictionary = {}   # key_id -> { "panel": PanelContainer, "cd": Label, "top": Label, ... }
+var help_panel: PanelContainer
+var help_hint: Label
+var help_label: Label
+var help_visible := false
+var lang_code := "vi"
+var _place_init := ""
+var _last_stats: Array = []
+
+func setup(hud: CanvasLayer, place_init: String) -> void:
+	_place_init = place_init
+	# Top-left compact toggle bar + optional full [F1] help panel
+	var top_box := VBoxContainer.new()
+	top_box.position = Vector2(14, 12)
+	top_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(top_box)
+	top_root = top_box
+
+	var hint_panel := _make_box(Color(0.07, 0.09, 0.14, 0.76), Color(0.95, 0.62, 0.22, 0.45), 6)
+	help_hint = Label.new()
+	help_hint.add_theme_font_size_override("font_size", 13)
+	hint_panel.add_child(help_hint)
+	top_box.add_child(hint_panel)
+
+	help_panel = _make_box(Color(0.06, 0.08, 0.13, 0.86), Color(0.95, 0.62, 0.22, 0.55), 8)
+	help_panel.visible = false
+	help_label = Label.new()
+	help_label.add_theme_font_size_override("font_size", 13)
+	help_panel.add_child(help_label)
+	top_box.add_child(help_panel)
+
+	# Bottom-left RPG HP / Chakra + Skill Hotbar
+	var bl := VBoxContainer.new()
+	bl.anchor_left = 0.0; bl.anchor_top = 1.0
+	bl.anchor_right = 0.0; bl.anchor_bottom = 1.0
+	bl.offset_left = 14.0; bl.offset_right = 338.0
+	bl.offset_top = -132.0; bl.offset_bottom = -14.0
+	bl.add_theme_constant_override("separation", 6)
+	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(bl)
+	bl_root = bl
+
+	var stat_box := _make_box(Color(0.07, 0.09, 0.14, 0.82), Color(0.95, 0.62, 0.22, 0.55), 8)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 4)
+	stat_box.add_child(sv)
+
+	lv_label = Label.new()
+	lv_label.add_theme_font_size_override("font_size", 11)
+	lv_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
+	lv_label.text = "HOKAGE LV.1  |  EXP: 0 / 100"
+	sv.add_child(lv_label)
+
+	score_label = Label.new()
+	score_label.add_theme_font_size_override("font_size", 11)
+	score_label.add_theme_color_override("font_color", Color(0.68, 0.94, 1.0))
+	score_label.text = "Điểm: 0  |  Kỷ lục: 0 (-)"
+	sv.add_child(score_label)
+
+	var hp_row := _make_stat_bar("HP", Color(0.92, 0.26, 0.28), Color(0.24, 0.08, 0.10))
+	hp_bar = hp_row["bar"]; hp_label = hp_row["lbl"]
+	sv.add_child(hp_row["root"])
+
+	var ck_row := _make_stat_bar("CK", Color(0.18, 0.78, 0.98), Color(0.07, 0.18, 0.28))
+	ck_bar = ck_row["bar"]; ck_label = ck_row["lbl"]
+	sv.add_child(ck_row["root"])
+	bl.add_child(stat_box)
+
+	var hotbar := HBoxContainer.new()
+	hotbar.add_theme_constant_override("separation", 6)
+	bl.add_child(hotbar)
+
+	var specs := [
+		["Click", "Đánh", "Attack", Color(0.96, 0.66, 0.28), 0, "melee"],
+		["E", "Rasengan", "Rasengan", Color(0.25, 0.82, 1.0), 30, "rasengan"],
+		["Q", "Kunai/TP", "Kunai/TP", Color(0.82, 0.88, 0.96), 8, "kunai"],
+		["R", "Phân thân", "Clones", Color(1.0, 0.56, 0.22), 35, "clones"],
+		["4", "Chidori", "Chidori", Color(0.45, 0.92, 1.0), 45, "chidori"],
+		["Shift", "Lướt", "Dash", Color(0.56, 0.94, 0.66), 0, "dash"],
+	]
+	for sp in specs:
+		var slot := _make_skill_slot(sp[0], sp[1], sp[2], sp[3], sp[4])
+		hotbar.add_child(slot["panel"])
+		skill_slots[sp[5]] = slot
+	_apply_static_texts()
+
+	# Top-center Boss HP Bar (shown when fighting Thủ Lĩnh Lưu Vong)
+	boss_panel = _make_box(Color(0.10, 0.05, 0.08, 0.86), Color(0.94, 0.26, 0.36, 0.85), 8)
+	boss_panel.anchor_left = 0.5; boss_panel.anchor_right = 0.5
+	boss_panel.offset_left = -190.0; boss_panel.offset_right = 190.0
+	boss_panel.offset_top = 56.0; boss_panel.offset_bottom = 104.0
+	boss_panel.visible = false
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 3)
+	boss_panel.add_child(bv)
+	boss_name = Label.new()
+	boss_name.add_theme_font_size_override("font_size", 12)
+	boss_name.add_theme_color_override("font_color", Color(1.0, 0.72, 0.90))
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bv.add_child(boss_name)
+	boss_bar = ProgressBar.new()
+	boss_bar.custom_minimum_size = Vector2(340, 14)
+	boss_bar.show_percentage = false
+	var bbg := StyleBoxFlat.new(); bbg.bg_color = Color(0.22, 0.08, 0.12); bbg.set_corner_radius_all(4)
+	var bfg := StyleBoxFlat.new(); bfg.bg_color = Color(0.88, 0.22, 0.58); bfg.set_corner_radius_all(4)
+	boss_bar.add_theme_stylebox_override("background", bbg)
+	boss_bar.add_theme_stylebox_override("fill", bfg)
+	bv.add_child(boss_bar)
+	hud.add_child(boss_panel)
+
+func set_language(code: String) -> void:
+	lang_code = "en" if code == "en" else "vi"
+	_apply_static_texts()
+	if _last_stats.size() == 17:
+		var s := _last_stats
+		update_stats(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], s[16])
+
+func _apply_static_texts() -> void:
+	var en := lang_code == "en"
+	if help_hint and _last_stats.is_empty():
+		help_hint.text = ("%s  •  [V/Mid Mouse] Free Mouse Look  |  [F1] Controls  |  [Tab] Fly" if en else "%s  •  [V/Chuột giữa] Xoay chuột tự do  |  [F1] Phím tắt  |  [Tab] Bay") % _place_init
+	if help_label:
+		if en:
+			help_label.text = (
+				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
+				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Block)\n" +
+				"CAMERA: Drag Right Mouse or press V / Mid Mouse for free look  |  Mouse Wheel (Zoom)  |  Tab (Fly)  |  F5 (Reset)"
+			)
+		else:
+			help_label.text = (
+				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
+				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Đỡ)\n" +
+				"CAMERA: Kéo Chuột phải hoặc nhấn V / Chuột giữa để xoay chuột tự do  |  Lăn chuột (Zoom)  |  Tab (Bay)  |  F5 (Reset)"
+			)
+	if score_label and _last_stats.is_empty():
+		score_label.text = "Score: 0  |  Best: 0 (-)" if en else "Điểm: 0  |  Kỷ lục: 0 (-)"
+	for k in skill_slots:
+		var sl: Dictionary = skill_slots[k]
+		sl["top"].text = "[%s] %s" % [sl["key"], sl["en"] if en else sl["vi"]]
+		if sl["cd"].text in ["Sẵn", "Ready"]:
+			sl["cd"].text = "Ready" if en else "Sẵn"
+		elif sl["cd"].text in ["Thiếu", "Low CK"]:
+			sl["cd"].text = "Low CK" if en else "Thiếu"
+
+func toggle_help() -> void:
+	help_visible = not help_visible
+	if help_panel:
+		help_panel.visible = help_visible
+
+func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-") -> void:
+	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank]
+	var en := lang_code == "en"
+	if help_hint:
+		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
+		var mode_tag := "Hokage" if cam_mode == 0 else (("F4Map Fly %.1f km²" if en else "Bay F4Map %.1f km²") % area_km2)
+		help_hint.text = ("%s (%s)  •  [V/Mid Mouse] Mouse Look  |  [F1] Controls  |  [M] Audio: %s" if en else "%s (%s)  •  [V/Chuột giữa] Xoay chuột  |  [F1] Phím tắt  |  [M] Tiếng: %s") % [place, mode_tag, m_str]
+	if lv_label:
+		lv_label.text = "HOKAGE LV.%d  |  EXP: %d / %d" % [lv, exp_cur, exp_next]
+	if score_label:
+		var cb_str := ("  |  Combo x%d" % combo) if combo >= 2 else ""
+		score_label.text = ("Score: %d%s  |  Best: %d (%s)" if en else "Điểm: %d%s  |  Kỷ lục: %d (%s)") % [score, cb_str, best_score, best_rank]
+	if boss_panel:
+		if boss_info.is_empty():
+			boss_panel.visible = false
+		else:
+			boss_panel.visible = true
+			boss_name.text = str(boss_info["name"])
+			boss_bar.max_value = float(boss_info["max_hp"])
+			boss_bar.value = float(boss_info["hp"])
+	if hp_bar:
+		hp_bar.max_value = max_hp; hp_bar.value = hp
+		hp_label.text = "%d / %d" % [int(ceilf(hp)), int(max_hp)]
+	if ck_bar:
+		ck_bar.max_value = max_ck; ck_bar.value = ck
+		ck_label.text = "%d / %d" % [int(floorf(ck)), int(max_ck)]
+	for k in skill_slots:
+		var sl: Dictionary = skill_slots[k]
+		var cd_val: float = cds.get(k, 0.0)
+		var cost: int = sl["cost"]
+		var cd_lbl: Label = sl["cd"]
+		var pan: PanelContainer = sl["panel"]
+		if k == "chidori" and lv < 2:
+			cd_lbl.text = "Lv.2"
+			pan.modulate = Color(0.42, 0.45, 0.52, 0.72)
+		elif cd_val > 0.05:
+			cd_lbl.text = "%.1fs" % cd_val
+			pan.modulate = Color(0.58, 0.58, 0.65, 0.85)
+		elif cost > 0 and ck < float(cost):
+			cd_lbl.text = "Low CK" if en else "Thiếu"
+			pan.modulate = Color(0.52, 0.56, 0.68, 0.80)
+		else:
+			cd_lbl.text = ("%dCK" % cost) if cost > 0 else ("Ready" if en else "Sẵn")
+			pan.modulate = Color(1, 1, 1, 1)
+
+func set_visible_all(vis: bool) -> void:
+	if top_root:
+		top_root.visible = vis
+	if bl_root:
+		bl_root.visible = vis
+	if boss_panel and not vis:
+		boss_panel.visible = false
+
+func _make_box(bg: Color, border: Color, rad: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg; s.border_color = border
+	s.set_border_width_all(1); s.set_corner_radius_all(rad)
+	s.content_margin_left = 10; s.content_margin_right = 10
+	s.content_margin_top = 6; s.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func _make_stat_bar(tag: String, fill_c: Color, bg_c: Color) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var t_lbl := Label.new()
+	t_lbl.custom_minimum_size = Vector2(24, 0)
+	t_lbl.add_theme_font_size_override("font_size", 12)
+	t_lbl.text = tag
+	row.add_child(t_lbl)
+
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(200, 16)
+	bar.show_percentage = false
+	var sb_bg := StyleBoxFlat.new(); sb_bg.bg_color = bg_c; sb_bg.set_corner_radius_all(4)
+	var sb_fg := StyleBoxFlat.new(); sb_fg.bg_color = fill_c; sb_fg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("background", sb_bg)
+	bar.add_theme_stylebox_override("fill", sb_fg)
+	row.add_child(bar)
+
+	var v_lbl := Label.new()
+	v_lbl.custom_minimum_size = Vector2(64, 0)
+	v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v_lbl.add_theme_font_size_override("font_size", 11)
+	row.add_child(v_lbl)
+	return {"root": row, "bar": bar, "lbl": v_lbl}
+
+func _make_skill_slot(key_txt: String, vi_txt: String, en_txt: String, col: Color, cost: int) -> Dictionary:
+	var p := _make_box(Color(0.08, 0.10, 0.16, 0.85), col * Color(1, 1, 1, 0.72), 6)
+	p.custom_minimum_size = Vector2(58, 48)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	p.add_child(vb)
+
+	var top := Label.new()
+	top.text = "[%s] %s" % [key_txt, vi_txt]
+	top.add_theme_font_size_override("font_size", 10)
+	top.add_theme_color_override("font_color", col)
+	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(top)
+
+	var cd := Label.new()
+	cd.text = "Sẵn"
+	cd.add_theme_font_size_override("font_size", 10)
+	cd.add_theme_color_override("font_color", Color(0.78, 0.84, 0.94))
+	cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(cd)
+	return {"panel": p, "cd": cd, "top": top, "key": key_txt, "vi": vi_txt, "en": en_txt, "cost": cost}

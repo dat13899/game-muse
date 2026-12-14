@@ -1,0 +1,23 @@
+keys,vi,en
+MENU_TITLE,MILLBROOK HOKAGE 3D,MILLBROOK HOKAGE 3D
+MENU_START,BẮT ĐẦU CHƠI,START GAME
+MENU_PAUSE,TẠM DỪNG - HOKAGE MENU,PAUSED - HOKAGE MENU
+MENU_VICTORY,CHIẾN THẮNG ĐỢT!,WAVE CLEARED!
+MENU_DEFEAT,BẠN ĐÃ GỤC NGÃ,DEFEATED
+MENU_NEW_WAVE,Gọi đợt Ninja Lưu Vong mới,Spawn Next Wave
+MENU_QUIT,Thoát Game,Quit Game
+HUD_MISSION,NHIỆM VỤ HOKAGE,HOKAGE MISSIONS
+HUD_SCROLLS,Cuộn Bí Kíp,Hokage Scrolls
+HUD_LANDMARKS,Tuần tra Địa danh,Landmark Patrol
+HUD_ENEMIES,Ninja Lưu Vong,Rogue Ninjas
+HUD_RAMEN,Ichiraku Ramen (Hồi HP/CK),Ichiraku Ramen (Heal HP/CK)
+MENU_SENS,Độ nhạy xoay chuột,Mouse Sensitivity
+MENU_MAP_HDR,Đổi khu vực bản đồ OSM:,Switch OSM Map Region:
+HUD_NEAREST,Gần nhất,Nearest
+HUD_ROOFTOP,(Nóc nhà),(Rooftop)
+HUD_ALL_CLEAR,Đã hoàn tất mọi mục tiêu!,All objectives cleared!
+SKILL_MELEE,Đánh,Attack
+SKILL_CLONES,Phân thân,Clones
+SKILL_DASH,Lướt,Dash
+SKILL_READY,Sẵn,Ready
+SKILL_LOW_CK,Thiếu,Low CK

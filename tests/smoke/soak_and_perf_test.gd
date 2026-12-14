@@ -1,0 +1,27 @@
+extends SceneTree
+## 300-frame soak + performance stability + localization check.
+
+func _init() -> void:
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	call_deferred("_soak", m)
+
+func _soak(m: Node) -> void:
+	await process_frame
+	assert(m.pause_menu.loc_table.has("MENU_START"), "strings.csv not loaded")
+	var mem0 := OS.get_static_memory_usage()
+	var t0 := Time.get_ticks_usec()
+	for i in 300:
+		m.city.update_traffic(0.016)
+		m.enemies.update_enemies(0.016, m.char_pos)
+		m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_alive_positions_xz())
+		if i % 60 == 0:
+			m.vfx.spawn_slash(m.char_pos, Vector2(0, -1), i % 3)
+			m.vfx.spawn_damage_num(m.char_pos, "22", Color.YELLOW)
+		await process_frame
+	var dt_s := float(Time.get_ticks_usec() - t0) / 1e6
+	var mem1 := OS.get_static_memory_usage()
+	var delta_mb := float(mem1 - mem0) / (1024.0 * 1024.0)
+	assert(delta_mb < 16.0, "Memory grew too much during soak: %.2f MB" % delta_mb)
+	print("SOAK_PASSED frames=300 dur=%.2fs mem_delta_mb=%.2f" % [dt_s, delta_mb])
+	quit(0)

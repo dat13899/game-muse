@@ -1,313 +1,956 @@
 extends Node3D
-## Millbrook hero v12 — sculpted 3D masses (Blender GLB) with painted v2
-## textures, plus grass tufts, character sprite, warm long shadows, tilt-shift.
+## Millbrook Mere x Hanoi 1km2 (Van Mieu - Quoc Tu Giam)
+## Real OpenStreetMap 3D buildings, roofs, roads, courtyards, lakes, walls, and trees
+## paired with Dead Cells-style bone-rigged chibi explorer + F4Map aerial drone mode.
 
-var rng := RandomNumberGenerator.new()
+const CityBuilder = preload("res://city_builder.gd")
+const HeroController = preload("res://hero_controller.gd")
+const MissionSystem = preload("res://mission_system.gd")
+const RpgHud = preload("res://rpg_hud.gd")
+const SfxManager = preload("res://sfx_manager.gd")
+const EnemyManager = preload("res://enemy_manager.gd")
+const VfxManager = preload("res://vfx_manager.gd")
+const PauseMenu = preload("res://pause_menu.gd")
+
+var city: CityBuilder
+var hero: HeroController
+var missions: MissionSystem
+var rpg_hud: RpgHud
+var sfx: SfxManager
+var enemies: EnemyManager
+var vfx: VfxManager
+var pause_menu: PauseMenu
+var char_shadow: MeshInstance3D
+var companion_mesh: MeshInstance3D
+
+var char_pos := Vector3(0.0, 0.25, 0.0)
+var char_vy := 0.0
+var is_grounded := true
+var air_jumps := 1
+var was_sprinting := 0.0
+var is_climbing := false
+var is_blocking := false
+var on_water := false
+
+var dash_timer := 0.0
+var dash_cd := 0.0
+var dash_dir := Vector2(0.0, -1.0)
+var slide_timer := 0.0
+var action_lock := 0.0
+var combo_step := 0
+var combo_reset_timer := 0.0
+
+var rasengan_state := 0  # 0=none, 1=charging, 2=dashing
+var rasengan_timer := 0.0
+var rasengan_hit_done := false
+var hit_test_step := 0
+
+var hp := 100.0
+var max_hp := 100.0
+var ck := 100.0
+var max_ck := 100.0
+var lv := 1
+var exp_cur := 0
+var exp_next := 100
+var mouse_sens := 1.0
+var ripple_cd := 0.0
+var ramen_cd := 0.0
+var score := 0
+var combo_hits := 0
+var combo_decay_t := 0.0
+var max_combo := 0
+var wave_start_ms := 0
+var wave_dmg_taken := 0.0
+var best_score := 0
+var best_rank := "-"
+var skill_cds: Dictionary = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
+var hitstop_t := 0.0
+var cam_shake := 0.0
+var invuln_t := 0.0
+var hurt_vel := Vector3.ZERO
+
+var kunais: Array = []
+var clones: Array = []  # Array of { "node": HeroController, "offset": Vector2, "life": float }
+var _cap_pose_fired := false
+
+var comp_pos := Vector3(1.2, 0.25, 1.2)
+var facing_dir := Vector2(0.0, -1.0)
+var prev_move_dir := Vector2(0.0, -1.0)
+var comp_phase := 0.0
+
+# Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
+var cam: Camera3D
+var sun: DirectionalLight3D
+var cam_mode := 0
+var cam_zoom := 1.0
+var cam_yaw := 0.0
+var cam_pitch := 0.56
+var drone_target := Vector3(32.0, 0.0, 32.0)
+var cam_look_pos := Vector3(12.0, 0.8, 108.0)
+var rmb_held := false
+var mouse_look := false
+
+# HUD
+var hud_layer: CanvasLayer
+var fps_label: Label
+var is_capture_mode := false
 
 func _ready() -> void:
-	rng.seed = 20261214
+	is_capture_mode = OS.get_environment("HERO_OUT") != ""
 	_build_environment()
-	_load_glb()
-	_build_grass()
-	_build_shadow_pools()
-	_build_fall_sheets()
-	_build_mist()
+	city = CityBuilder.new()
+	city.build_all(self)
+	_ensure_clear_spawn()
 	_build_character()
+	if is_capture_mode and OS.get_environment("HERO_CLOSEUP") == "":
+		var s: float = maxf(600.0, city.map_size_m)
+		cam.near = 1.8
+		cam.position = Vector3(-s * 0.165, s * 0.186, s * 0.524)
+		cam.look_at(Vector3(0.0, 0.0, -s * 0.035), Vector3.UP)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = clampf(s * 0.72, 480.0, 1050.0)
+	else:
+		cam.near = 0.25
+		if is_capture_mode and OS.get_environment("HERO_SHOW_HUD") == "":
+			var pose_env := OS.get_environment("HERO_POSE")
+			if pose_env == "run" or pose_env == "walk":
+				# 3/4 side view so knees, arms, and flowing cloak silhouette are clearly visible
+				cam.position = char_pos + Vector3(2.8, 1.45, -1.6)
+				cam_look_pos = char_pos + Vector3(0.0, 0.85, 0.0)
+				hero.current_yaw = 0.0
+				hero.prev_yaw = 0.0
+				hero.rotation.y = 0.0
+			else:
+				cam.position = char_pos + Vector3(-1.25, 1.50, -2.85)
+				cam_look_pos = char_pos + Vector3(0.0, 0.88, 0.0)
+				hero.current_yaw = 0.40
+				hero.prev_yaw = 0.40
+				hero.rotation.y = 0.40
+		else:
+			cam.position = char_pos + Vector3(0.0, 15.0, 22.0)
+			cam_look_pos = char_pos + Vector3(0.0, 1.0, -4.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 180.0
 	_build_overlay()
+	_build_hud()
+	sfx = SfxManager.new()
+	add_child(sfx)
+	missions = MissionSystem.new()
+	add_child(missions)
+	missions.setup(city, self, hud_layer)
+	rpg_hud = RpgHud.new()
+	add_child(rpg_hud)
+	rpg_hud.setup(hud_layer, city.location_name)
+	enemies = EnemyManager.new()
+	add_child(enemies)
+	enemies.setup(city, self)
+	vfx = VfxManager.new()
+	add_child(vfx)
+	pause_menu = PauseMenu.new()
+	add_child(pause_menu)
+	missions.set_enemy_counts(0, enemies.total_enemies)
+	wave_start_ms = Time.get_ticks_msec()
+	_load_records()
+	_connect_gameplay_signals()
+
+	if is_capture_mode and OS.get_environment("HERO_SHOW_HUD") == "":
+		rpg_hud.set_visible_all(false)
+		if missions.minimap_widget and missions.minimap_widget.get_parent():
+			missions.minimap_widget.get_parent().visible = false
+		if OS.get_environment("HERO_BENCH") == "":
+			fps_label.get_parent().visible = false
+	elif not is_capture_mode and DisplayServer.get_name() != "headless":
+		pause_menu.show_screen("start", "%s  •  Kỷ lục: %d (%s)" % [city.location_name, best_score, best_rank])
 	_capture()
 
-func _load_glb() -> void:
-	var path := ProjectSettings.globalize_path("res://models/hero12.glb")
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	var err := doc.append_from_file(path, state)
-	if err != OK:
-		push_error("hero12.glb load failed: %s" % err)
+func _load_records() -> void:
+	if not FileAccess.file_exists("user://hokage_records.json"):
 		return
-	add_child(doc.generate_scene(state))
+	var txt := FileAccess.get_file_as_string("user://hokage_records.json")
+	var parsed: Variant = JSON.parse_string(txt)
+	if parsed is Dictionary:
+		best_score = clampi(int(parsed.get("best_score", 0)), 0, 9999999)
+		var r := str(parsed.get("best_rank", "-"))
+		best_rank = r if r in ["S", "A", "B", "C", "-"] else "-"
+
+func _save_records() -> void:
+	var f := FileAccess.open("user://hokage_records.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"best_score": best_score, "best_rank": best_rank}))
+
+func _compute_wave_rank(sec: float, dmg_taken: float, m_combo: int) -> String:
+	if sec <= 90.0 and dmg_taken <= 40.0 and m_combo >= 6:
+		return "S"
+	elif sec <= 145.0 and dmg_taken <= 85.0:
+		return "A"
+	elif sec <= 220.0:
+		return "B"
+	return "C"
+
+func _gain_exp(amount: int, pos: Vector3) -> void:
+	exp_cur += amount
+	if vfx:
+		vfx.spawn_damage_num(pos + Vector3(0.0, 0.4, 0.0), "+%d EXP" % amount, Color(0.55, 0.96, 0.65), 0.9)
+	while exp_cur >= exp_next:
+		exp_cur -= exp_next
+		lv += 1
+		exp_next = int(exp_next * 1.35)
+		max_hp += 15.0; max_ck += 15.0
+		hp = max_hp; ck = max_ck
+		if vfx:
+			vfx.spawn_shockwave(char_pos, Color(1.0, 0.85, 0.25), 3.6, 0.55)
+		if sfx:
+			sfx.play("mission_done", 0.0, -4.0)
+		if missions:
+			missions.show_toast("LÊN CẤP LV.%d! (+15 HP/CK & +12%% Sát thương)" % lv, Color(1.0, 0.90, 0.35))
+
+func _connect_gameplay_signals() -> void:
+	pause_menu.new_wave_requested.connect(func():
+		enemies.respawn_wave()
+		wave_start_ms = Time.get_ticks_msec()
+		wave_dmg_taken = 0.0
+		missions.set_enemy_counts(0, enemies.total_enemies)
+		missions.show_toast("Đợt Ninja Lưu Vong Lv.%d đã xuất hiện!" % enemies.wave_level, Color(1.0, 0.55, 0.42))
+	)
+	pause_menu.mute_toggled.connect(func(m: bool):
+		sfx.set_muted(m)
+	)
+	pause_menu.sensitivity_changed.connect(func(v: float):
+		mouse_sens = v
+	)
+	pause_menu.language_changed.connect(func(code: String):
+		if rpg_hud:
+			rpg_hud.set_language(code)
+		if missions:
+			missions.set_language(code)
+	)
+	missions.scroll_collected.connect(func(_c, _t, p):
+		hp = minf(max_hp, hp + 15.0)
+		ck = minf(max_ck, ck + 25.0)
+		score += 120
+		sfx.play("pickup", 0.03, -5.0)
+		_gain_exp(30, p)
+	)
+	missions.landmark_visited.connect(func(_nm, _v, _t, p):
+		hp = minf(max_hp, hp + 20.0)
+		ck = minf(max_ck, ck + 30.0)
+		score += 180
+		sfx.play("pickup", 0.02, -5.0)
+		_gain_exp(40, p)
+	)
+	missions.all_missions_completed.connect(func():
+		sfx.play("mission_done", 0.0, -4.0)
+	)
+	enemies.enemy_damaged.connect(func(pos, dmg, heavy):
+		hitstop_t = 0.055 if heavy else 0.028
+		cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
+		combo_hits += 1
+		combo_decay_t = 3.5
+		max_combo = maxi(max_combo, combo_hits)
+		score += int(roundf(dmg)) * mini(5, 1 + int(combo_hits / 4))
+		sfx.play("hit", 0.08, -5.0)
+		if vfx:
+			var col := Color(1.0, 0.42, 0.16) if heavy else Color(1.0, 0.92, 0.38)
+			vfx.spawn_damage_num(pos, "%d%s" % [int(roundf(dmg)), "!" if heavy else ""], col, 1.25 if heavy else 1.0)
+	)
+	enemies.enemy_defeated.connect(func(done, total, pos, is_boss):
+		missions.set_enemy_counts(done, total)
+		score += 250 if is_boss else 100
+		sfx.play("poof", 0.06, -5.0)
+		_gain_exp(90 if is_boss else 35, pos)
+		if done >= total and total > 0:
+			var sec := float(Time.get_ticks_msec() - wave_start_ms) / 1000.0
+			var rnk := _compute_wave_rank(sec, wave_dmg_taken, max_combo)
+			score += 400 if rnk == "S" else (250 if rnk == "A" else 120)
+			if score > best_score:
+				best_score = score; best_rank = rnk
+				_save_records()
+			missions.show_toast("DỌN SẠCH ĐỢT %d! Rank %s | %d điểm" % [enemies.wave_level, rnk, score], Color(0.45, 1.0, 0.65))
+			if not is_capture_mode and DisplayServer.get_name() != "headless":
+				pause_menu.show_screen("victory", "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)" % [enemies.wave_level, rnk, score, best_score])
+		else:
+			missions.show_toast("Hạ gục %s (%d/%d)!" % ["Thủ Lĩnh" if is_boss else "Ninja Lưu Vong", done, total], Color(1.0, 0.56, 0.48))
+	)
+	enemies.player_hit.connect(func(dmg, kdir):
+		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
+			return
+		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0)
+		hp = maxf(0.0, hp - actual_dmg)
+		wave_dmg_taken += actual_dmg
+		invuln_t = 0.45
+		sfx.play("hit", 0.08, -4.0)
+		cam_shake = maxf(cam_shake, 0.22)
+		hurt_vel = Vector3(kdir.x, 0.0, kdir.y) * (2.5 if is_blocking else 6.0)
+		if hp <= 0.0:
+			hp = max_hp; ck = max_ck
+			if hero: hero.trigger_action("Knockdown")
+			missions.show_toast("Hồi phục tại điểm xuất phát!", Color(1.0, 0.45, 0.42))
+			_ensure_clear_spawn()
+			if not is_capture_mode and DisplayServer.get_name() != "headless":
+				pause_menu.show_screen("defeat", "Điểm hiện tại: %d | Kỷ lục: %d (%s)" % [score, best_score, best_rank])
+		elif hero and not is_blocking:
+			hero.trigger_action("Hit_Stagger")
+	)
+
+func _ensure_clear_spawn() -> void:
+	# Use data-driven obstacle-free spawn from JSON, with radial safety search if shifted
+	var base_xz := city.spawn_xz
+	for off in [Vector2.ZERO, Vector2(8, 8), Vector2(-8, 8), Vector2(0, 18), Vector2(18, 0), Vector2(-18, -18)]:
+		var c: Vector2 = base_xz + off
+		if not city.is_blocked(c.x, c.y, 0.55):
+			char_pos = Vector3(c.x, 0.25, c.y)
+			comp_pos = Vector3(c.x + 1.2, 0.25, c.y + 1.2)
+			return
+	char_pos = Vector3(base_xz.x, 0.25, base_xz.y)
+	comp_pos = Vector3(base_xz.x + 1.2, 0.25, base_xz.y + 1.2)
 
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.65, 0.5)
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.60, 0.78, 0.94)
+	sky_mat.sky_horizon_color = Color(0.92, 0.94, 0.96)
+	sky_mat.ground_bottom_color = Color(0.88, 0.87, 0.84)
+	sky_mat.ground_horizon_color = Color(0.92, 0.93, 0.92)
+	sky.sky_material = sky_mat
+	env.sky = sky
+
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.52, 0.66, 0.78)
-	env.ambient_light_energy = 0.36
+	env.ambient_light_color = Color(0.74, 0.80, 0.88)
+	env.ambient_light_energy = 0.52
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.02
-	env.adjustment_contrast = 1.00
-	env.adjustment_saturation = 0.96
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.06
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.85, 0.88, 0.78)
-	env.fog_depth_begin = 48.0
-	env.fog_depth_end = 100.0
+	env.fog_light_color = Color(0.92, 0.94, 0.95)
+	env.fog_depth_begin = 1150.0
+	env.fog_depth_end = 2800.0
 	we.environment = env
 	add_child(we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-18, -62, 0)  # low warm sun, long shadows
-	sun.light_color = Color(1.0, 0.90, 0.74)
-	sun.light_energy = 0.92
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-46, -28, 0)
+	sun.light_color = Color(1.0, 0.97, 0.92)
+	sun.light_energy = 0.98
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.84
-	sun.shadow_blur = 6.0
-	sun.light_angular_distance = 3.5
-	sun.directional_shadow_max_distance = 80.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_opacity = 0.80
+	sun.shadow_blur = 0.35
+	sun.directional_shadow_max_distance = 200.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
 	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-38, 55, 0)
-	fill.light_color = Color(0.72, 0.84, 0.96)
-	fill.light_energy = 0.16
+	fill.rotation_degrees = Vector3(-45, 130, 0)
+	fill.light_color = Color(0.78, 0.86, 0.96)
+	fill.light_energy = 0.18
 	add_child(fill)
 
-	var cam := Camera3D.new()
-	cam.fov = 33.0
-	cam.position = Vector3(-0.3, 19.0, 27.5)
-	add_child(cam)
-	cam.look_at(Vector3(-0.3, 1.0, -5.1), Vector3.UP)
+	cam = Camera3D.new()
+	cam.fov = 42.0
+	cam.near = 1.8
+	cam.far = 3200.0
+	if is_capture_mode and OS.get_environment("HERO_CLOSEUP") == "":
+		cam.position = Vector3(-240.0, 270.0, 760.0)
+		add_child(cam)
+		cam.look_at(Vector3(20.0, 0.0, -50.0), Vector3.UP)
+	else:
+		cam.near = 0.25
+		cam.position = char_pos + Vector3(0.0, 15.0, 22.0)
+		add_child(cam)
+		cam.look_at(char_pos + Vector3(0.0, 1.0, -4.0), Vector3.UP)
 	cam.current = true
 
-func _build_grass() -> void:
-	var img := Image.load_from_file(
-		ProjectSettings.globalize_path("res://textures_v12/tuft_blades.png"))
-	img.srgb_to_linear()
-	img.generate_mipmaps()
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://grass_tuft.gdshader")
-	mat.set_shader_parameter("albedo_tex", ImageTexture.create_from_image(img))
-	var quad := _cross_quad_mesh(mat)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	var path_mid := [Vector2(-6.6, -11), Vector2(-6.2, -7.5), Vector2(-5.4, -4),
-		Vector2(-4.4, -0.5), Vector2(-3.6, 3)]
-	var path_bot := [Vector2(-3.6, 3), Vector2(-3.4, 6), Vector2(-4.0, 9.5), Vector2(-3.7, 14)]
-	var spots: Array = []
-	var guard := 0
-	while spots.size() < 17000 and guard < 400000:
-		guard += 1
-		var zone := rng.randf()
-		var p: Vector3
-		var path: Array
-		if zone < 0.48:
-			p = Vector3(rng.randf_range(-16.6, 6.9), 5.24, rng.randf_range(-10.7, 2.6))
-			path = path_mid
-		elif zone < 0.88:
-			p = Vector3(rng.randf_range(-16.6, 6.9), 0.04, rng.randf_range(3.6, 14.2))
-			path = path_bot
-		elif zone < 0.94:
-			p = Vector3(rng.randf_range(14.6, 17.5), 5.24, rng.randf_range(-9.5, 2.4))
-			path = []
+func _set_mouse_look(active: bool) -> void:
+	mouse_look = active
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if active else Input.MOUSE_MODE_VISIBLE)
+	if missions:
+		missions.show_toast("Xoay chuột tự do: BẬT (Esc/V để thoát)" if active else "Xoay chuột tự do: TẮT", Color(0.62, 0.92, 1.0))
+
+func _soft_lock(max_r: float) -> Dictionary:
+	if not enemies:
+		return {}
+	var tgt := enemies.get_lock_target(char_pos, max_r, facing_dir)
+	if not tgt.is_empty():
+		facing_dir = tgt["dir2"]
+	return tgt
+
+func _do_dash() -> void:
+	if dash_cd > 0.0:
+		return
+	dash_timer = 0.24
+	dash_cd = 0.50
+	skill_cds["dash"] = 0.50
+	dash_dir = facing_dir
+	if hero: hero.trigger_dash()
+	if sfx: sfx.play("dash", 0.06, -7.0)
+	for cl in clones: cl["node"].trigger_dash()
+
+func _do_melee() -> void:
+	if rasengan_state != 0:
+		return
+	var tgt := _soft_lock(8.5)
+	var atk_anims := ["Attack_1", "Attack_2", "Attack_3"]
+	var aname: String = atk_anims[combo_step]
+	combo_step = (combo_step + 1) % 3
+	combo_reset_timer = 0.75
+	action_lock = 0.22
+	var step_m := 0.70 if not tgt.is_empty() and float(tgt["dist"]) > 1.8 else 0.45
+	if not city.is_blocked(char_pos.x + facing_dir.x * step_m, char_pos.z, 0.38, char_pos.y):
+		char_pos.x += facing_dir.x * step_m
+	if not city.is_blocked(char_pos.x, char_pos.z + facing_dir.y * step_m, 0.38, char_pos.y):
+		char_pos.z += facing_dir.y * step_m
+	if aname == "Attack_3" and is_grounded:
+		char_vy = 3.6
+		is_grounded = false
+	if hero: hero.trigger_action(aname)
+	if vfx: vfx.spawn_slash(char_pos, facing_dir, combo_step)
+	if sfx: sfx.play("attack", 0.08, -7.0)
+	if enemies:
+		var lv_mult := 1.0 + float(lv - 1) * 0.12
+		var dmg := (34.0 if aname == "Attack_3" else 22.0) * lv_mult
+		var kb := 9.0 if aname == "Attack_3" else 4.2
+		enemies.apply_melee_hit(char_pos, facing_dir, 2.85, dmg, kb, aname == "Attack_3")
+	for cl in clones: cl["node"].trigger_action(aname)
+
+func _do_rasengan() -> void:
+	if rasengan_state != 0 or skill_cds["rasengan"] > 0.0 or ck < 30.0:
+		return
+	_soft_lock(12.0)
+	ck -= 30.0
+	skill_cds["rasengan"] = maxf(2.2, 3.5 - float(lv - 1) * 0.25)
+	rasengan_state = 1
+	rasengan_timer = 0.48
+	rasengan_hit_done = false
+	if hero:
+		hero.set_rasengan_visible(true)
+		hero.trigger_action("Rasengan_Charge")
+	if sfx: sfx.play("rasengan_charge", 0.03, -6.0)
+
+func _do_kunai() -> void:
+	if rasengan_state != 0:
+		return
+	# Hiraishin recast: teleport directly to active flying Kunai!
+	if not kunais.is_empty() and ck >= 15.0:
+		var kpos: Vector3 = kunais.back()["node"].position
+		var xz := city.find_clear_ground(Vector2(kpos.x, kpos.z), 0.0, 4.0)
+		var fy := city.get_floor_height(xz.x, xz.y, kpos.y)
+		char_pos = Vector3(xz.x, maxf(fy, kpos.y - 0.6), xz.y)
+		ck -= 15.0
+		invuln_t = 0.35
+		for item in kunais:
+			item["node"].queue_free()
+		kunais.clear()
+		if hero: hero.trigger_smoke_burst()
+		if vfx: vfx.spawn_shockwave(char_pos, Color(1.0, 0.86, 0.28), 2.6, 0.35)
+		if sfx: sfx.play("poof", 0.05, -5.0)
+		if missions: missions.show_toast("Phi Lôi Thần (Hiraishin)!", Color(1.0, 0.88, 0.32))
+		return
+	if skill_cds["kunai"] > 0.0 or ck < 8.0:
+		return
+	var tgt := _soft_lock(24.0)
+	ck -= 8.0
+	skill_cds["kunai"] = 0.40
+	action_lock = 0.18
+	if hero: hero.trigger_action("Throw")
+	if sfx: sfx.play("kunai", 0.06, -8.0)
+	var aim3 := Vector3(facing_dir.x, -0.015, facing_dir.y).normalized()
+	if not tgt.is_empty():
+		var start_p := char_pos + Vector3(facing_dir.x * 0.45, 1.15, facing_dir.y * 0.45)
+		var target_p: Vector3 = tgt["pos"] + Vector3(0.0, 0.95, 0.0)
+		aim3 = (target_p - start_p).normalized()
+	_spawn_kunai(aim3)
+
+func _do_chidori() -> void:
+	if lv < 2 or rasengan_state != 0 or skill_cds["chidori"] > 0.0 or ck < 45.0:
+		return
+	_soft_lock(14.0)
+	ck -= 45.0
+	skill_cds["chidori"] = 4.5
+	action_lock = 0.25
+	invuln_t = 0.35
+	var lunge_m := 3.5
+	for step_i in 5:
+		var s := lunge_m / 5.0
+		if not city.is_blocked(char_pos.x + facing_dir.x * s, char_pos.z, 0.38, char_pos.y): char_pos.x += facing_dir.x * s
+		if not city.is_blocked(char_pos.x, char_pos.z + facing_dir.y * s, 0.38, char_pos.y): char_pos.z += facing_dir.y * s
+	if hero:
+		hero.trigger_action("Rasengan_Dash")
+		hero.trigger_smoke_burst()
+	var impact := char_pos + Vector3(facing_dir.x, 0.0, facing_dir.y) * 0.8
+	if vfx:
+		vfx.spawn_shockwave(impact, Color(0.50, 0.94, 1.0), 3.8, 0.40)
+	if sfx:
+		sfx.play("rasengan_burst", 0.16, -4.0)
+	if enemies:
+		var dmg := 68.0 * (1.0 + float(lv - 1) * 0.12)
+		enemies.apply_aoe_hit(impact, 3.1, dmg, 12.0, true)
+
+func _do_clones() -> void:
+	if skill_cds["clones"] > 0.0 or ck < 35.0:
+		return
+	ck -= 35.0
+	skill_cds["clones"] = 8.0
+	if hero:
+		hero.trigger_action("KageBunshin")
+		hero.trigger_smoke_burst()
+	if sfx: sfx.play("poof", 0.05, -6.0)
+	_spawn_clones()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_capture_mode:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			var step := 0.12 if cam_zoom < 2.0 else 0.35
+			cam_zoom = clampf(cam_zoom - step, 0.45, 12.0)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			var step := 0.12 if cam_zoom < 2.0 else 0.35
+			cam_zoom = clampf(cam_zoom + step, 0.45, 12.0)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			rmb_held = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
+			_set_mouse_look(not mouse_look)
+		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and cam_mode == 0:
+			_do_melee()
+	elif event is InputEventMouseMotion and (rmb_held or mouse_look):
+		var mm := event as InputEventMouseMotion
+		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * mouse_sens, -PI, PI)
+		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * mouse_sens, 0.22, 1.22)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if mouse_look:
+				_set_mouse_look(false)
+			elif pause_menu:
+				pause_menu.sync_mute(sfx.muted if sfx else false)
+				if pause_menu.is_open:
+					pause_menu.toggle_open(false)
+				else:
+					pause_menu.show_screen("pause", "Điểm: %d | Kỷ lục: %d (%s)" % [score, best_score, best_rank])
+		elif event.keycode == KEY_V:
+			_set_mouse_look(not mouse_look)
+		elif event.keycode == KEY_F1 and rpg_hud:
+			rpg_hud.toggle_help()
+			if rpg_hud.help_visible and mouse_look:
+				_set_mouse_look(false)
+		elif event.keycode == KEY_M and sfx:
+			sfx.toggle_mute()
+		elif event.keycode == KEY_TAB:
+			cam_mode = 1 - cam_mode
+			if cam_mode == 1:
+				drone_target = Vector3(char_pos.x, 0.0, char_pos.z)
+				cam_zoom = maxf(cam_zoom, 3.2)
+			else:
+				cam_zoom = clampf(cam_zoom, 0.55, 2.2)
+		elif event.keycode == KEY_F5:
+			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_pitch = 0.56
+			char_vy = 0.0; is_grounded = true; is_climbing = false
+			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
+			hp = max_hp; ck = max_ck
+			if hero: hero.set_rasengan_visible(false)
+			_clear_clones()
+			_ensure_clear_spawn()
+		elif event.keycode == KEY_SPACE and cam_mode == 0:
+			if is_grounded or is_climbing:
+				is_climbing = false
+				char_vy = 7.8
+				is_grounded = false
+				air_jumps = 1
+				if hero: hero.trigger_jump()
+				if sfx: sfx.play("jump", 0.08, -9.0)
+				for cl in clones: cl["node"].trigger_jump()
+			elif air_jumps > 0:
+				air_jumps -= 1
+				char_vy = 8.2
+				if hero: hero.trigger_action("DoubleJump")
+				if sfx: sfx.play("jump", 0.10, -8.0)
+				for cl in clones: cl["node"].trigger_action("DoubleJump")
+		elif (event.keycode == KEY_SHIFT or event.keycode == KEY_F) and cam_mode == 0:
+			_do_dash()
+		elif event.keycode == KEY_C and cam_mode == 0 and is_grounded and slide_timer <= 0.0:
+			if was_sprinting > 0.05 or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D):
+				slide_timer = 0.44
+				dash_dir = facing_dir
+				if hero: hero.trigger_action("Slide")
+				if sfx: sfx.play("dash", 0.08, -9.0)
+				for cl in clones: cl["node"].trigger_action("Slide")
+		elif event.keycode == KEY_J and cam_mode == 0:
+			_do_melee()
+		elif (event.keycode == KEY_E or event.keycode == KEY_1 or event.keycode == KEY_K) and cam_mode == 0:
+			_do_rasengan()
+		elif (event.keycode == KEY_Q or event.keycode == KEY_2 or event.keycode == KEY_L) and cam_mode == 0:
+			_do_kunai()
+		elif (event.keycode == KEY_R or event.keycode == KEY_3 or event.keycode == KEY_U) and cam_mode == 0:
+			_do_clones()
+		elif event.keycode == KEY_4 and cam_mode == 0:
+			_do_chidori()
+		elif event.keycode == KEY_Z and cam_mode == 0:
+			if hero: hero.trigger_action("Pose_Hokage")
+		elif event.keycode == KEY_X and cam_mode == 0:
+			if hero: hero.trigger_action("Wave")
+		elif event.keycode == KEY_H and cam_mode == 0:
+			var hit_seq := ["Hit_Stagger", "Knockdown", "GetUp"]
+			if hero: hero.trigger_action(hit_seq[hit_test_step])
+			hit_test_step = (hit_test_step + 1) % 3
+
+func _process(delta: float) -> void:
+	if is_capture_mode:
+		var pose_env := OS.get_environment("HERO_POSE")
+		var dt_c := minf(delta, 0.05)
+		if pose_env == "run":
+			hero.update_hero(dt_c, Vector2(0.0, -1.0), 1.0, true)
+		elif pose_env == "walk":
+			hero.update_hero(dt_c, Vector2(0.0, -1.0), 0.52, true)
+		elif pose_env == "rasengan":
+			hero.set_rasengan_visible(true)
+			hero.update_hero(dt_c, Vector2(0.0, -1.0), 0.0, true)
+		elif pose_env == "slide":
+			hero.update_hero(dt_c, Vector2(0.0, -1.0), 0.0, true)
+		elif pose_env == "attack3":
+			hero.update_hero(dt_c, Vector2(0.0, -1.0), 0.0, true)
+		elif pose_env == "cross":
+			hero.update_hero(dt_c, Vector2(0.0, -1.0), 0.0, true)
+			hero.set_mode("idle_cross")
+		if OS.get_environment("HERO_BENCH") != "" or OS.get_environment("HERO_SHOW_HUD") != "":
+			_update_hud()
+			if OS.get_environment("HERO_SHOW_HUD") != "":
+				if enemies: enemies.update_enemies(dt_c, char_pos)
+				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
+				hero.update_hero(dt_c, facing_dir, 0.0, true)
+				_update_camera(dt_c)
+		return
+	var dt := minf(delta, 0.05)
+	if hitstop_t > 0.0:
+		hitstop_t -= dt
+		dt *= 0.10
+	if cam_shake > 0.0:
+		cam_shake = maxf(0.0, cam_shake - dt * 1.4)
+	if invuln_t > 0.0:
+		invuln_t = maxf(0.0, invuln_t - dt)
+	for k in skill_cds:
+		skill_cds[k] = maxf(0.0, skill_cds[k] - dt)
+	if ripple_cd > 0.0: ripple_cd -= dt
+	if ramen_cd > 0.0: ramen_cd -= dt
+	if combo_decay_t > 0.0:
+		combo_decay_t -= dt
+		if combo_decay_t <= 0.0:
+			combo_hits = 0
+
+	if city:
+		city.update_traffic(dt)
+	_update_kunais(dt)
+	_update_clones(dt)
+	if enemies:
+		enemies.update_enemies(dt, char_pos)
+		enemies.update_lock_indicator(char_pos, facing_dir, 18.0)
+	if cam_mode == 0:
+		_update_player(dt)
+		_update_companion(dt)
+	else:
+		_update_drone(dt)
+		if hero:
+			hero.update_hero(dt, facing_dir, 0.0, true)
+	if missions:
+		missions.update_missions(dt, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
+	_update_camera(dt)
+	_update_hud()
+
+func _read_move_input(dt: float) -> Vector2:
+	var ix := 0.0; var iz := 0.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): ix -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): ix += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): iz -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): iz += 1.0
+	# Gentle auto-follow camera when turning laterally without dragging mouse
+	if cam_mode == 0 and not rmb_held and not mouse_look and absf(ix) > 0.1:
+		cam_yaw = wrapf(cam_yaw - ix * 0.72 * dt, -PI, PI)
+	return Vector2(ix, iz)
+
+func _update_player(dt: float) -> void:
+	var input_vec := _read_move_input(dt)
+	var prev_pos := char_pos
+	var prev_vy := char_vy
+	var world_dir := facing_dir
+	var sprinting := Input.is_key_pressed(KEY_SHIFT)
+	# Brisk run speed by default so exploring a 2km2 city feels snappy without holding Shift!
+	var speed := 13.2 if sprinting else 9.6
+
+	is_blocking = (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_CTRL)) and is_grounded and rasengan_state == 0
+	if is_blocking:
+		speed = 0.0
+
+	if combo_reset_timer > 0.0:
+		combo_reset_timer = maxf(0.0, combo_reset_timer - dt)
+		if combo_reset_timer <= 0.0:
+			combo_step = 0
+	if action_lock > 0.0:
+		action_lock = maxf(0.0, action_lock - dt)
+
+	# Rasengan state machine (1 = Charge -> 2 = Dash Burst)
+	if rasengan_state == 1:
+		rasengan_timer -= dt
+		speed = 0.0
+		if rasengan_timer <= 0.0:
+			rasengan_state = 2
+			rasengan_timer = 0.42
+			dash_dir = facing_dir
+			if hero:
+				hero.trigger_action("Rasengan_Dash")
+	elif rasengan_state == 2:
+		rasengan_timer -= dt
+		world_dir = dash_dir
+		speed = 19.0
+		if not rasengan_hit_done and enemies:
+			var impact_pos := char_pos + Vector3(dash_dir.x, 0.0, dash_dir.y) * 0.9
+			var rdmg := 58.0 * (1.0 + float(lv - 1) * 0.12)
+			if enemies.apply_aoe_hit(impact_pos, 3.2, rdmg, 14.0, true) > 0:
+				rasengan_hit_done = true
+				if hero: hero.trigger_smoke_burst()
+				if vfx: vfx.spawn_shockwave(impact_pos, Color(0.25, 0.85, 1.0), 4.0, 0.45)
+				if sfx: sfx.play("rasengan_burst", 0.04, -4.0)
+		if rasengan_timer <= 0.0:
+			rasengan_state = 0
+			if hero:
+				hero.set_rasengan_visible(false)
+				hero.trigger_smoke_burst()
+				if not rasengan_hit_done and sfx:
+					sfx.play("rasengan_burst", 0.05, -7.0)
+
+	if dash_cd > 0.0:
+		dash_cd = maxf(0.0, dash_cd - dt)
+	if dash_timer > 0.0:
+		dash_timer = maxf(0.0, dash_timer - dt)
+		world_dir = dash_dir
+		speed = 19.5
+	elif slide_timer > 0.0:
+		slide_timer = maxf(0.0, slide_timer - dt)
+		world_dir = dash_dir
+		speed = 15.5 * (slide_timer / 0.44 + 0.35)
+	elif rasengan_state == 0 and not is_blocking and input_vec.length_squared() > 0.01:
+		input_vec = input_vec.normalized()
+		var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
+		var right := Vector2(cos(cam_yaw), -sin(cam_yaw))
+		world_dir = (right * input_vec.x + fwd * (-input_vec.y)).normalized()
+		if is_grounded and prev_move_dir.dot(world_dir) < -0.68 and was_sprinting > 0.15:
+			if hero:
+				hero.trigger_action("Turn180")
+		prev_move_dir = world_dir
+		facing_dir = world_dir
+
+	var trying_move := (dash_timer > 0.0 or slide_timer > 0.0 or rasengan_state == 2 or (rasengan_state == 0 and not is_blocking and input_vec.length_squared() > 0.01))
+	is_climbing = false
+	if trying_move and action_lock <= 0.0:
+		var sx := world_dir.x * speed * dt
+		var sz := world_dir.y * speed * dt
+		var nx := char_pos.x + sx
+		var nz := char_pos.z + sz
+		if not city.is_blocked(nx, nz, 0.38, char_pos.y):
+			char_pos.x = nx
+			char_pos.z = nz
 		else:
-			p = Vector3(rng.randf_range(-16, 6.5), 10.44, rng.randf_range(-17, -11.8))
-			path = []
-		var ok := true
-		for i in path.size() - 1:
-			var a: Vector2 = path[i]
-			var b: Vector2 = path[i + 1]
-			var pa := Vector2(p.x, p.z) - a
-			var ba := b - a
-			var t := clampf(pa.dot(ba) / ba.length_squared(), 0.0, 1.0)
-			if (pa - ba * t).length() < 1.30:
-				ok = false
-				break
-		var clump := 0.5 + 0.5 * sin(p.x * 0.85 + p.z * 1.15) * sin(p.x * 0.5 - p.z * 0.75 + 2.1)
-		var clump2 := 0.5 + 0.5 * sin(p.x * 2.3 - p.z * 1.7 + 4.0) * sin(p.x * 1.1 + p.z * 2.6)
-		# sparse near cliff lips so the grass edge reads irregular, not a straight line
-		var lip := 1.0
-		if absf(p.z - 2.6) < 0.9 or absf(p.z + 10.7) < 0.9:
-			lip = 0.35 + 0.65 * clump2
-		if ok and rng.randf() < (0.18 + clump * 0.62 + clump2 * 0.45) * lip:
-			spots.append(p)
-	mm.instance_count = spots.size()
-	for i in spots.size():
-		var p: Vector3 = spots[i]
-		# bigger tufts in foreground, smaller far away
-		var depth_t := clampf((p.z + 11.0) / 25.0, 0.0, 1.0)
-		var s := rng.randf_range(0.20, 0.62) * lerpf(0.55, 1.30, depth_t)
-		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(
-			Vector3(s, s * rng.randf_range(0.75, 1.2), s))
-		mm.set_instance_transform(i, Transform3D(basis, p))
-		# sun/shade pools: low-freq patch noise -> olive shade to warm yellow-green
-		var patch := 0.5 + 0.5 * sin(p.x * 0.42 + p.z * 0.55) * sin(p.x * 0.23 - p.z * 0.38 + 1.7)
-		var patch2 := 0.5 + 0.5 * sin(p.x * 0.16 - p.z * 0.21 + 5.2)
-		var t := clampf(patch * 0.55 + patch2 * 0.45 + rng.randf() * 0.4 - 0.12, 0.0, 1.0)
-		# shade = blue-green, sun = pale warm yellow-green (reference meadow)
-		mm.set_instance_color(i, Color(lerpf(0.62, 1.18, t),
-			lerpf(0.78, 1.12, t), lerpf(0.58, 0.66, t)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+			var step_y := city.get_step_up_height(nx, nz, char_pos.y, 0.38)
+			if step_y > 0.0:
+				# Auto step-up / vault low obstacles while running
+				char_pos.x = nx
+				char_pos.z = nz
+				char_pos.y = step_y
+			elif Input.is_key_pressed(KEY_SPACE) or sprinting or Input.is_key_pressed(KEY_G) or (not is_grounded):
+				# Auto wall-climb seamlessly whenever pushing into a wall while jumping or sprinting!
+				is_climbing = true
+				is_grounded = false
+				char_vy = 0.0
+				char_pos.y += 6.2 * dt
+				if not city.is_blocked(nx, nz, 0.38, char_pos.y + 0.3):
+					char_pos.x = nx
+					char_pos.z = nz
+					is_climbing = false
+			else:
+				if not city.is_blocked(nx, char_pos.z, 0.38, char_pos.y):
+					char_pos.x = nx
+				elif not city.is_blocked(char_pos.x, nz, 0.38, char_pos.y):
+					char_pos.z = nz
 
+	# Stop skid brake when stopping suddenly from sprint
+	if is_grounded and input_vec.length_squared() <= 0.01 and was_sprinting > 0.25 and dash_timer <= 0.0 and slide_timer <= 0.0:
+		if hero:
+			hero.trigger_action("Stop")
+		was_sprinting = 0.0
+	elif sprinting and input_vec.length_squared() > 0.01:
+		was_sprinting += dt
+	else:
+		was_sprinting = maxf(0.0, was_sprinting - dt * 3.0)
 
-func _cross_quad_mesh(mat: Material) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(mat)
-	for yaw in [0.0, PI / 2.0]:
-		var dir := Vector3(sin(yaw), 0, cos(yaw)) * 0.31
-		var a := -dir
-		var b := dir
-		var c := dir + Vector3(0, 0.55, 0)
-		var d := -dir + Vector3(0, 0.55, 0)
-		st.set_uv(Vector2(0, 1)); st.add_vertex(a)
-		st.set_uv(Vector2(1, 1)); st.add_vertex(b)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(c)
-		st.set_uv(Vector2(0, 1)); st.add_vertex(a)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(c)
-		st.set_uv(Vector2(0, 0)); st.add_vertex(d)
-	return st.commit()
+	# Gravity & dynamic Rooftop / Water / Ground landing
+	on_water = city.is_in_water(char_pos.x, char_pos.z)
+	var floor_y := city.get_floor_height(char_pos.x, char_pos.z, char_pos.y)
+	if not is_climbing:
+		if char_pos.y > floor_y + 0.02 or char_vy > 0.0:
+			is_grounded = false
+			char_vy -= 21.0 * dt
+			char_pos.y += char_vy * dt
+			floor_y = city.get_floor_height(char_pos.x, char_pos.z, char_pos.y)
+			if char_pos.y <= floor_y:
+				char_pos.y = floor_y
+				if prev_vy < -6.0 and hero:
+					hero.trigger_action("Land")
+					action_lock = 0.16
+				char_vy = 0.0
+				is_grounded = true
+				air_jumps = 1
+		else:
+			char_pos.y = floor_y
+			char_vy = 0.0
+			is_grounded = true
+			air_jumps = 1
 
-func _build_mist() -> void:
-	# soft spray billboards at both fall feet
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 0.38))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.width = 256; tex.height = 256
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	for spec in [[Vector3(10.65, 1.15, 0.9), 0.030], [Vector3(8.6, 0.8, 0.6), 0.022],
-			[Vector3(12.7, 0.85, 0.7), 0.024], [Vector3(10.55, 6.1, -9.6), 0.020]]:
-		var spr := Sprite3D.new()
-		spr.texture = tex
-		spr.pixel_size = spec[1]
-		spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		spr.shaded = false
-		spr.modulate = Color(0.94, 0.98, 1.0, 0.36)
-		spr.position = spec[0]
-		add_child(spr)
+	if hurt_vel.length_squared() > 0.05:
+		var hx := hurt_vel.x * dt
+		var hz := hurt_vel.z * dt
+		if not city.is_blocked(char_pos.x + hx, char_pos.z, 0.38, char_pos.y): char_pos.x += hx
+		if not city.is_blocked(char_pos.x, char_pos.z + hz, 0.38, char_pos.y): char_pos.z += hz
+		hurt_vel *= exp(-8.5 * dt)
 
-func _build_shadow_pools() -> void:
-	# soft blue-green tree-shadow pools dappled on the grass, offset
-	# away from the low sun, like the reference painting
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.20, 0.34, 0.36, 0.20))
-	grad.set_color(1, Color(0.16, 0.30, 0.34, 0.0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.width = 256; tex.height = 256
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.no_depth_test = false
-	# (x, y, z, radius) under main trees/bushes, shifted +x/+z from trunks
-	var pools = [
-		[-13.6, 5.30, -5.2, 3.4], [-10.6, 5.30, -7.4, 3.6], [-14.8, 5.30, -0.9, 3.2],
-		[-11.4, 5.30, -3.4, 3.0], [-8.4, 5.30, -7.0, 3.0], [-8.0, 5.30, -0.3, 2.4],
-		[-15.0, 10.50, -12.4, 3.4], [-10.8, 10.50, -13.4, 3.2],
-		[-14.2, 0.10, 7.6, 3.6], [-10.5, 0.10, 10.6, 3.2], [-15.6, 0.10, 12.4, 3.4],
-		[3.2, 5.30, -6.4, 2.8], [4.6, 0.10, 6.8, 3.0], [-6.2, 0.10, 12.8, 2.8],
-		[15.9, 5.30, -4.2, 2.4], [-2.2, 5.30, -8.8, 2.6]]
-	for spec in pools:
-		for k in 3:
-			var mi := MeshInstance3D.new()
-			var q := QuadMesh.new()
-			var r: float = spec[3] * rng.randf_range(0.55, 1.0)
-			q.size = Vector2(r * 2.0, r * 1.35)
-			q.orientation = PlaneMesh.FACE_Y
-			mi.mesh = q
-			mi.material_override = mat
-			mi.position = Vector3(spec[0] + rng.randf_range(-1.1, 1.1),
-				spec[1] + 0.012 * k, spec[2] + rng.randf_range(-0.8, 0.8))
-			mi.rotation.y = rng.randf_range(0, TAU)
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
+	var moved_dist := Vector2(char_pos.x - prev_pos.x, char_pos.z - prev_pos.z).length()
+	var move_spd := moved_dist / maxf(0.0001, dt)
+	var speed_norm := clampf(move_spd / 11.8, 0.0, 1.0) if move_spd > 0.25 else 0.0
+	if is_grounded and speed_norm > 0.15 and sfx and dash_timer <= 0.0 and slide_timer <= 0.0:
+		sfx.play_step(on_water, 0.25 if sprinting else 0.37)
+		if on_water and ripple_cd <= 0.0 and vfx:
+			ripple_cd = 0.22
+			vfx.spawn_shockwave(char_pos, Color(0.75, 0.95, 1.0), 1.3, 0.45)
 
-func _build_fall_sheets() -> void:
-	# curved flowing sheets just in front of the GLB falls, shader-scrolled
-	var img := Image.load_from_file(
-		ProjectSettings.globalize_path("res://textures_v12/waterfall.png"))
-	img.srgb_to_linear()
-	img.generate_mipmaps()
-	var tex := ImageTexture.create_from_image(img)
-	# cx, width, y_top, y_bot, z_face, speed, opacity
-	for spec in [[10.65, 7.3, 5.45, 0.12, -0.42, 0.55, 0.94],
-			[10.65, 5.6, 5.45, 0.16, -0.10, 0.72, 0.55],
-			[10.55, 4.1, 10.5, 5.24, -10.32, 0.48, 0.94],
-			[10.55, 3.1, 10.5, 5.28, -10.05, 0.64, 0.5]]:
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://waterfall_flow.gdshader")
-		mat.set_shader_parameter("fall_tex", tex)
-		mat.set_shader_parameter("speed", spec[5])
-		mat.set_shader_parameter("opacity", spec[6])
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.set_material(mat)
-		var cols := 22
-		var rows := 18
-		var grid: Array = []
-		for j in rows + 1:
-			var v := float(j) / rows
-			var y: float = lerpf(spec[2], spec[3], v)
-			var z: float = spec[4] - 0.62 * pow(1.0 - v, 2.0) \
-				+ 0.48 * sin(v * PI) + 0.22 * pow(v, 3.0)
-			var row: Array = []
-			for i in cols + 1:
-				var t := float(i) / cols * 2.0 - 1.0
-				var x: float = spec[0] + t * spec[1] / 2.0 \
-					* (1.0 - 0.05 * sin(v * 7.0 + t * 2.0)) + 0.10 * sin(v * 5.3)
-				var zz: float = z + 0.42 * (1.0 - t * t) + 0.04 * sin(t * 7.0 + v * 5.0)
-				row.append(Vector3(x, y, zz))
-			grid.append(row)
-		for j in rows:
-			for i in cols:
-				var a: Vector3 = grid[j][i]
-				var b: Vector3 = grid[j][i + 1]
-				var c: Vector3 = grid[j + 1][i + 1]
-				var d: Vector3 = grid[j + 1][i]
-				var u0 := float(i) / cols
-				var u1 := float(i + 1) / cols
-				var v0 := 1.0 - float(j) / rows
-				var v1 := 1.0 - float(j + 1) / rows
-				st.set_uv(Vector2(u0, v0)); st.add_vertex(a)
-				st.set_uv(Vector2(u1, v0)); st.add_vertex(b)
-				st.set_uv(Vector2(u1, v1)); st.add_vertex(c)
-				st.set_uv(Vector2(u0, v0)); st.add_vertex(a)
-				st.set_uv(Vector2(u1, v1)); st.add_vertex(c)
-				st.set_uv(Vector2(u0, v1)); st.add_vertex(d)
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+	# Ichiraku Ramen healing zone check
+	if city and ramen_cd <= 0.0 and char_pos.distance_to(city.ramen_pos) < 2.65:
+		if hp < max_hp or ck < max_ck:
+			hp = max_hp; ck = max_ck
+			ramen_cd = 2.5
+			if vfx: vfx.spawn_shockwave(city.ramen_pos, Color(0.38, 0.96, 0.56), 2.8, 0.50)
+			if sfx: sfx.play("pickup", 0.02, -5.0)
+			if missions: missions.show_toast("Ichiraku Ramen: Đã hồi đầy HP & Chakra!", Color(0.45, 0.98, 0.58))
+
+	# Chakra & passive HP recovery
+	if on_water and speed_norm > 0.15:
+		ck = maxf(0.0, ck - 4.0 * dt)
+	elif rasengan_state == 0:
+		ck = minf(max_ck, ck + (14.0 if speed_norm < 0.08 else 6.5) * dt)
+	if invuln_t <= 0.0 and hp < max_hp:
+		hp = minf(max_hp, hp + 1.8 * dt)
+
+	if hero:
+		hero.position = char_pos
+		hero.update_hero(dt, world_dir, speed_norm, is_grounded, char_vy, on_water, is_climbing, is_blocking)
+	var sh_scale := clampf(1.0 - maxf(0.0, char_pos.y - floor_y) * 0.20, 0.45, 1.0)
+	char_shadow.position = Vector3(char_pos.x + 0.12, floor_y + 0.02, char_pos.z + 0.10)
+	char_shadow.scale = Vector3(sh_scale, 1.0, sh_scale)
+
+func _update_drone(dt: float) -> void:
+	var input_vec := _read_move_input(dt)
+	if input_vec.length_squared() > 0.01:
+		input_vec = input_vec.normalized()
+		var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
+		var right := Vector2(cos(cam_yaw), -sin(cam_yaw))
+		var world_dir := (right * input_vec.x + fwd * (-input_vec.y)).normalized()
+		var spd := 95.0 if Input.is_key_pressed(KEY_SHIFT) else 45.0
+		var bnd := city.map_size_m * 0.51
+		drone_target.x = clampf(drone_target.x + world_dir.x * spd * dt, -bnd, bnd)
+		drone_target.z = clampf(drone_target.z + world_dir.y * spd * dt, -bnd, bnd)
+
+func _update_companion(dt: float) -> void:
+	var target_xz := Vector2(char_pos.x, char_pos.z) - facing_dir * 1.25
+	var cur_xz := Vector2(comp_pos.x, comp_pos.z)
+	var diff := target_xz - cur_xz
+	var hop := 0.0
+	if diff.length() > 0.14:
+		var next_xz := cur_xz.lerp(target_xz, 1.0 - exp(-5.0 * dt))
+		comp_pos.x = next_xz.x
+		comp_pos.z = next_xz.y
+		comp_phase += dt * 11.0
+		hop = absf(sin(comp_phase)) * 0.16
+	companion_mesh.position = Vector3(comp_pos.x, comp_pos.y + 0.18 + hop, comp_pos.z)
+
+func _update_camera(dt: float) -> void:
+	var target: Vector3 = char_pos if cam_mode == 0 else drone_target
+	var dist := 24.0 * cam_zoom
+	var horiz := cos(cam_pitch) * dist
+	var vert := sin(cam_pitch) * dist
+	var desired_cam := target + Vector3(sin(cam_yaw) * horiz, vert, cos(cam_yaw) * horiz)
+	var desired_look := target + Vector3(0.0, 1.0, 0.0)
+	var smooth := 1.0 - exp(-7.0 * dt)
+	cam.near = 0.25 if (cam_mode == 0 and cam_zoom < 2.5) else 1.8
+	if cam_mode == 1 or cam_zoom > 2.8:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = clampf(dist * 2.4, 380.0, 1050.0)
+	else:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = clampf(dist * 3.2, 140.0, 260.0)
+	cam.position = cam.position.lerp(desired_cam, smooth)
+	cam_look_pos = cam_look_pos.lerp(desired_look, smooth)
+	if cam_shake > 0.01:
+		cam.position += Vector3(randf_range(-cam_shake, cam_shake), randf_range(-cam_shake, cam_shake) * 0.6, randf_range(-cam_shake, cam_shake))
+	cam.look_at(cam_look_pos, Vector3.UP)
+
+func _update_hud() -> void:
+	if fps_label:
+		var fps := Engine.get_frames_per_second()
+		var ms := 1000.0 / maxf(1.0, float(fps))
+		var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		fps_label.text = "FPS: %d  (%.1f ms)\nTris: %dk  |  Calls: %d" % [fps, ms, prims / 1000, calls]
+		fps_label.add_theme_color_override("font_color", Color(0.45, 0.96, 0.55) if fps >= 50 else (Color(0.98, 0.84, 0.35) if fps >= 30 else Color(0.98, 0.42, 0.40)))
+	if rpg_hud:
+		var pos_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
+		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
+		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
+		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank)
 
 func _build_character() -> void:
-	var img := Image.load_from_file(
-		ProjectSettings.globalize_path("res://textures_v2/character.png"))
-	img.srgb_to_linear()
-	img.generate_mipmaps()
-	var spr := Sprite3D.new()
-	spr.texture = ImageTexture.create_from_image(img)
-	spr.pixel_size = 0.0035
-	spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	spr.shaded = true
-	spr.position = Vector3(-4.05, 5.2 + 0.66, 1.35)
-	add_child(spr)
-	var mi := MeshInstance3D.new()
+	hero = HeroController.new()
+	hero.position = char_pos
+	hero.scale = Vector3(1.18, 1.18, 1.18)
+	add_child(hero)
+
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.08, 0.12, 0.18, 0.50))
+	grad.set_color(1, Color(0.08, 0.12, 0.18, 0.0))
+	var stex := GradientTexture2D.new()
+	stex.gradient = grad
+	stex.width = 64; stex.height = 64
+	stex.fill = GradientTexture2D.FILL_RADIAL
+	stex.fill_from = Vector2(0.5, 0.5)
+	stex.fill_to = Vector2(1.0, 0.5)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_texture = stex
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var sq := QuadMesh.new()
+	sq.size = Vector2(1.25, 1.00)
+	sq.orientation = PlaneMesh.FACE_Y
+	char_shadow = MeshInstance3D.new()
+	char_shadow.mesh = sq
+	char_shadow.material_override = smat
+	char_shadow.position = Vector3(char_pos.x + 0.12, char_pos.y + 0.02, char_pos.z + 0.10)
+	char_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(char_shadow)
+
+	companion_mesh = MeshInstance3D.new()
 	var s := SphereMesh.new()
-	s.radius = 0.21; s.height = 0.42; s.radial_segments = 16; s.rings = 8
-	mi.mesh = s
+	s.radius = 0.22; s.height = 0.42; s.radial_segments = 16; s.rings = 8
+	companion_mesh.mesh = s
 	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color(0.42, 0.34, 0.62)
-	pm.roughness = 0.9
-	mi.material_override = pm
-	mi.position = Vector3(-4.55, 5.42, 0.55)
-	mi.scale = Vector3(1, 0.82, 1.25)
-	add_child(mi)
+	pm.albedo_color = Color(0.42, 0.34, 0.64)
+	pm.roughness = 0.85
+	companion_mesh.material_override = pm
+	companion_mesh.position = Vector3(comp_pos.x, comp_pos.y + 0.18, comp_pos.z)
+	companion_mesh.scale = Vector3(1.0, 0.82, 1.22)
+	companion_mesh.visible = not FileAccess.file_exists("res://models/hero.glb")
+	add_child(companion_mesh)
 
 func _build_overlay() -> void:
 	var layer := CanvasLayer.new()
@@ -320,14 +963,186 @@ func _build_overlay() -> void:
 	layer.add_child(rect)
 	add_child(layer)
 
+func _build_hud() -> void:
+	hud_layer = CanvasLayer.new()
+	hud_layer.layer = 5
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.09, 0.14, 0.76)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+
+	# Top-right live FPS & render stats badge (sits cleanly above Minimap)
+	var fps_panel := PanelContainer.new()
+	fps_panel.add_theme_stylebox_override("panel", style)
+	fps_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	fps_panel.offset_left = -224
+	fps_panel.offset_right = -12
+	fps_panel.offset_top = 12
+	fps_panel.offset_bottom = 56
+	fps_label = Label.new()
+	fps_label.add_theme_font_size_override("font_size", 12)
+	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps_label.text = "FPS: --"
+	fps_panel.add_child(fps_label)
+	hud_layer.add_child(fps_panel)
+	add_child(hud_layer)
+
 func _capture() -> void:
+	var bench := OS.get_environment("HERO_BENCH")
+	if bench != "":
+		for _w in 20:
+			await get_tree().process_frame
+		var t0 := Time.get_ticks_usec()
+		var frames := 90
+		for i in frames:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var dt_s := float(Time.get_ticks_usec() - t0) / 1e6
+		var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		print("BENCHMARK: avg_fps=%.1f avg_ms=%.1f prims=%d calls=%d" % [float(frames) / maxf(0.001, dt_s), dt_s * 1000.0 / float(frames), prims, calls])
+		if OS.get_environment("HERO_OUT") == "":
+			get_tree().quit()
+			return
 	var out := OS.get_environment("HERO_OUT")
 	if out == "":
 		return
-	for i in 25:
-		await get_tree().process_frame
+	var lang_env := OS.get_environment("HERO_LANG")
+	if lang_env != "" and pause_menu:
+		pause_menu.set_language(lang_env)
+	var ui_env := OS.get_environment("HERO_UI_SCREEN")
+	if ui_env != "":
+		for _w in 8:
+			await get_tree().process_frame
+		if ui_env == "help" and rpg_hud:
+			rpg_hud.toggle_help()
+		elif ui_env in ["start", "victory", "defeat", "pause"] and pause_menu:
+			pause_menu.show_screen(ui_env, "Đợt 1 | Rank S | 1250 điểm (Kỷ lục: 1250)")
+		for _w2 in 6:
+			await get_tree().process_frame
+	var pose_env := OS.get_environment("HERO_POSE")
+	if pose_env in ["rasengan", "slide", "attack3"]:
+		for _w in 14:
+			await get_tree().process_frame
+		if pose_env == "rasengan":
+			hero.trigger_action("Rasengan_Dash")
+		elif pose_env == "slide":
+			hero.trigger_action("Slide")
+		elif pose_env == "attack3":
+			hero.trigger_action("Attack_3")
+		for i in 12:
+			await get_tree().process_frame
+	else:
+		for i in 25:
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)
 	print("HERO_SAVED ", out, " ", img.get_size())
+	var out2 := OS.get_environment("HERO_OUT2")
+	if out2 != "":
+		for j in 12:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img2 := get_viewport().get_texture().get_image()
+		img2.save_png(out2)
+		print("HERO_SAVED ", out2, " ", img2.get_size())
 	get_tree().quit()
+
+func _spawn_kunai(aim_dir3: Vector3 = Vector3.ZERO) -> void:
+	var k := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.06, 0.34, 0.03)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.88, 0.94)
+	mat.metallic = 0.75; mat.roughness = 0.25
+	pm.material = mat
+	k.mesh = pm
+	k.position = char_pos + Vector3(facing_dir.x * 0.45, 1.15, facing_dir.y * 0.45)
+	var yaw := atan2(-facing_dir.x, -facing_dir.y)
+	k.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+	add_child(k)
+	var d3 := aim_dir3 if aim_dir3.length_squared() > 0.01 else Vector3(facing_dir.x, -0.02, facing_dir.y).normalized()
+	kunais.append({"node": k, "dir": d3, "life": 1.6})
+
+func _update_kunais(dt: float) -> void:
+	for i in range(kunais.size() - 1, -1, -1):
+		var item: Dictionary = kunais[i]
+		var kn: MeshInstance3D = item["node"]
+		var d: Vector3 = item["dir"]
+		item["life"] -= dt
+		kn.position += d * 28.0 * dt
+		kn.rotate_object_local(Vector3.UP, dt * 24.0)
+		if item["life"] <= 0.0 or city.is_blocked(kn.position.x, kn.position.z, 0.15, kn.position.y) or (enemies and enemies.check_projectile_hit(kn.position, 0.95, 24.0)):
+			kn.queue_free()
+			kunais.remove_at(i)
+
+func _spawn_clones() -> void:
+	_clear_clones()
+	var offsets := [-1.5, 1.5, 0.0] if lv >= 3 else [-1.5, 1.5]
+	for lat_val in offsets:
+		var lat: float = float(lat_val)
+		var cl := HeroController.new()
+		var right := Vector2(-facing_dir.y, facing_dir.x)
+		var off: Vector2 = right * lat - facing_dir * 0.9
+		var cx: float = char_pos.x + off.x
+		var cz: float = char_pos.z + off.y
+		if city.is_blocked(cx, cz, 0.35, char_pos.y):
+			cx = char_pos.x; cz = char_pos.z
+		cl.position = Vector3(cx, char_pos.y, cz)
+		cl.scale = hero.scale
+		add_child(cl)
+		cl.trigger_smoke_burst()
+		cl.trigger_action("KageBunshin")
+		clones.append({"node": cl, "lat": lat, "life": 14.0, "atk_cd": 0.4})
+
+func _update_clones(dt: float) -> void:
+	var right := Vector2(-facing_dir.y, facing_dir.x)
+	var spd_n := hero.blend_speed if hero else 0.0
+	for i in range(clones.size() - 1, -1, -1):
+		var item: Dictionary = clones[i]
+		var cl: HeroController = item["node"]
+		item["life"] -= dt
+		if item["atk_cd"] > 0.0:
+			item["atk_cd"] -= dt
+		if item["life"] <= 0.0:
+			cl.queue_free()
+			clones.remove_at(i)
+			continue
+
+		var near_e: Variant = enemies.get_nearest_enemy_pos(cl.position, 16.0) if enemies else null
+		if near_e != null:
+			var ep: Vector3 = near_e
+			var to_e := Vector2(ep.x - cl.position.x, ep.z - cl.position.z)
+			var d_e := to_e.length()
+			var e_dir := to_e.normalized() if d_e > 0.05 else facing_dir
+			if d_e > 1.7:
+				var nx := cl.position.x + e_dir.x * 8.5 * dt
+				var nz := cl.position.z + e_dir.y * 8.5 * dt
+				if not city.is_blocked(nx, cl.position.z, 0.35, cl.position.y): cl.position.x = nx
+				if not city.is_blocked(cl.position.x, nz, 0.35, cl.position.y): cl.position.z = nz
+				cl.position.y = lerpf(cl.position.y, city.get_floor_height(cl.position.x, cl.position.z, cl.position.y), 1.0 - exp(-10.0 * dt))
+				cl.update_hero(dt, e_dir, 0.85, true, 0.0, city.is_in_water(cl.position.x, cl.position.z), false, false)
+			else:
+				if item["atk_cd"] <= 0.0:
+					item["atk_cd"] = 1.05
+					cl.trigger_action("Attack_1")
+					enemies.apply_melee_hit(cl.position, e_dir, 2.2, 12.0, 3.0, false)
+				cl.update_hero(dt, e_dir, 0.0, true, 0.0, city.is_in_water(cl.position.x, cl.position.z), false, false)
+		else:
+			var target_xz := Vector2(char_pos.x, char_pos.z) + right * float(item["lat"]) - facing_dir * 0.9
+			var cur_xz := Vector2(cl.position.x, cl.position.z)
+			var next_xz := cur_xz.lerp(target_xz, 1.0 - exp(-7.0 * dt))
+			if not city.is_blocked(next_xz.x, next_xz.y, 0.32, char_pos.y):
+				cl.position.x = next_xz.x
+				cl.position.z = next_xz.y
+			cl.position.y = lerpf(cl.position.y, char_pos.y, 1.0 - exp(-10.0 * dt))
+			cl.update_hero(dt, facing_dir, spd_n, is_grounded, char_vy, city.is_in_water(cl.position.x, cl.position.z), is_climbing, is_blocking)
+
+func _clear_clones() -> void:
+	for item in clones:
+		item["node"].queue_free()
+	clones.clear()
