@@ -136,6 +136,11 @@ const PHOTO_FILTERS: Array[Dictionary] = [
 const PHOTO_EV_MAX := 2
 const PHOTO_EV_STEP := 0.25
 const PHOTO_LETTERBOXES: Array[String] = ["off", "2.39:1", "1:1"]
+const PHOTO_LOOKS: Array[Dictionary] = [
+	{"id": "hokage_cinema", "filter": 2, "letterbox": 1, "dof": true, "vignette": true, "ev": 0, "key": "PHOTO_LOOK_HOKAGE_CINEMA", "en": "Hokage Cinema", "vi": "Điện ảnh Hokage"},
+	{"id": "anime_poster", "filter": 1, "letterbox": 2, "dof": true, "vignette": true, "ev": 1, "key": "PHOTO_LOOK_ANIME_POSTER", "en": "Anime Poster", "vi": "Áp phích Anime"},
+	{"id": "clear", "filter": 0, "letterbox": 0, "dof": false, "vignette": false, "ev": 0, "key": "PHOTO_LOOK_CLEAR", "en": "Clear", "vi": "Mặc định"},
+]
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -166,6 +171,7 @@ var photo_filter_idx: int = 0
 var photo_ev_stops: int = 0
 var photo_letterbox_idx: int = 0
 var photo_vignette: bool = false
+var photo_look_idx: int = -1
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -260,6 +266,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		photo_look_idx = -1
 		set_photo_vignette(false)
 		set_photo_letterbox(0)
 		set_photo_ev(0)
@@ -340,6 +347,38 @@ func cycle_photo_letterbox() -> void:
 	if hud_visible:
 		return
 	set_photo_letterbox(photo_letterbox_idx + 1)
+
+func get_photo_look_name() -> String:
+	if photo_look_idx < 0 or photo_look_idx >= PHOTO_LOOKS.size():
+		return "none"
+	return str(PHOTO_LOOKS[photo_look_idx]["id"])
+
+func set_photo_look(idx: int, with_toast := true) -> void:
+	if idx < 0:
+		photo_look_idx = -1
+		return
+	if hud_visible:
+		return
+	var n := PHOTO_LOOKS.size()
+	var next_idx := ((idx % n) + n) % n
+	photo_look_idx = next_idx
+	var p: Dictionary = PHOTO_LOOKS[next_idx]
+	set_photo_filter(int(p["filter"]))
+	set_photo_letterbox(int(p["letterbox"]))
+	set_photo_dof(bool(p["dof"]))
+	set_photo_vignette(bool(p["vignette"]))
+	set_photo_ev(int(p["ev"]))
+	if with_toast and missions:
+		var look_fb := str(p["en"]) if lang_code == "en" else str(p["vi"])
+		var look_label := pause_menu.tr_loc(str(p["key"]), look_fb) if pause_menu else look_fb
+		var tpl_fb := "Photo Look: %s" if lang_code == "en" else "Ảnh mẫu: %s"
+		var tpl := pause_menu.tr_loc("TOAST_PHOTO_LOOK", tpl_fb) if pause_menu else tpl_fb
+		missions.show_toast(tpl % look_label, Color(0.75, 0.92, 1.0))
+
+func cycle_photo_look() -> void:
+	if hud_visible:
+		return
+	set_photo_look(photo_look_idx + 1, true)
 
 func get_photo_filter_name() -> String:
 	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
@@ -1008,6 +1047,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		photo_look_idx = -1
 		set_photo_vignette(false)
 		set_photo_letterbox(0)
 		set_photo_ev(0)
@@ -1494,15 +1534,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_photo_ev(photo_ev_stops + 1)
 		elif event.keycode == KEY_L and not hud_visible and not get_tree().paused:
 			cycle_photo_letterbox()
+		elif event.keycode == KEY_J and not hud_visible and not get_tree().paused:
+			cycle_photo_look()
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
+			photo_look_idx = -1
 			set_photo_vignette(false)
 			set_photo_letterbox(0)
 			set_photo_ev(0)
 			set_photo_filter(0)
+			set_photo_dof(false)
 			if photo_grid:
 				_sync_photo_lens()
 		elif event.keycode == KEY_F12:
@@ -3526,7 +3570,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3568,6 +3612,8 @@ func _capture() -> void:
 			set_photo_filter(2)
 			set_photo_letterbox(1)
 			set_photo_vignette(true)
+		elif pose_env == "sprint55_photo_preset":
+			set_photo_look(1, false)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

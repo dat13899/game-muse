@@ -2617,5 +2617,43 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and not m.photo_vignette and not m.missions.vignette_overlay.visible, "E2E Sprint 54 KEY_F5 must restore HUD and reset vignette to off"): return
 
+	# E2E Sprint 55: Photo Mode 1-Key Curated Looks [J]
+	m.pause_menu.set_language("vi")
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "E2E Sprint 55 KEY_J while HUD visible must not change photo look or flags"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_look_idx == 0 and m.get_photo_look_name() == "hokage_cinema" and m.photo_dof and m.photo_filter_idx == 2 and m.photo_letterbox_idx == 1 and m.photo_vignette and m.photo_ev_stops == 0 and m.missions.toast_label.text == "Ảnh mẫu: Điện ảnh Hokage", "E2E Sprint 55 KEY_J #1 must apply hokage_cinema and VI toast"): return
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_look_idx == 1 and m.get_photo_look_name() == "anime_poster" and m.photo_dof and m.photo_filter_idx == 1 and m.photo_letterbox_idx == 2 and m.photo_vignette and m.photo_ev_stops == 1 and m.missions.toast_label.text == "Photo Look: Anime Poster" and "Vivid" in m.missions.photo_overlay.lens_text and "+0.25 EV" in m.missions.photo_overlay.lens_text and "1:1" in m.missions.photo_overlay.lens_text and "Vignette" in m.missions.photo_overlay.lens_text, "E2E Sprint 55 KEY_J #2 must apply anime_poster, EN toast, and sync pill"): return
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_look_idx == 2 and m.get_photo_look_name() == "clear" and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0 and m.missions.toast_label.text == "Photo Look: Clear", "E2E Sprint 55 KEY_J #3 must apply clear and EN toast"): return
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_look_idx == 0 and m.photo_dof and m.photo_vignette, "E2E Sprint 55 KEY_J #4 must wrap to hokage_cinema"): return
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "E2E Sprint 55 KEY_C in Photo Mode must reset photo_look_idx and all flags"): return
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "E2E Sprint 55 KEY_H restoring HUD must reset photo_look_idx and all flags"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_J, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "E2E Sprint 55 KEY_F5 must restore HUD and reset photo_look_idx and all flags"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

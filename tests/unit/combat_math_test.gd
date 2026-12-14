@@ -1817,6 +1817,27 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, not m.photo_vignette and not m.missions.vignette_overlay.visible, "Sprint 54 set_hud_visible(true) must reset photo_vignette to false"): return
 
+	# Sprint 55: Photo Mode 1-Key Curated Looks [J]
+	if not Helpers.check(self, m.photo_look_idx == -1 and m.get_photo_look_name() == "none", "Sprint 55 photo_look_idx must start at -1"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[J] Look" in m.rpg_hud.help_label.text, "Sprint 55 [F1] EN help must include [J] Look"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[J] Mẫu" in m.rpg_hud.help_label.text, "Sprint 55 [F1] VI help must include [J] Mẫu"): return
+	m.cycle_photo_look()
+	if not Helpers.check(self, m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "Sprint 55 cycle_photo_look must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.cycle_photo_look()
+	if not Helpers.check(self, m.photo_look_idx == 0 and m.get_photo_look_name() == "hokage_cinema" and m.photo_filter_idx == 2 and m.photo_letterbox_idx == 1 and m.photo_dof and m.photo_vignette and m.photo_ev_stops == 0, "Sprint 55 cycle #1 must apply hokage_cinema"): return
+	m.cycle_photo_look()
+	if not Helpers.check(self, m.photo_look_idx == 1 and m.get_photo_look_name() == "anime_poster" and m.photo_filter_idx == 1 and m.photo_letterbox_idx == 2 and m.photo_dof and m.photo_vignette and m.photo_ev_stops == 1, "Sprint 55 cycle #2 must apply anime_poster"): return
+	m.cycle_photo_look()
+	if not Helpers.check(self, m.photo_look_idx == 2 and m.get_photo_look_name() == "clear" and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_dof and not m.photo_vignette and m.photo_ev_stops == 0, "Sprint 55 cycle #3 must apply clear"): return
+	m.cycle_photo_look()
+	if not Helpers.check(self, m.photo_look_idx == 0 and m.get_photo_look_name() == "hokage_cinema", "Sprint 55 cycle #4 must wrap to hokage_cinema"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.photo_look_idx == -1 and not m.photo_dof and m.photo_filter_idx == 0 and m.photo_letterbox_idx == 0 and not m.photo_vignette and m.photo_ev_stops == 0, "Sprint 55 set_hud_visible(true) must reset photo_look_idx and flags"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

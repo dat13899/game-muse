@@ -93,3 +93,7 @@ TOAST_HUD_SHOWN,Đã hiện HUD,HUD shown
 TOAST_SCREENSHOT_SAVED,Đã lưu ảnh: %s,Saved screenshot: %s
 TOAST_PHOTO_FROZEN,Chế độ ảnh: Đã đóng băng,Photo Mode: Action Frozen
 TOAST_PHOTO_UNFROZEN,Chế độ ảnh: Tiếp tục chuyển động,Photo Mode: Action Resumed
+TOAST_PHOTO_LOOK,Ảnh mẫu: %s,Photo Look: %s
+PHOTO_LOOK_HOKAGE_CINEMA,Điện ảnh Hokage,Hokage Cinema
+PHOTO_LOOK_ANIME_POSTER,Áp phích Anime,Anime Poster
+PHOTO_LOOK_CLEAR,Mặc định,Clear
