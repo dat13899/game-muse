@@ -1193,6 +1193,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				missions.set_low_hp_aid(false)
 				missions.clear_waypoint()
 				missions.clear_card_hover()
+				missions.clear_minimap_hover()
 			if sfx:
 				sfx.bgm_duck_t = 0.0
 				sfx.bgm_duck_db = 0.0
@@ -2698,6 +2699,46 @@ func _capture() -> void:
 		for _w2 in 16:
 			await get_tree().process_frame
 			if mc32 and mc32.hover_active:
+				break
+	elif pose_env == "sprint33_zoom_badge_lmb":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.84
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.35; cam_yaw_smooth = -0.35; cam_pitch = 0.42
+		lv = 3; exp_cur = 166; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 116.0; ramen_cd = 0.0; score = 7850; combo_hits = 16; parry_streak = 2; parry_streak_t = 3.0
+		best_score = 7850; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var p_xz33 := city.find_clear_ground(Vector2(20.0, -20.0), 0.0, 14.0)
+			var p_fy33 := city.get_floor_height(p_xz33.x, p_xz33.y, 0.25)
+			char_pos = Vector3(p_xz33.x, p_fy33, p_xz33.y)
+			hero.position = char_pos
+		if missions:
+			missions.set_minimap_zoom(420.0)
+			missions.clear_waypoint()
+			missions.update_missions(0.016, char_pos, Vector2(0, -1), enemies.get_minimap_markers() if enemies else [])
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 8:
+			await get_tree().process_frame
+		var mc33 := missions.minimap_widget as MissionSystem.MinimapCanvas if (missions and missions.minimap_widget) else null
+		if mc33:
+			mc33.clear_radar_pings()
+			var badge_center33 := MissionSystem.MinimapCanvas.ZOOM_BADGE_RECT.get_center()
+			var mm33 := InputEventMouseMotion.new()
+			var win_pt33: Vector2 = get_viewport().get_final_transform() * (mc33.get_global_rect().position + badge_center33)
+			mm33.position = win_pt33
+			mm33.global_position = win_pt33
+			get_viewport().push_input(mm33)
+		for _w2 in 16:
+			await get_tree().process_frame
+			if mc33 and mc33.zoom_badge_hovered:
 				break
 	else:
 		for i in 25:

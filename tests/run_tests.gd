@@ -1813,6 +1813,48 @@ func _run_suite(m: Node) -> void:
 	mc30_e.mouse_exited.emit()
 	m.missions.clear_waypoint()
 
+	# 28. Sprint 33: MinimapCanvas ZOOM_BADGE_RECT Hover & LMB Zoom Toggle (Trackpad UX)
+	m.missions.set_minimap_zoom(210.0)
+	var badge_local33: Vector2 = mc30_e.ZOOM_BADGE_RECT.get_center()
+	send_minimap_motion.call(badge_local33)
+	await process_frame
+	if not Helpers.check(self, mc30_e.zoom_badge_hovered and not mc30_e.is_hover_visible(), "E2E Hovering inside ZOOM_BADGE_RECT must enable zoom_badge_hovered and hide crosshair"): return
+	send_minimap_motion.call(mc30_e.size * 0.5)
+	await process_frame
+	if not Helpers.check(self, not mc30_e.zoom_badge_hovered and mc30_e.is_hover_visible(), "E2E Leaving ZOOM_BADGE_RECT must clear zoom_badge_hovered"): return
+	m.action_lock = 0.0
+	var badge_win33: Vector2 = root.get_final_transform() * (mc30_e.get_global_rect().position + badge_local33)
+	for is_down in [true, false]:
+		var lmb33_in := InputEventMouseButton.new()
+		lmb33_in.button_index = MOUSE_BUTTON_LEFT
+		lmb33_in.pressed = is_down
+		lmb33_in.position = badge_win33
+		lmb33_in.global_position = badge_win33
+		root.push_input(lmb33_in)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and is_equal_approx(m.action_lock, 0.0), "E2E LMB inside ZOOM_BADGE_RECT must toggle 210 -> 420 without triggering attack (action_lock == 0.0)"): return
+	for is_down in [true, false]:
+		var lmb33_in2 := InputEventMouseButton.new()
+		lmb33_in2.button_index = MOUSE_BUTTON_LEFT
+		lmb33_in2.pressed = is_down
+		lmb33_in2.position = badge_win33
+		lmb33_in2.global_position = badge_win33
+		root.push_input(lmb33_in2)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and is_equal_approx(m.action_lock, 0.0), "E2E Second LMB inside ZOOM_BADGE_RECT must toggle 420 -> 210"): return
+	var outside_win33: Vector2 = root.get_final_transform() * (mc30_e.get_global_rect().position + mc30_e.size * 0.5)
+	for is_down in [true, false]:
+		var lmb33_out := InputEventMouseButton.new()
+		lmb33_out.button_index = MOUSE_BUTTON_LEFT
+		lmb33_out.pressed = is_down
+		lmb33_out.position = outside_win33
+		lmb33_out.global_position = outside_win33
+		root.push_input(lmb33_out)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0), "E2E LMB outside ZOOM_BADGE_RECT must not toggle minimap zoom"): return
+	m.action_lock = 0.0
+	mc30_e.clear_hover()
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)

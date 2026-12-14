@@ -1238,6 +1238,36 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0) and m.missions.has_waypoint and m.missions.waypoint_pos.is_equal_approx(wp32_before), "MinimapCanvas second MMB must toggle 420 -> 210"): return
 	m.missions.clear_waypoint()
 
+	# Sprint 33: MinimapCanvas ZOOM_BADGE_RECT hover & LMB zoom toggle (Trackpad UX)
+	m.missions.set_minimap_zoom(210.0)
+	var badge_pt33: Vector2 = mc30.ZOOM_BADGE_RECT.get_center()
+	var outside_pt33: Vector2 = Vector2(80.0, 80.0)
+	var mm33_in := InputEventMouseMotion.new()
+	mm33_in.position = badge_pt33
+	mc30._gui_input(mm33_in)
+	if not Helpers.check(self, mc30.zoom_badge_hovered and not mc30.hover_active, "Hovering inside ZOOM_BADGE_RECT must set zoom_badge_hovered=true and hide hover crosshair"): return
+	var mm33_out := InputEventMouseMotion.new()
+	mm33_out.position = outside_pt33
+	mc30._gui_input(mm33_out)
+	if not Helpers.check(self, not mc30.zoom_badge_hovered and mc30.hover_active, "Moving outside ZOOM_BADGE_RECT must set zoom_badge_hovered=false and hover_active=true"): return
+	mc30.clear_hover()
+	if not Helpers.check(self, not mc30.zoom_badge_hovered and not mc30.hover_active, "clear_hover() must clear zoom_badge_hovered and hover_active"): return
+	m.action_lock = 0.0
+	var lmb33_in := InputEventMouseButton.new()
+	lmb33_in.button_index = MOUSE_BUTTON_LEFT
+	lmb33_in.pressed = true
+	lmb33_in.position = badge_pt33
+	mc30._gui_input(lmb33_in)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 420.0) and is_equal_approx(m.action_lock, 0.0), "LMB inside ZOOM_BADGE_RECT must toggle 210 -> 420 with action_lock == 0.0"): return
+	mc30._gui_input(lmb33_in)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0), "Second LMB inside ZOOM_BADGE_RECT must toggle 420 -> 210"): return
+	var lmb33_out := InputEventMouseButton.new()
+	lmb33_out.button_index = MOUSE_BUTTON_LEFT
+	lmb33_out.pressed = true
+	lmb33_out.position = outside_pt33
+	mc30._gui_input(lmb33_out)
+	if not Helpers.check(self, is_equal_approx(m.missions.get_minimap_radius(), 210.0), "LMB outside ZOOM_BADGE_RECT must not toggle minimap zoom"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

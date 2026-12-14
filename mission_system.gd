@@ -130,11 +130,13 @@ class MinimapCanvas extends Control:
 	var radar_pings: Array[Dictionary] = []
 	var hover_active := false
 	var hover_local := Vector2.ZERO
+	var zoom_badge_hovered := false
 	var lang_code := "vi"
 	var loc_menu: Node = null
 	const MAX_RADAR_PINGS := 8
 	const HOVER_SNAP_RADIUS_PX := 12.0
 	const ROOF_Y_THRESHOLD := 3.5
+	const ZOOM_BADGE_RECT := Rect2(5.0, 5.0, 38.0, 16.0)
 
 	func _ready() -> void:
 		mouse_exited.connect(clear_hover)
@@ -145,9 +147,10 @@ class MinimapCanvas extends Control:
 				clear_hover()
 
 	func clear_hover() -> void:
-		if not hover_active:
+		if not hover_active and not zoom_badge_hovered:
 			return
 		hover_active = false
+		zoom_badge_hovered = false
 		queue_redraw()
 
 	func _tr_snap(key: String, fb: String) -> String:
@@ -398,10 +401,11 @@ class MinimapCanvas extends Control:
 		queue_redraw()
 
 	func clear_radar_pings() -> void:
-		if radar_pings.is_empty() and not hover_active:
+		if radar_pings.is_empty() and not hover_active and not zoom_badge_hovered:
 			return
 		radar_pings.clear()
 		hover_active = false
+		zoom_badge_hovered = false
 		queue_redraw()
 
 	func get_ping_radius(ping: Dictionary) -> float:
@@ -458,14 +462,20 @@ class MinimapCanvas extends Control:
 		if event is InputEventMouseMotion:
 			var mm := event as InputEventMouseMotion
 			if Rect2(Vector2.ZERO, size).has_point(mm.position):
+				var in_badge := ZOOM_BADGE_RECT.has_point(mm.position)
+				zoom_badge_hovered = in_badge
 				hover_local = mm.position
-				hover_active = true
+				hover_active = not in_badge
 				queue_redraw()
 			else:
 				clear_hover()
 		elif event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
-			if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and ZOOM_BADGE_RECT.has_point(mb.position):
+				if owner_ms and owner_ms.has_method("toggle_minimap_zoom"):
+					owner_ms.toggle_minimap_zoom()
+				accept_event()
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 				ping_requested.emit(mb.position)
 				accept_event()
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
@@ -639,10 +649,11 @@ class MinimapCanvas extends Control:
 
 		if font:
 			var z_txt := "%dm" % int(roundf(view_radius_m))
-			var z_col := Color(0.22, 0.88, 1.0, 0.72) if view_radius_m > 300.0 else Color(0.95, 0.62, 0.22, 0.72)
-			draw_rect(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0)), Color(0.06, 0.08, 0.13, 0.84), true)
-			draw_rect(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0)), z_col, false, 1.0)
-			draw_string(font, Vector2(6.0, 16.0), z_txt, HORIZONTAL_ALIGNMENT_CENTER, 34.0, 10, Color(0.92, 0.97, 1.0))
+			var z_col := Color(0.22, 0.96, 1.0, 0.98) if zoom_badge_hovered else (Color(0.22, 0.88, 1.0, 0.72) if view_radius_m > 300.0 else Color(0.95, 0.62, 0.22, 0.72))
+			var z_bg := Color(0.08, 0.14, 0.22, 0.94) if zoom_badge_hovered else Color(0.06, 0.08, 0.13, 0.84)
+			draw_rect(ZOOM_BADGE_RECT, z_bg, true)
+			draw_rect(ZOOM_BADGE_RECT, z_col, false, 1.5 if zoom_badge_hovered else 1.0)
+			draw_string(font, Vector2(ZOOM_BADGE_RECT.position.x + 1.0, ZOOM_BADGE_RECT.position.y + 11.5), z_txt, HORIZONTAL_ALIGNMENT_CENTER, ZOOM_BADGE_RECT.size.x - 2.0, 10, Color(0.96, 0.99, 1.0) if zoom_badge_hovered else Color(0.92, 0.97, 1.0))
 
 		if is_hover_visible():
 			var hint_info := get_hover_hint_info(font)
@@ -1313,6 +1324,10 @@ func set_card_hovered(hovered: bool) -> void:
 
 func clear_card_hover() -> void:
 	set_card_hovered(false)
+
+func clear_minimap_hover() -> void:
+	if minimap_widget and is_instance_valid(minimap_widget) and minimap_widget.has_method("clear_hover"):
+		minimap_widget.clear_hover()
 
 func _on_mission_card_mouse_entered() -> void:
 	set_card_hovered(true)
