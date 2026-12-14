@@ -10,6 +10,7 @@ signal sensitivity_changed(val: float)
 signal volume_changed(val: float)
 signal invert_y_toggled(enabled: bool)
 signal compass_obj_toggled(enabled: bool)
+signal combat_shake_toggled(enabled: bool)
 signal language_changed(code: String)
 signal reset_records_requested
 
@@ -35,6 +36,7 @@ var sens_slider: HSlider
 var sens_val_lbl: Label
 var invert_btn: Button
 var compass_btn: Button
+var shake_btn: Button
 var map_hdr: Label
 var quit_btn: Button
 var reset_btn: Button
@@ -48,6 +50,7 @@ var audio_vol: float = 0.85
 var sens_val := 1.0
 var invert_y := false
 var compass_obj := true
+var combat_shake := true
 
 func _ready() -> void:
 	layer = 20
@@ -66,7 +69,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(480, 0)
+	panel.custom_minimum_size = Vector2(520, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.08, 0.10, 0.15, 0.94)
 	st.border_color = Color(0.96, 0.62, 0.22, 0.85)
@@ -154,19 +157,30 @@ func _build_ui() -> void:
 	toggle_row.add_child(invert_btn)
 
 	var lang_row := HBoxContainer.new()
-	lang_row.add_theme_constant_override("separation", 8)
+	lang_row.add_theme_constant_override("separation", 6)
 	vb.add_child(lang_row)
 
 	compass_btn = _btn("La bàn Mục tiêu: BẬT")
 	compass_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	compass_btn.add_theme_font_size_override("font_size", 13)
 	compass_btn.pressed.connect(func():
 		sync_compass_obj(not compass_obj)
 		compass_obj_toggled.emit(compass_obj)
 	)
 	lang_row.add_child(compass_btn)
 
+	shake_btn = _btn("Rung/Khựng: BẬT")
+	shake_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shake_btn.add_theme_font_size_override("font_size", 13)
+	shake_btn.pressed.connect(func():
+		sync_combat_shake(not combat_shake)
+		combat_shake_toggled.emit(combat_shake)
+	)
+	lang_row.add_child(shake_btn)
+
 	lang_btn = _btn("Ngôn ngữ: VI")
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lang_btn.add_theme_font_size_override("font_size", 13)
 	lang_btn.pressed.connect(func():
 		set_language("en" if lang_code == "vi" else "vi")
 	)
@@ -292,6 +306,12 @@ func sync_compass_obj(enabled: bool) -> void:
 		var fb := ("Obj Compass: ON" if lang_code == "en" else "La bàn Mục tiêu: BẬT") if compass_obj else ("Obj Compass: OFF" if lang_code == "en" else "La bàn Mục tiêu: TẮT")
 		compass_btn.text = tr_loc("MENU_COMPASS_OBJ_ON" if compass_obj else "MENU_COMPASS_OBJ_OFF", fb)
 
+func sync_combat_shake(enabled: bool) -> void:
+	combat_shake = enabled
+	if shake_btn:
+		var fb := ("Shake/FX: ON" if lang_code == "en" else "Rung/Khựng: BẬT") if combat_shake else ("Shake/FX: OFF" if lang_code == "en" else "Rung/Khựng: TẮT")
+		shake_btn.text = tr_loc("MENU_SHAKE_ON" if combat_shake else "MENU_SHAKE_OFF", fb)
+
 func sync_bgm(on: bool) -> void:
 	bgm_enabled = on
 	if bgm_btn:
@@ -339,6 +359,7 @@ func set_language(code: String) -> void:
 	sync_bgm(bgm_enabled)
 	sync_invert_y(invert_y)
 	sync_compass_obj(compass_obj)
+	sync_combat_shake(combat_shake)
 	if vol_lbl:
 		vol_lbl.text = tr_loc("MENU_VOL", "Audio Volume" if lang_code == "en" else "Âm lượng")
 	if vol_val_lbl:

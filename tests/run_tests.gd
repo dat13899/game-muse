@@ -2081,5 +2081,38 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.combo_hits == 0 and not m.rpg_hud.combo_bar.visible, "E2E KEY_F5 must hide combo_bar"): return
 
+	# 35. Sprint 40: Combat Shake & Hit-Stop Accessibility Toggle E2E
+	m.pause_menu.toggle_open(true)
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.combat_shake and m.pause_menu.shake_btn.text == "Shake/FX: ON", "E2E Sprint 40 initial shake_btn EN ON mismatch"): return
+	m.pause_menu.shake_btn.pressed.emit()
+	if not Helpers.check(self, not m.combat_shake and m.pause_menu.shake_btn.text == "Shake/FX: OFF", "E2E Sprint 40 shake_btn OFF EN mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.shake_btn.text == "Rung/Khựng: TẮT", "E2E Sprint 40 shake_btn OFF VI live sync mismatch"): return
+	m.pause_menu.toggle_open(false)
+	# With combat_shake == false: Hit / Parry / Rasengan / Chidori keep cam_shake == 0.0 & hitstop_t == 0.0
+	m.cam_shake = 0.0; m.hitstop_t = 0.0
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 22.0, true)
+	m.is_blocking = true; m.parry_window_t = 0.26; m.invuln_t = 0.0
+	m.enemies.player_hit.emit(20.0, Vector2(0.0, 1.0))
+	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0
+	m.skill_cds["rasengan"] = 0.0; m.skill_cds["chidori"] = 0.0; m.ck = 100.0; m.lv = 2
+	m._do_rasengan()
+	m.rasengan_state = 0; m.action_lock = 0.0
+	m._do_chidori()
+	m.action_lock = 0.0
+	if not Helpers.check(self, m.cam_shake == 0.0 and m.hitstop_t == 0.0, "E2E Sprint 40 combat_shake=false must keep cam_shake==0 and hitstop_t==0 across Hit/Parry/Rasengan/Chidori"): return
+	# Re-enable combat_shake -> Hit/Chidori triggers cam_shake > 0.0 & hitstop_t > 0.0
+	m.pause_menu.shake_btn.pressed.emit()
+	m.enemies.enemy_damaged.emit(m.char_pos + Vector3(0.0, 1.0, -1.0), 25.0, true)
+	if not Helpers.check(self, m.combat_shake and m.cam_shake > 0.0 and m.hitstop_t > 0.0, "E2E Sprint 40 combat_shake=true must trigger cam_shake>0 and hitstop_t>0"): return
+	m.pause_menu.shake_btn.pressed.emit()
+	if not Helpers.check(self, not m.combat_shake and m.cam_shake == 0.0 and m.hitstop_t == 0.0, "E2E Sprint 40 disabling combat_shake must immediately zero cam_shake and hitstop_t"): return
+	m.pause_menu.shake_btn.pressed.emit()
+	m.pause_menu.set_language("vi")
+	m._save_records()
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

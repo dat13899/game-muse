@@ -1440,11 +1440,46 @@ func _test_unit(m: Node) -> void:
 	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 100, 5, 100, "-", 0, 0.0, 0.0, 0.0, 0.0)
 	if not Helpers.check(self, not m.rpg_hud.combo_bar.visible, "combo_bar must hide when combo_ratio <= 0.0"): return
 
+	# Sprint 40: Combat Shake & Hit-Stop Accessibility Toggle
+	m.is_capture_mode = false
+	m.combat_shake = true
+	m._sync_settings_ui()
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.shake_btn.text == "Shake/FX: ON", "Sprint 40 EN shake_btn ON label mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.shake_btn.text == "Rung/Khựng: BẬT", "Sprint 40 VI shake_btn ON label mismatch"): return
+	m.pause_menu.shake_btn.pressed.emit()
+	if not Helpers.check(self, not m.combat_shake and m.pause_menu.shake_btn.text == "Rung/Khựng: TẮT", "Sprint 40 shake_btn OFF VI toggle mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.shake_btn.text == "Shake/FX: OFF", "Sprint 40 shake_btn OFF EN live sync mismatch"): return
+	m.combat_shake = true
+	m._load_records()
+	if not Helpers.check(self, not m.combat_shake and not m.save_tamper_detected, "Sprint 40 combat_shake=false must persist across save/load"): return
+	# Tamper combat_shake without updating sig -> must reset to true
+	var raw_s40: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	raw_s40["combat_shake"] = true
+	var tf_s40 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	tf_s40.store_string(JSON.stringify(raw_s40))
+	tf_s40.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and m.combat_shake, "Sprint 40 tampered combat_shake must trigger reset to true"): return
+	# Impact FX guard when combat_shake == false vs true
+	m.pause_menu.shake_btn.pressed.emit()
+	if not Helpers.check(self, not m.combat_shake, "Sprint 40 shake_btn should toggle combat_shake back to false"): return
+	m._on_hit_landed(Vector3.ZERO, 20.0, true)
+	m._trigger_impact_fx(0.32, 0.07)
+	if not Helpers.check(self, m.cam_shake == 0.0 and m.hitstop_t == 0.0, "Sprint 40 combat_shake=false must keep cam_shake==0.0 and hitstop_t==0.0"): return
+	m.pause_menu.shake_btn.pressed.emit()
+	m._on_hit_landed(Vector3.ZERO, 20.0, true)
+	if not Helpers.check(self, m.cam_shake > 0.0 and m.hitstop_t > 0.0, "Sprint 40 combat_shake=true must trigger cam_shake>0 and hitstop_t>0"): return
+	m.pause_menu.shake_btn.pressed.emit()
+	if not Helpers.check(self, m.cam_shake == 0.0 and m.hitstop_t == 0.0, "Sprint 40 toggling combat_shake=false must immediately clear active cam_shake & hitstop_t"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
 	m.pause_menu.set_language("vi")
-	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true; m.bgm_enabled = true; m.combat_shake = true
 	m._reset_records()
 	m._sync_settings_ui()
 	m._save_records()

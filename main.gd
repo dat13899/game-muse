@@ -63,6 +63,7 @@ var audio_vol: float = 0.85
 var invert_y: bool = false
 var compass_obj: bool = true
 var bgm_enabled: bool = true
+var combat_shake: bool = true
 const RAMEN_COOLDOWN := 30.0
 const RAMEN_BUFF_DURATION := 20.0
 const RAMEN_SPEED_MULT := 1.15
@@ -268,7 +269,7 @@ func _sort_and_cap_top_runs() -> void:
 	if top_runs.size() > 3:
 		top_runs.resize(3)
 
-static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true) -> String:
+static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true, include_shake: bool = true) -> String:
 	var run_parts: PackedStringArray = []
 	for item in rec.get("top_runs", []):
 		if item is Dictionary:
@@ -294,6 +295,8 @@ static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true) -> St
 	]
 	if include_bgm:
 		payload += "|%d" % (1 if bool(rec.get("bgm_enabled", true)) else 0)
+		if include_shake:
+			payload += "|%d" % (1 if bool(rec.get("combat_shake", true)) else 0)
 	return payload.sha256_text()
 
 static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
@@ -311,6 +314,9 @@ func _show_tamper_notice() -> void:
 		pause_menu._set_map_status("SAVE_TAMPER_RESET", fb, "", Color(1.0, 0.52, 0.42))
 
 func _sync_settings_ui() -> void:
+	if not combat_shake:
+		cam_shake = 0.0
+		hitstop_t = 0.0
 	if sfx:
 		sfx.set_volume(audio_vol)
 		sfx.set_bgm_enabled(bgm_enabled)
@@ -322,6 +328,7 @@ func _sync_settings_ui() -> void:
 		pause_menu.sync_invert_y(invert_y)
 		pause_menu.sync_bgm(bgm_enabled)
 		pause_menu.sync_compass_obj(compass_obj)
+		pause_menu.sync_combat_shake(combat_shake)
 
 func _handle_save_tamper(warn_msg: String) -> void:
 	push_warning(warn_msg)
@@ -331,6 +338,7 @@ func _handle_save_tamper(warn_msg: String) -> void:
 	invert_y = false
 	compass_obj = true
 	bgm_enabled = true
+	combat_shake = true
 	_reset_records()
 	_sync_settings_ui()
 	if not is_capture_mode:
@@ -359,6 +367,9 @@ func _load_records() -> void:
 	var has_bgm := d.has("bgm_enabled")
 	var raw_bgm: Variant = d.get("bgm_enabled", true)
 	var bgm_ok := raw_bgm is bool
+	var has_shake := d.has("combat_shake")
+	var raw_shake: Variant = d.get("combat_shake", true)
+	var shake_ok := raw_shake is bool
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []
 	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
@@ -376,6 +387,7 @@ func _load_records() -> void:
 		and inv_ok
 		and co_ok
 		and bgm_ok
+		and shake_ok
 		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
@@ -398,10 +410,11 @@ func _load_records() -> void:
 		"invert_y": bool(raw_inv),
 		"compass_obj": bool(raw_co),
 		"bgm_enabled": bool(raw_bgm),
+		"combat_shake": bool(raw_shake),
 		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
-	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical, has_bgm):
+	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical, has_bgm, has_shake):
 		_handle_save_tamper("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
 		return
 	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
@@ -415,10 +428,11 @@ func _load_records() -> void:
 	invert_y = bool(canonical["invert_y"])
 	compass_obj = bool(canonical["compass_obj"])
 	bgm_enabled = bool(canonical["bgm_enabled"])
+	combat_shake = bool(canonical["combat_shake"])
 	_sync_settings_ui()
 	top_runs = clean_runs
 	_sort_and_cap_top_runs()
-	if legacy_no_sig or not has_bgm:
+	if legacy_no_sig or not has_bgm or not has_shake:
 		_save_records()
 
 func _save_records() -> void:
@@ -451,9 +465,10 @@ func _save_records() -> void:
 		"invert_y": invert_y,
 		"compass_obj": compass_obj,
 		"bgm_enabled": bgm_enabled,
+		"combat_shake": combat_shake,
 		"top_runs": top_runs,
 	}
-	rec["sig"] = _compute_record_sig(rec, true)
+	rec["sig"] = _compute_record_sig(rec, true, true)
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(rec))
@@ -635,9 +650,18 @@ func _start_wave(next_wave: int = -1) -> void:
 		missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
 		_ping_boss_spawns(true)
 
+func _trigger_impact_fx(shake_amt: float, hitstop_sec: float = 0.0) -> void:
+	if not combat_shake:
+		cam_shake = 0.0
+		hitstop_t = 0.0
+		return
+	if hitstop_sec > 0.0:
+		hitstop_t = maxf(hitstop_t, hitstop_sec)
+	if shake_amt > 0.0:
+		cam_shake = maxf(cam_shake, shake_amt)
+
 func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
-	hitstop_t = 0.055 if heavy else 0.028
-	cam_shake = maxf(cam_shake, 0.28 if heavy else 0.13)
+	_trigger_impact_fx(0.28 if heavy else 0.13, 0.055 if heavy else 0.028)
 	combo_hits += 1
 	combo_decay_t = COMBO_DECAY_WINDOW
 	max_combo = maxi(max_combo, combo_hits)
@@ -697,6 +721,13 @@ func _connect_gameplay_signals() -> void:
 			missions.set_compass_obj(compass_obj)
 			if cam:
 				missions.update_compass(cam)
+		_save_records()
+	)
+	pause_menu.combat_shake_toggled.connect(func(enabled: bool):
+		combat_shake = enabled
+		if not combat_shake:
+			cam_shake = 0.0
+			hitstop_t = 0.0
 		_save_records()
 	)
 	pause_menu.language_changed.connect(func(code: String):
@@ -788,8 +819,7 @@ func _connect_gameplay_signals() -> void:
 			missions.show_toast(("Defeated %s (%d/%d)!" if lang_code == "en" else "Hạ gục %s (%d/%d)!") % [e_lbl, done, total], Color(1.0, 0.56, 0.48))
 	)
 	enemies.boss_stance_broken.connect(func(pos: Vector3, _boss_title: String):
-		hitstop_t = 0.07
-		cam_shake = maxf(cam_shake, 0.30)
+		_trigger_impact_fx(0.30, 0.07)
 		var sb_fb := "STANCE BROKEN! x1.5 DMG" if lang_code == "en" else "PHÁ THẾ! x1.5 ST"
 		var sb_msg := pause_menu.tr_loc("TOAST_STANCE_BREAK", sb_fb) if pause_menu else sb_fb
 		if vfx:
@@ -802,8 +832,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("rasengan_burst", 0.04, -3.5)
 	)
 	enemies.boss_phase2_entered.connect(func(pos: Vector3, _boss_title: String):
-		hitstop_t = 0.06
-		cam_shake = maxf(cam_shake, 0.32)
+		_trigger_impact_fx(0.32, 0.06)
 		var p2_fb := "BOSS PHASE 2: HOKAGE FURY!" if lang_code == "en" else "BOSS PHA 2: CUỒNG NỘ!"
 		var p2_msg := pause_menu.tr_loc("TOAST_BOSS_PHASE2", p2_fb) if pause_menu else p2_fb
 		if vfx:
@@ -851,7 +880,7 @@ func _connect_gameplay_signals() -> void:
 		wave_dmg_taken += actual_dmg
 		invuln_t = 0.45
 		sfx.play("hit", 0.08, -4.0)
-		cam_shake = maxf(cam_shake, 0.22)
+		_trigger_impact_fx(0.22)
 		hurt_vel = Vector3(kdir.x, 0.0, kdir.y) * (2.5 if is_blocking else 6.0)
 		if hp <= 0.0:
 			ramen_buff_t = 0.0
@@ -1043,7 +1072,7 @@ func _do_kunai() -> void:
 		char_pos = Vector3(xz.x, maxf(fy, kpos.y - 0.6), xz.y)
 		ck -= 15.0
 		invuln_t = 0.35
-		cam_shake = maxf(cam_shake, 0.14)
+		_trigger_impact_fx(0.14)
 		for item in kunais:
 			item["node"].queue_free()
 		kunais.clear()
@@ -1748,12 +1777,12 @@ func _capture() -> void:
 	if lang_env != "" and pause_menu:
 		pause_menu.set_language(lang_env)
 	var pose_env := OS.get_environment("HERO_POSE")
-	if pose_env in ["sprint9_hof", "sprint10_skills_reset", "sprint12_settings"]:
+	if pose_env in ["sprint9_hof", "sprint10_skills_reset", "sprint12_settings", "sprint40_shake_toggle_ui"]:
 		lv = 3; exp_cur = 60; exp_next = 182; max_hp = 130.0; max_ck = 130.0
 		hp = 124.0; ck = 110.0; score = 2640; combo_hits = 12; max_combo = 14
 		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
-		if pose_env == "sprint12_settings":
-			audio_vol = 0.85; cam_sens = 1.0; invert_y = false; bgm_enabled = true
+		if pose_env in ["sprint12_settings", "sprint40_shake_toggle_ui"]:
+			audio_vol = 0.85; cam_sens = 1.0; invert_y = false; compass_obj = true; bgm_enabled = true; combat_shake = true
 			_sync_settings_ui()
 		if enemies:
 			enemies.wave_level = 3
@@ -1772,6 +1801,13 @@ func _capture() -> void:
 			rpg_hud.toggle_help()
 		elif ui_env in ["start", "victory", "defeat", "pause"] and pause_menu:
 			pause_menu.show_screen(ui_env, format_records_summary(ui_env, "S"))
+		for _w2 in 6:
+			await get_tree().process_frame
+	elif pose_env == "sprint40_shake_toggle_ui" and pause_menu:
+		for _w in 8:
+			await get_tree().process_frame
+		pause_menu.set_language("en")
+		pause_menu.show_screen("pause", format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
 	if pose_env in ["rasengan", "slide", "attack3"]:
@@ -3006,7 +3042,8 @@ func _quit_capture() -> void:
 			(kn as Node).queue_free()
 	kunais.clear()
 	var tree := get_tree()
-	await tree.create_timer(0.25).timeout
+	tree.paused = false
+	await tree.create_timer(0.25, true).timeout
 	await tree.process_frame
 	await tree.process_frame
 	tree.quit()
