@@ -6,11 +6,16 @@ const HeroController = preload("res://hero_controller.gd")
 
 signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
+signal boss_stance_broken(pos: Vector3, boss_title: String)
 signal player_hit(dmg: float, knock_dir: Vector2)
 signal orb_collected(pos: Vector3)
 
 const MAX_ORBS := 16
 const MAX_ENEMY_PROJECTILES := 24
+const BOSS_MAX_STANCE := 100.0
+const BOSS_STANCE_BROKEN_DUR := 2.8
+const BOSS_STANCE_REGEN_RATE := 10.0
+const BOSS_STANCE_GRACE_DUR := 1.5
 const WAVE_MODIFIERS := [
 	{"id": "patrol", "name_vi": "Tuần tra chuẩn", "name_en": "Standard Patrol", "desc_vi": "Nhịp độ cân bằng", "desc_en": "Balanced pace", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#b8c2d8"},
 	{"id": "chakra_surge", "name_vi": "Bùng nổ Chakra", "name_en": "Chakra Surge", "desc_vi": "Hồi CK nhanh & Ngọc +5 CK", "desc_en": "Faster CK regen & Orb +5 CK", "ck_regen_mult": 1.4, "orb_ck_bonus": 5.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#45e6ff"},
@@ -164,6 +169,27 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 	fg.position = Vector3(0.0, 0.0, 0.01)
 	hp_root.add_child(fg)
 
+	var stance_fg: MeshInstance3D = null
+	if is_boss:
+		var sbg := MeshInstance3D.new()
+		var qsbg := QuadMesh.new(); qsbg.size = Vector2(0.95, 0.065)
+		var msbg := StandardMaterial3D.new(); msbg.albedo_color = Color(0.10, 0.08, 0.04, 0.85)
+		msbg.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; msbg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		msbg.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		qsbg.material = msbg; sbg.mesh = qsbg; sbg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sbg.position = Vector3(0.0, -0.095, 0.0)
+		hp_root.add_child(sbg)
+
+		stance_fg = MeshInstance3D.new()
+		var qsfg := QuadMesh.new(); qsfg.size = Vector2(0.89, 0.042)
+		var msfg := StandardMaterial3D.new()
+		msfg.albedo_color = Color(1.0, 0.82, 0.18)
+		msfg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		msfg.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		qsfg.material = msfg; stance_fg.mesh = qsfg; stance_fg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stance_fg.position = Vector3(0.0, -0.095, 0.01)
+		hp_root.add_child(stance_fg)
+
 	var kind := "boss" if is_boss else ("ranged" if is_ranged else "melee")
 	var landmark := city.nearest_landmark(xz.x, xz.y)
 	var boss_title := _enemy_title(is_boss, landmark, idx, kind)
@@ -181,6 +207,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 	enemies.append({
 		"node": hc,
 		"hp_bar": fg,
+		"stance_bar": stance_fg,
 		"hp_root": hp_root,
 		"tag": tag,
 		"tag_col": base_tag_col,
@@ -195,8 +222,12 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"vel": Vector3.ZERO,
 		"hp": max_hp,
 		"max_hp": max_hp,
+		"stance": BOSS_MAX_STANCE if is_boss else 0.0,
+		"max_stance": BOSS_MAX_STANCE if is_boss else 0.0,
+		"broken_t": 0.0,
+		"stance_grace_t": 0.0,
 		"is_boss": is_boss,
-		"state": "idle",       # idle, chase, windup, kunai_windup, aoe_windup, dash_charge, recover, stagger, dead
+		"state": "idle",       # idle, chase, windup, kunai_windup, aoe_windup, dash_charge, recover, stagger, stance_broken, dead
 		"state_t": 0.0,
 		"atk_cd": 0.6,
 		"special_cd": 4.2,
@@ -322,6 +353,20 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		if e["atk_cd"] > 0.0: e["atk_cd"] -= dt
 		if e["special_cd"] > 0.0: e["special_cd"] -= dt
 		if e["shuriken_cd"] > 0.0: e["shuriken_cd"] -= dt
+		if e["is_boss"]:
+			if float(e["broken_t"]) > 0.0:
+				e["broken_t"] = maxf(0.0, float(e["broken_t"]) - dt)
+				_refresh_boss_tag(e)
+				if float(e["broken_t"]) <= 0.0:
+					e["state"] = "chase"
+					e["stance_grace_t"] = BOSS_STANCE_GRACE_DUR
+					_refresh_boss_tag(e)
+			else:
+				if float(e.get("stance_grace_t", 0.0)) > 0.0:
+					e["stance_grace_t"] = maxf(0.0, float(e.get("stance_grace_t", 0.0)) - dt)
+				if e["state"] != "stagger" and float(e["stance"]) < float(e["max_stance"]):
+					e["stance"] = minf(float(e["max_stance"]), float(e["stance"]) + BOSS_STANCE_REGEN_RATE * dt)
+					_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
 
 		var pos: Vector3 = e["pos"]
 		var exz := Vector2(pos.x, pos.z)
@@ -330,7 +375,10 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		var move_dir := Vector2.ZERO
 		var spd_norm := 0.0
 
-		if e["state"] == "stagger":
+		if e["state"] == "stance_broken":
+			e["vel"] = Vector3.ZERO
+			e["hit_pending"] = false
+		elif e["state"] == "stagger":
 			e["state_t"] -= dt
 			pos += e["vel"] * dt
 			e["vel"] *= exp(-7.5 * dt)
@@ -494,12 +542,12 @@ func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> v
 	last_hit_attacker = {}
 
 func handle_parry(player_pos: Vector3) -> void:
-	apply_aoe_hit(player_pos, 3.2, 10.0, 6.0, false)
+	apply_aoe_hit(player_pos, 3.2, 10.0, 6.0, false, 38.0)
 	if not last_hit_attacker.is_empty() and not last_hit_attacker.get("dead", true):
 		var ep: Vector3 = last_hit_attacker["pos"]
 		if ep.distance_to(player_pos) > 3.2:
 			var d2 := Vector2(ep.x - player_pos.x, ep.z - player_pos.z)
-			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false)
+			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, 38.0)
 	last_hit_attacker = {}
 
 func _attach_projectile_trail(parent: MeshInstance3D, col: Color, offset: Vector3, rot: Vector3) -> void:
@@ -587,22 +635,45 @@ func _enemy_title(is_boss: bool, landmark: String, idx: int, kind: String = "mel
 	var mob := ("Ranged Ninja" if kind == "ranged" else "Rogue Ninja") if lang_code == "en" else ("Ninja Tầm Xa" if kind == "ranged" else "Ninja Lưu Vong")
 	return ("%s %s" % [prefix, landmark]) if is_boss else ("%s #%d" % [mob, idx + 1])
 
+func _set_quad_bar(bar: Variant, ratio: float) -> void:
+	if bar is MeshInstance3D and is_instance_valid(bar):
+		var r := clampf(ratio, 0.0, 1.0)
+		(bar as MeshInstance3D).scale.x = maxf(0.001, r)
+		(bar as MeshInstance3D).position.x = -(1.0 - r) * 0.445
+
+func _refresh_boss_tag(e: Dictionary) -> void:
+	if not is_instance_valid(e.get("tag")):
+		return
+	var tag: Label3D = e["tag"]
+	var bt := float(e.get("broken_t", 0.0))
+	if e["is_boss"] and bt > 0.0:
+		var lbl := ("STANCE BROKEN %.1fs" if lang_code == "en" else "PHÁ THẾ %.1fs") % bt
+		tag.text = "%s [%s]" % [e["boss_title"], lbl]
+		tag.modulate = Color(1.0, 0.88, 0.24)
+	else:
+		tag.text = e["boss_title"]
+		tag.modulate = e.get("tag_col", Color.WHITE)
+
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
 	for e in enemies:
 		var title := _enemy_title(e["is_boss"], e["landmark"], e["idx"], e.get("kind", "melee"))
 		e["boss_title"] = title
-		if is_instance_valid(e["tag"]):
-			e["tag"].text = title
+		_refresh_boss_tag(e)
 
 func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 	for e in enemies:
 		if not e["dead"] and e["is_boss"]:
 			if player_pos.distance_to(e["pos"]) <= 30.0:
-				return {"name": "%s (Lv.%d)" % [e["boss_title"], wave_level], "hp": e["hp"], "max_hp": e["max_hp"]}
+				return {
+					"name": "%s (Lv.%d)" % [e["boss_title"], wave_level],
+					"hp": e["hp"], "max_hp": e["max_hp"],
+					"stance": e.get("stance", 0.0), "max_stance": e.get("max_stance", BOSS_MAX_STANCE),
+					"broken_t": e.get("broken_t", 0.0),
+				}
 	return {}
 
-func apply_melee_hit(origin: Vector3, facing: Vector2, radius: float, damage: float, knockback: float, heavy: bool) -> int:
+func apply_melee_hit(origin: Vector3, facing: Vector2, radius: float, damage: float, knockback: float, heavy: bool, stance_dmg: float = -1.0) -> int:
 	var hits := 0
 	var f2 := facing.normalized() if facing.length_squared() > 0.001 else Vector2(0.0, -1.0)
 	for e in enemies:
@@ -614,11 +685,11 @@ func apply_melee_hit(origin: Vector3, facing: Vector2, radius: float, damage: fl
 		var d2 := Vector2(dvec.x, dvec.z)
 		var dist := d2.length()
 		if dist <= radius and (dist < 1.1 or d2.normalized().dot(f2) > -0.15):
-			_damage_enemy(e, damage, d2.normalized() if dist > 0.05 else f2, knockback, heavy)
+			_damage_enemy(e, damage, d2.normalized() if dist > 0.05 else f2, knockback, heavy, stance_dmg)
 			hits += 1
 	return hits
 
-func apply_aoe_hit(center: Vector3, radius: float, damage: float, knockback: float, heavy: bool) -> int:
+func apply_aoe_hit(center: Vector3, radius: float, damage: float, knockback: float, heavy: bool, stance_dmg: float = -1.0) -> int:
 	var hits := 0
 	for e in enemies:
 		if e["dead"]:
@@ -629,50 +700,69 @@ func apply_aoe_hit(center: Vector3, radius: float, damage: float, knockback: flo
 		var d2 := Vector2(dvec.x, dvec.z)
 		var dist := d2.length()
 		if dist <= radius:
-			_damage_enemy(e, damage, d2.normalized() if dist > 0.05 else Vector2(0.0, -1.0), knockback, heavy)
+			_damage_enemy(e, damage, d2.normalized() if dist > 0.05 else Vector2(0.0, -1.0), knockback, heavy, stance_dmg)
 			hits += 1
 	return hits
 
-func check_projectile_hit(pos: Vector3, radius: float, damage: float) -> bool:
+func check_projectile_hit(pos: Vector3, radius: float, damage: float, stance_dmg: float = 8.0) -> bool:
 	for e in enemies:
 		if e["dead"]:
 			continue
 		var ep: Vector3 = e["pos"] + Vector3(0.0, 0.95, 0.0)
 		if pos.distance_to(ep) <= radius:
 			var d2 := Vector2(ep.x - pos.x, ep.z - pos.z)
-			_damage_enemy(e, damage, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false)
+			_damage_enemy(e, damage, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, stance_dmg)
 			return true
 	return false
 
-func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy: bool) -> void:
-	e["hp"] = maxf(0.0, e["hp"] - dmg)
-	var ratio: float = e["hp"] / e["max_hp"]
-	var fg: MeshInstance3D = e["hp_bar"]
-	fg.scale.x = maxf(0.001, ratio)
-	fg.position.x = -(1.0 - ratio) * 0.445
-	e["vel"] = Vector3(dir2.x * knock, 0.0, dir2.y * knock)
+func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy: bool, stance_dmg: float = -1.0) -> void:
+	var was_broken := bool(e["is_boss"]) and float(e.get("broken_t", 0.0)) > 0.0
+	var final_dmg := dmg * 1.5 if was_broken else dmg
+	e["hp"] = maxf(0.0, e["hp"] - final_dmg)
+	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
+	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
 	e["hit_pending"] = false
 
 	var hc: HeroController = e["node"]
 	hc.trigger_smoke_burst()
-	enemy_damaged.emit(e["pos"], dmg, heavy)
+	enemy_damaged.emit(e["pos"], final_dmg, heavy or was_broken)
 
 	if e["hp"] <= 0.0:
 		e["dead"] = true
 		e["state"] = "dead"
 		e["state_t"] = 0.0
+		e["broken_t"] = 0.0
 		e["hp_root"].visible = false
-		if is_instance_valid(e["tag"]):
-			e["tag"].modulate = e.get("tag_col", Color.WHITE)
+		_refresh_boss_tag(e)
 		hc.trigger_action("Knockdown")
 		defeated_count += 1
 		spawn_orb(e["pos"])
 		enemy_defeated.emit(defeated_count, total_enemies, e["pos"], e["is_boss"])
+		return
+
+	if e["is_boss"] and not was_broken and float(e.get("stance_grace_t", 0.0)) <= 0.0:
+		var s_dmg := stance_dmg if stance_dmg >= 0.0 else (30.0 if heavy else 10.0)
+		e["stance"] = maxf(0.0, float(e["stance"]) - s_dmg)
+		_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
+		if float(e["stance"]) <= 0.0:
+			e["broken_t"] = BOSS_STANCE_BROKEN_DUR
+			e["state"] = "stance_broken"
+			e["state_t"] = BOSS_STANCE_BROKEN_DUR
+			e["vel"] = Vector3.ZERO
+			if boss_ring:
+				boss_ring.visible = false
+			_refresh_boss_tag(e)
+			hc.trigger_action("Knockdown")
+			boss_stance_broken.emit(e["pos"], e["boss_title"])
+			return
+
+	if was_broken:
+		e["state"] = "stance_broken"
+		hc.trigger_action("Hit_Stagger")
 	else:
 		e["state"] = "stagger"
 		e["state_t"] = 0.55 if heavy else 0.34
-		if is_instance_valid(e["tag"]):
-			e["tag"].modulate = e.get("tag_col", Color.WHITE)
+		_refresh_boss_tag(e)
 		hc.trigger_action("Knockdown" if heavy else "Hit_Stagger")
 
 func get_nearest_enemy_pos(from: Vector3, max_range: float = 24.0) -> Variant:

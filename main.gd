@@ -374,6 +374,20 @@ func _connect_gameplay_signals() -> void:
 			var e_lbl := ("Boss" if is_boss else "Rogue Ninja") if lang_code == "en" else ("Thủ Lĩnh" if is_boss else "Ninja Lưu Vong")
 			missions.show_toast(("Defeated %s (%d/%d)!" if lang_code == "en" else "Hạ gục %s (%d/%d)!") % [e_lbl, done, total], Color(1.0, 0.56, 0.48))
 	)
+	enemies.boss_stance_broken.connect(func(pos: Vector3, _boss_title: String):
+		hitstop_t = 0.07
+		cam_shake = maxf(cam_shake, 0.30)
+		var sb_fb := "STANCE BROKEN! x1.5 DMG" if lang_code == "en" else "PHÁ THẾ! x1.5 ST"
+		var sb_msg := pause_menu.tr_loc("TOAST_STANCE_BREAK", sb_fb) if pause_menu else sb_fb
+		if vfx:
+			vfx.spawn_shockwave(pos, Color(1.0, 0.84, 0.16), 4.8, 0.55)
+			var f_lbl := "STANCE BREAK!" if lang_code == "en" else "PHÁ THẾ!"
+			vfx.spawn_damage_num(pos + Vector3(0.0, 1.58, 0.0), f_lbl, Color(1.0, 0.88, 0.22), 1.05)
+		if missions:
+			missions.show_toast(sb_msg, Color(1.0, 0.86, 0.20))
+		if sfx:
+			sfx.play("rasengan_burst", 0.04, -3.5)
+	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
 			return
@@ -565,9 +579,11 @@ func _do_melee() -> void:
 	if sfx: sfx.play("attack", 0.08, -7.0)
 	if enemies:
 		var lv_mult := 1.0 + float(lv - 1) * 0.12
-		var dmg := (34.0 if aname == "Attack_3" else 22.0) * lv_mult
-		var kb := 9.0 if aname == "Attack_3" else 4.2
-		enemies.apply_melee_hit(char_pos, facing_dir, 2.85, dmg, kb, aname == "Attack_3")
+		var is_finisher := aname == "Attack_3"
+		var dmg := (34.0 if is_finisher else 22.0) * lv_mult
+		var kb := 9.0 if is_finisher else 4.2
+		var s_dmg := 32.0 if is_finisher else 10.0
+		enemies.apply_melee_hit(char_pos, facing_dir, 2.85, dmg, kb, is_finisher, s_dmg)
 	for cl in clones: cl["node"].trigger_action(aname)
 
 func _do_rasengan() -> void:
@@ -641,7 +657,7 @@ func _do_chidori() -> void:
 		sfx.play("rasengan_burst", 0.16, -4.0)
 	if enemies:
 		var dmg := 68.0 * (1.0 + float(lv - 1) * 0.12)
-		enemies.apply_aoe_hit(impact, 3.1, dmg, 12.0, true)
+		enemies.apply_aoe_hit(impact, 3.1, dmg, 12.0, true, 48.0)
 
 func _do_clones() -> void:
 	if skill_cds["clones"] > 0.0 or ck < 35.0:
@@ -778,7 +794,7 @@ func _process(delta: float) -> void:
 			if OS.get_environment("HERO_SHOW_HUD") != "":
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -876,7 +892,7 @@ func _update_player(dt: float) -> void:
 		if not rasengan_hit_done and enemies:
 			var impact_pos := char_pos + Vector3(dash_dir.x, 0.0, dash_dir.y) * 0.9
 			var rdmg := 58.0 * (1.0 + float(lv - 1) * 0.12)
-			if enemies.apply_aoe_hit(impact_pos, 3.2, rdmg, 14.0, true) > 0:
+			if enemies.apply_aoe_hit(impact_pos, 3.2, rdmg, 14.0, true, 42.0) > 0:
 				rasengan_hit_done = true
 				if hero: hero.trigger_smoke_burst()
 				if vfx: vfx.spawn_shockwave(impact_pos, Color(0.25, 0.85, 1.0), 4.0, 0.45)
@@ -1100,7 +1116,11 @@ func _update_hud() -> void:
 		var pos_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
 		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
 		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
-		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank)
+		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t)
+		if missions and missions.toast_label:
+			var t_top := 126.0 if (rpg_hud.boss_panel and rpg_hud.boss_panel.visible) else 52.0
+			missions.toast_label.offset_top = t_top
+			missions.toast_label.offset_bottom = t_top + 40.0
 
 func _build_character() -> void:
 	hero = HeroController.new()
@@ -1307,6 +1327,31 @@ func _capture() -> void:
 		_show_wave_mod_toast()
 		for i in 4:
 			await get_tree().process_frame
+	elif pose_env == "sprint7_stance":
+		cam_zoom = 0.68
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 55; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 118.0; ck = 94.0; score = 1880; combo_hits = 9; parry_streak = 3; parry_streak_t = 3.2
+		best_score = 1880; best_rank = "S"; best_streak = 3; best_combo = 11
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap: Dictionary = {}
+		if enemies:
+			var b_list: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list.is_empty():
+				boss_cap = b_list[0]
+				var b_xz: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 2.0, char_pos.z - 3.8), 0.0, 8.0)
+				var b_fy: float = city.get_floor_height(b_xz.x, b_xz.y, char_pos.y)
+				boss_cap["pos"] = Vector3(b_xz.x, b_fy, b_xz.y)
+				boss_cap["node"].position = boss_cap["pos"]
+				boss_cap["facing"] = Vector2(char_pos.x - b_xz.x, char_pos.z - b_xz.y).normalized()
+				facing_dir = -boss_cap["facing"]
+				boss_cap["stance"] = 20.0
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not boss_cap.is_empty():
+			enemies._damage_enemy(boss_cap, 48.0, boss_cap["facing"], 0.0, true, 48.0)
+		for i in 8:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
@@ -1348,7 +1393,7 @@ func _update_kunais(dt: float) -> void:
 		item["life"] -= dt
 		kn.position += d * 28.0 * dt
 		kn.rotate_object_local(Vector3.UP, dt * 24.0)
-		if item["life"] <= 0.0 or city.is_blocked(kn.position.x, kn.position.z, 0.15, kn.position.y) or (enemies and enemies.check_projectile_hit(kn.position, 0.95, 24.0)):
+		if item["life"] <= 0.0 or city.is_blocked(kn.position.x, kn.position.z, 0.15, kn.position.y) or (enemies and enemies.check_projectile_hit(kn.position, 0.95, 24.0, 8.0)):
 			kn.queue_free()
 			kunais.remove_at(i)
 
@@ -1402,7 +1447,7 @@ func _update_clones(dt: float) -> void:
 				if item["atk_cd"] <= 0.0:
 					item["atk_cd"] = 1.05
 					cl.trigger_action("Attack_1")
-					enemies.apply_melee_hit(cl.position, e_dir, 2.2, 12.0, 3.0, false)
+					enemies.apply_melee_hit(cl.position, e_dir, 2.2, 12.0, 3.0, false, 6.0)
 				cl.update_hero(dt, e_dir, 0.0, true, 0.0, city.is_in_water(cl.position.x, cl.position.z), false, false)
 		else:
 			var target_xz := Vector2(char_pos.x, char_pos.z) + right * float(item["lat"]) - facing_dir * 0.9

@@ -9,9 +9,13 @@ var ck_bar: ProgressBar
 var ck_label: Label
 var lv_label: Label
 var score_label: Label
+var parry_badge: PanelContainer
+var parry_label: Label
 var boss_panel: PanelContainer
 var boss_name: Label
 var boss_bar: ProgressBar
+var boss_stance_bar: ProgressBar
+var boss_stance_label: Label
 var skill_slots: Dictionary = {}   # key_id -> { "panel": PanelContainer, "cd": Label, "top": Label, ... }
 var help_panel: PanelContainer
 var help_hint: Label
@@ -66,11 +70,26 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	lv_label.text = "HOKAGE LV.1  |  EXP: 0 / 100"
 	sv.add_child(lv_label)
 
+	var score_row := HBoxContainer.new()
+	score_row.add_theme_constant_override("separation", 8)
+	sv.add_child(score_row)
+
 	score_label = Label.new()
 	score_label.add_theme_font_size_override("font_size", 11)
 	score_label.add_theme_color_override("font_color", Color(0.68, 0.94, 1.0))
 	score_label.text = "Điểm: 0  |  Kỷ lục: 0 (-)"
-	sv.add_child(score_label)
+	score_row.add_child(score_label)
+
+	parry_badge = _make_box(Color(0.24, 0.16, 0.04, 0.92), Color(1.0, 0.82, 0.25, 0.90), 6)
+	var pb_style := parry_badge.get_theme_stylebox("panel") as StyleBoxFlat
+	pb_style.content_margin_left = 7; pb_style.content_margin_right = 7
+	pb_style.content_margin_top = 1; pb_style.content_margin_bottom = 1
+	parry_badge.visible = false
+	parry_label = Label.new()
+	parry_label.add_theme_font_size_override("font_size", 10)
+	parry_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36))
+	parry_badge.add_child(parry_label)
+	score_row.add_child(parry_badge)
 
 	var hp_row := _make_stat_bar("HP", Color(0.92, 0.26, 0.28), Color(0.24, 0.08, 0.10))
 	hp_bar = hp_row["bar"]; hp_label = hp_row["lbl"]
@@ -99,11 +118,11 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 		skill_slots[sp[5]] = slot
 	_apply_static_texts()
 
-	# Top-center Boss HP Bar (shown when fighting Thủ Lĩnh Lưu Vong)
-	boss_panel = _make_box(Color(0.10, 0.05, 0.08, 0.86), Color(0.94, 0.26, 0.36, 0.85), 8)
+	# Top-center Boss HP + Stance Bar (shown when fighting Thủ Lĩnh Lưu Vong)
+	boss_panel = _make_box(Color(0.10, 0.05, 0.08, 0.88), Color(0.94, 0.26, 0.36, 0.85), 8)
 	boss_panel.anchor_left = 0.5; boss_panel.anchor_right = 0.5
-	boss_panel.offset_left = -190.0; boss_panel.offset_right = 190.0
-	boss_panel.offset_top = 56.0; boss_panel.offset_bottom = 104.0
+	boss_panel.offset_left = -200.0; boss_panel.offset_right = 200.0
+	boss_panel.offset_top = 48.0; boss_panel.offset_bottom = 114.0
 	boss_panel.visible = false
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 3)
@@ -113,22 +132,22 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	boss_name.add_theme_color_override("font_color", Color(1.0, 0.72, 0.90))
 	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(boss_name)
-	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size = Vector2(340, 14)
-	boss_bar.show_percentage = false
-	var bbg := StyleBoxFlat.new(); bbg.bg_color = Color(0.22, 0.08, 0.12); bbg.set_corner_radius_all(4)
-	var bfg := StyleBoxFlat.new(); bfg.bg_color = Color(0.88, 0.22, 0.58); bfg.set_corner_radius_all(4)
-	boss_bar.add_theme_stylebox_override("background", bbg)
-	boss_bar.add_theme_stylebox_override("fill", bfg)
+	boss_bar = _make_boss_progress(Vector2(360, 12), Color(0.88, 0.22, 0.58), Color(0.22, 0.08, 0.12))
 	bv.add_child(boss_bar)
+	boss_stance_bar = _make_boss_progress(Vector2(360, 6), Color(1.0, 0.82, 0.18), Color(0.18, 0.14, 0.06))
+	bv.add_child(boss_stance_bar)
+	boss_stance_label = Label.new()
+	boss_stance_label.add_theme_font_size_override("font_size", 10)
+	boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38))
+	boss_stance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bv.add_child(boss_stance_label)
 	hud.add_child(boss_panel)
 
 func set_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
 	_apply_static_texts()
-	if _last_stats.size() == 17:
-		var s := _last_stats
-		update_stats(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], s[16])
+	if not _last_stats.is_empty():
+		callv("update_stats", _last_stats)
 
 func _apply_static_texts() -> void:
 	var en := lang_code == "en"
@@ -162,8 +181,8 @@ func toggle_help() -> void:
 	if help_panel:
 		help_panel.visible = help_visible
 
-func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-") -> void:
-	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank]
+func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0) -> void:
+	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t]
 	var en := lang_code == "en"
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
@@ -175,6 +194,10 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 	if score_label:
 		var cb_str := ("  |  Combo x%d" % combo) if combo >= 2 else ""
 		score_label.text = ("Score: %d%s  |  Best: %d (%s)" if en else "Điểm: %d%s  |  Kỷ lục: %d (%s)") % [score, cb_str, best_score, best_rank]
+	if parry_badge and parry_label:
+		parry_badge.visible = parry_streak > 0
+		if parry_badge.visible:
+			parry_label.text = ("Parry x%d · %.1fs" if en else "Phản đòn x%d · %.1fs") % [parry_streak, maxf(0.0, parry_streak_t)]
 	if boss_panel:
 		if boss_info.is_empty():
 			boss_panel.visible = false
@@ -183,6 +206,20 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			boss_name.text = str(boss_info["name"])
 			boss_bar.max_value = float(boss_info["max_hp"])
 			boss_bar.value = float(boss_info["hp"])
+			var st_val := float(boss_info.get("stance", 0.0))
+			var st_max := maxf(1.0, float(boss_info.get("max_stance", 100.0)))
+			var broken_t := float(boss_info.get("broken_t", 0.0))
+			boss_stance_bar.max_value = st_max
+			boss_stance_bar.value = st_val
+			var bp_style := boss_panel.get_theme_stylebox("panel") as StyleBoxFlat
+			if broken_t > 0.0:
+				bp_style.border_color = Color(1.0, 0.86, 0.22, 0.95)
+				boss_stance_label.text = ("STANCE BROKEN! x1.5 DMG (%.1fs)" if en else "PHÁ THẾ! x1.5 ST (%.1fs)") % broken_t
+				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
+			else:
+				bp_style.border_color = Color(0.94, 0.26, 0.36, 0.85)
+				boss_stance_label.text = ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
+				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.48))
 	if hp_bar:
 		hp_bar.max_value = max_hp; hp_bar.value = hp
 		hp_label.text = "%d / %d" % [int(ceilf(hp)), int(max_hp)]
@@ -198,8 +235,8 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		if k == "chidori" and lv < 2:
 			cd_lbl.text = "Lv.2"
 			pan.modulate = Color(0.42, 0.45, 0.52, 0.72)
-		elif cd_val > 0.05:
-			cd_lbl.text = "%.1fs" % cd_val
+		elif cd_val > 0.01:
+			cd_lbl.text = ("%.2fs" if cd_val < 1.0 else "%.1fs") % cd_val
 			pan.modulate = Color(0.58, 0.58, 0.65, 0.85)
 		elif cost > 0 and ck < float(cost):
 			cd_lbl.text = "Low CK" if en else "Thiếu"
@@ -215,6 +252,16 @@ func set_visible_all(vis: bool) -> void:
 		bl_root.visible = vis
 	if boss_panel and not vis:
 		boss_panel.visible = false
+
+func _make_boss_progress(min_sz: Vector2, fill_c: Color, bg_c: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.custom_minimum_size = min_sz
+	b.show_percentage = false
+	var sbg := StyleBoxFlat.new(); sbg.bg_color = bg_c; sbg.set_corner_radius_all(3)
+	var sfg := StyleBoxFlat.new(); sfg.bg_color = fill_c; sfg.set_corner_radius_all(3)
+	b.add_theme_stylebox_override("background", sbg)
+	b.add_theme_stylebox_override("fill", sfg)
+	return b
 
 func _make_box(bg: Color, border: Color, rad: int) -> PanelContainer:
 	var p := PanelContainer.new()

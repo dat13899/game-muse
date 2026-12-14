@@ -27,6 +27,19 @@ func _process(delta: float) -> void:
 	if step_cd > 0.0:
 		step_cd -= delta
 
+func _exit_tree() -> void:
+	cleanup()
+
+func cleanup() -> void:
+	for p in players:
+		if is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	if is_instance_valid(bgm_player):
+		bgm_player.stop()
+		bgm_player.stream = null
+	sounds.clear()
+
 func toggle_mute() -> bool:
 	muted = not muted
 	if bgm_player:

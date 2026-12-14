@@ -150,16 +150,20 @@ func _btn(txt: String) -> Button:
 	return b
 
 func _load_strings() -> void:
-	if not FileAccess.file_exists("res://data/strings.csv"):
-		return
-	var f := FileAccess.open("res://data/strings.csv", FileAccess.READ)
-	if f == null:
-		return
-	var _hdr := f.get_csv_line()
-	while not f.eof_reached():
-		var row := f.get_csv_line()
-		if row.size() >= 3 and row[0] != "":
-			loc_table[row[0]] = {"vi": row[1], "en": row[2]}
+	if FileAccess.file_exists("res://data/strings.csv"):
+		var f := FileAccess.open("res://data/strings.csv", FileAccess.READ)
+		if f:
+			var _hdr := f.get_csv_line()
+			while not f.eof_reached():
+				var row := f.get_csv_line()
+				if row.size() >= 3 and row[0] != "":
+					loc_table[row[0]] = {"vi": row[1], "en": row[2]}
+			return
+	var vi_tr := load("res://data/strings.vi.translation") as Translation
+	var en_tr := load("res://data/strings.en.translation") as Translation
+	if vi_tr:
+		for k in vi_tr.get_message_list():
+			loc_table[str(k)] = {"vi": str(vi_tr.get_message(k)), "en": str(en_tr.get_message(k)) if en_tr else str(k)}
 
 func tr_loc(key: String, fallback: String) -> String:
 	if loc_table.has(key):

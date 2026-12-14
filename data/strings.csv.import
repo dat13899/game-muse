@@ -13,5 +13,5 @@ dest_files=["res://data/strings.vi.translation", "res://data/strings.en.translat
 
 [params]
 
-compress=true
+compress=false
 delimiter=0

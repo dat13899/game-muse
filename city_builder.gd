@@ -555,10 +555,11 @@ func _build_buildings(parent: Node3D, buildings: Array) -> void:
 func _build_trees(parent: Node3D, trees: Array) -> void:
 	if trees.is_empty():
 		return
-	var img_bark := Image.load_from_file(ProjectSettings.globalize_path("res://textures/bark_clean.png"))
-	img_bark.srgb_to_linear(); img_bark.generate_mipmaps()
+	var bark_tex := load("res://textures/bark_clean.png") as Texture2D
 	var mat_bark := StandardMaterial3D.new()
-	mat_bark.albedo_texture = ImageTexture.create_from_image(img_bark); mat_bark.roughness = 0.94
+	if bark_tex:
+		mat_bark.albedo_texture = bark_tex
+	mat_bark.roughness = 0.94
 
 	var cy := CylinderMesh.new()
 	cy.top_radius = 0.14; cy.bottom_radius = 0.22; cy.height = 1.0; cy.radial_segments = 6

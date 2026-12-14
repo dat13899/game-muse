@@ -279,5 +279,47 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, "Chuỗi Parry: x4" in m.format_records_summary("pause") and "Combo cao nhất: x11" in m.format_records_summary("start"), "VI Summary missing Best Streak / Best Combo"): return
 	m.sfx.play_parry_streak(3)
 
+	# 14. Sprint 7: Boss Stance Break, Parry Streak HUD badge, Seal 0.32s HUD CD & non-overlapping Toast
+	m.enemies.respawn_wave(1)
+	var b_list7: Array = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+	if not Helpers.check(self, not b_list7.is_empty(), "Sprint 7 boss missing"): return
+	var b7: Dictionary = b_list7[0]
+	b7["hp"] = 400.0; b7["max_hp"] = 400.0
+	m.char_pos = b7["pos"] + Vector3(0.0, 0.0, 1.5)
+	m.facing_dir = Vector2(0.0, -1.0)
+	m.lv = 3; m.ck = 130.0; m.skill_cds["chidori"] = 0.0; m.skill_cds["kunai"] = 0.0
+	m.kunais.clear()
+	m._do_kunai()
+	m._update_hud()
+	if not Helpers.check_near(self, float(m.skill_cds["kunai"]), 0.32, 0.001, "Lv.3 _do_kunai should use 0.32s cooldown"): return
+	if not Helpers.check(self, m.rpg_hud.skill_slots["kunai"]["cd"].text == "0.32s", "Kunai skill slot should display 0.32s"): return
+	m.kunais.clear()
+
+	# Deplete Boss Stance via Perfect Parry (38) + Chidori (48) + Attack_3 (32) -> 118 >= 100
+	m.enemies.last_hit_attacker = b7
+	m.enemies.handle_parry(m.char_pos) # -38 stance (62 left)
+	m.char_pos = b7["pos"] + Vector3(0.0, 0.0, 1.8)
+	m._do_chidori() # -48 stance (14 left)
+	m.combo_step = 2 # Attack_3 finisher (-32 stance -> 0 -> STANCE BROKEN!)
+	m.char_pos = b7["pos"] + Vector3(0.0, 0.0, 1.5)
+	m.pause_menu.set_language("vi")
+	m._do_melee()
+	if not Helpers.check(self, b7["state"] == "stance_broken" and float(b7["broken_t"]) > 2.5, "Boss should be STANCE BROKEN after Parry+Chidori+Finisher"): return
+	if not Helpers.check(self, "PHÁ THẾ! x1.5 ST" in m.missions.toast_label.text, "VI Stance Break toast missing"): return
+	m.parry_streak = 2; m.parry_streak_t = 3.1
+	m._update_hud()
+	if not Helpers.check(self, m.rpg_hud.boss_panel.visible and m.rpg_hud.boss_stance_bar.visible, "Boss Stance HUD bar should be visible"): return
+	if not Helpers.check(self, "PHÁ THẾ! x1.5 ST" in m.rpg_hud.boss_stance_label.text, "Boss HUD VI Stance Broken label missing"): return
+	if not Helpers.check(self, m.missions.toast_label.offset_top >= 120.0, "Toast label should shift below Boss HUD to prevent overlap"): return
+	if not Helpers.check(self, m.rpg_hud.parry_badge.visible and "Phản đòn x2" in m.rpg_hud.parry_label.text, "VI Parry Streak HUD pill missing"): return
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, "STANCE BROKEN! x1.5 DMG" in m.rpg_hud.boss_stance_label.text, "Boss HUD EN Stance Broken label missing"): return
+	if not Helpers.check(self, "Parry x2" in m.rpg_hud.parry_label.text, "EN Parry Streak HUD pill missing"): return
+
+	var hp_pre_x15: float = float(b7["hp"])
+	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, false, 10.0)
+	if not Helpers.check_near(self, hp_pre_x15 - float(b7["hp"]), 30.0, 0.01, "Broken boss should take 1.5x melee damage"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
-	quit(0)
+	await Helpers.quit_clean(self, m, 0)

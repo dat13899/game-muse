@@ -37,3 +37,6 @@ MOD_TRIAL_NAME,Thử thách Hokage,Hokage Trial
 MOD_TRIAL_DESC,Địch nhanh hơn & x1.5 điểm,Faster enemies & 1.5x score
 TOAST_WAVE_MOD,Đợt %d: %s — %s,Wave %d: %s — %s
 TOAST_HOKAGE_SEAL,Ấn Ký Hokage (Lv.3+): -20% hồi Kunai/TP & +0.04s Parry!,Hokage Seal (Lv.3+): -20% Kunai CD & +0.04s Parry!
+TOAST_STANCE_BREAK,PHÁ THẾ! x1.5 ST,STANCE BROKEN! x1.5 DMG
+HUD_STANCE_BROKEN,PHÁ THẾ! x1.5 ST (%.1fs),STANCE BROKEN! x1.5 DMG (%.1fs)
+HUD_PARRY_STREAK,Phản đòn x%d · %.1fs,Parry x%d · %.1fs

@@ -1,14 +1,17 @@
 extends SceneTree
 ## 300-frame soak + performance stability + localization check.
 
+const Helpers = preload("res://tests/helpers/test_helpers.gd")
+
 func _init() -> void:
+	create_timer(25.0).timeout.connect(func(): push_error("SOAK_TIMEOUT"); quit(1))
 	var m: Node = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	call_deferred("_soak", m)
 
 func _soak(m: Node) -> void:
 	await process_frame
-	assert(m.pause_menu.loc_table.has("MENU_START"), "strings.csv not loaded")
+	if not Helpers.check(self, m.pause_menu.loc_table.has("MENU_START"), "strings.csv not loaded"): return
 	var mem0 := OS.get_static_memory_usage()
 	var t0 := Time.get_ticks_usec()
 	for i in 300:
@@ -22,6 +25,6 @@ func _soak(m: Node) -> void:
 	var dt_s := float(Time.get_ticks_usec() - t0) / 1e6
 	var mem1 := OS.get_static_memory_usage()
 	var delta_mb := float(mem1 - mem0) / (1024.0 * 1024.0)
-	assert(delta_mb < 16.0, "Memory grew too much during soak: %.2f MB" % delta_mb)
+	if not Helpers.check(self, delta_mb < 16.0, "Memory grew too much during soak: %.2f MB" % delta_mb): return
 	print("SOAK_PASSED frames=300 dur=%.2fs mem_delta_mb=%.2f" % [dt_s, delta_mb])
-	quit(0)
+	await Helpers.quit_clean(self, m, 0)

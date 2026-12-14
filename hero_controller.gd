@@ -157,12 +157,13 @@ func _load_glb_character() -> void:
 	var path := "res://models/hero.glb"
 
 	var scene_root: Node = null
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	var err := doc.append_from_file(ProjectSettings.globalize_path(path), state)
-	if err == OK:
-		scene_root = doc.generate_scene(state)
-	elif ResourceLoader.exists(path):
+	var gpath := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(gpath):
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_file(gpath, state) == OK:
+			scene_root = doc.generate_scene(state)
+	if scene_root == null and ResourceLoader.exists(path):
 		var packed := load(path) as PackedScene
 		if packed:
 			scene_root = packed.instantiate()
