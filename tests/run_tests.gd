@@ -3327,5 +3327,31 @@ func _run_suite(m: Node) -> void:
 	var b71_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b71_after_f5.get("stance_grace_t", 0.0)) == 0.0, "E2E Sprint 71 KEY_F5 must reset stance_grace_t"): return
 
+	# 75. Sprint 72: 3D Overhead Boss Stance Bar Grace Tint & KEY_F5 cleanup
+	var b72_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b72_e2e["hp"] = 500.0; b72_e2e["max_hp"] = 500.0; b72_e2e["stance"] = 20.0; b72_e2e["stance_grace_t"] = 0.0
+	m.char_pos = (b72_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 3.2)
+	m.enemies._damage_enemy(b72_e2e, 10.0, Vector2(0.0, -1.0), 0.0, true, 30.0)
+	m.hitstop_t = 0.0
+	b72_e2e["broken_t"] = 0.005
+	for _f72 in 4:
+		await process_frame
+	var b72_smat := b72_e2e.get("stance_mat") as StandardMaterial3D
+	var b72_tag := b72_e2e.get("tag") as Label3D
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, b72_smat != null and b72_smat.albedo_color.is_equal_approx(Color(0.75, 0.80, 0.88)) and b72_tag != null and "[GRACE]" in b72_tag.text, "E2E Sprint 72 EN 3D stance_mat must turn silver and tag show [GRACE] after recovery"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, b72_tag != null and "[MIỄN NHIỄM]" in b72_tag.text, "E2E Sprint 72 VI 3D tag must show [MIỄN NHIỄM] after recovery"): return
+	b72_e2e["stance_grace_t"] = 0.0
+	await process_frame
+	if not Helpers.check(self, b72_smat.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("MIỄN NHIỄM" in b72_tag.text), "E2E Sprint 72 grace expiry must restore gold 3D stance_mat"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b72_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var b72_smat_f5 := b72_after_f5.get("stance_mat") as StandardMaterial3D
+	if not Helpers.check(self, b72_smat_f5 != null and b72_smat_f5.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 72 KEY_F5 must restore gold 3D stance_mat"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

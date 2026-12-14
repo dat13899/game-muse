@@ -2263,6 +2263,24 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, not ("GRACE" in m.rpg_hud.boss_stance_label.text) and b71_fill != null and b71_fill.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "Sprint 71 grace expiry must restore yellow stance bar and normal label"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 72: 3D Overhead Boss Stance Bar Grace Tint (silver stance_mat + [GRACE]/[MIỄN NHIỄM] tag + Phase 2 + restore)
+	var b72: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	var smat72 := b72.get("stance_mat") as StandardMaterial3D
+	var tag72 := b72.get("tag") as Label3D
+	if not Helpers.check(self, smat72 != null and tag72 != null, "Sprint 72 Boss must have 3D stance_mat and tag"): return
+	b72["broken_t"] = 0.0; b72["stance_grace_t"] = 1.2; b72["phase2"] = false
+	m.enemies.set_language("en")
+	if not Helpers.check(self, smat72.albedo_color.is_equal_approx(Color(0.75, 0.80, 0.88)) and "[GRACE]" in tag72.text, "Sprint 72 EN 3D stance_mat must turn silver and tag show [GRACE]"): return
+	m.enemies.set_language("vi")
+	if not Helpers.check(self, "[MIỄN NHIỄM]" in tag72.text, "Sprint 72 VI 3D tag must show [MIỄN NHIỄM]"): return
+	b72["phase2"] = true
+	m.enemies.set_language("en")
+	if not Helpers.check(self, "[PHASE 2 · GRACE]" in tag72.text, "Sprint 72 Phase 2 + grace 3D tag must show [PHASE 2 · GRACE]"): return
+	b72["stance_grace_t"] = 0.0; b72["phase2"] = false
+	m.enemies._refresh_boss_tag(b72)
+	if not Helpers.check(self, smat72.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("GRACE" in tag72.text), "Sprint 72 grace expiry must restore gold 3D stance_mat and normal tag"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

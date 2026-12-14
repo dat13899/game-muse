@@ -66,6 +66,10 @@ func setup(p_city: CityBuilder, p_root: Node3D) -> void:
 func respawn_wave(next_wave: int = -1) -> void:
 	wave_level = next_wave if next_wave > 0 else (wave_level + 1)
 	for e in enemies:
+		var smat: Variant = e.get("stance_mat")
+		if smat is StandardMaterial3D:
+			(smat as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.18)
+		e["stance_mat"] = null
 		if is_instance_valid(e["node"]):
 			e["node"].queue_free()
 	enemies.clear()
@@ -91,6 +95,12 @@ func cleanup() -> void:
 	boss_ring = null
 	boss_aura = null
 	_boss_ring_mat = null
+	for e in enemies:
+		var smat: Variant = e.get("stance_mat")
+		if smat is StandardMaterial3D:
+			(smat as StandardMaterial3D).albedo_color = Color(1.0, 0.82, 0.18)
+		e["stance_mat"] = null
+		e["stance_bar"] = null
 	for kt in _kunai_telegraphs:
 		var kn: Variant = kt.get("node")
 		if is_instance_valid(kn):
@@ -230,6 +240,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 	hp_root.add_child(fg)
 
 	var stance_fg: MeshInstance3D = null
+	var stance_mat: StandardMaterial3D = null
 	if is_boss:
 		var sbg := MeshInstance3D.new()
 		var qsbg := QuadMesh.new(); qsbg.size = Vector2(0.95, 0.065)
@@ -242,11 +253,11 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 
 		stance_fg = MeshInstance3D.new()
 		var qsfg := QuadMesh.new(); qsfg.size = Vector2(0.89, 0.042)
-		var msfg := StandardMaterial3D.new()
-		msfg.albedo_color = Color(1.0, 0.82, 0.18)
-		msfg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		msfg.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		qsfg.material = msfg; stance_fg.mesh = qsfg; stance_fg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stance_mat = StandardMaterial3D.new()
+		stance_mat.albedo_color = Color(1.0, 0.82, 0.18)
+		stance_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		stance_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		qsfg.material = stance_mat; stance_fg.mesh = qsfg; stance_fg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stance_fg.position = Vector3(0.0, -0.095, 0.01)
 		hp_root.add_child(stance_fg)
 
@@ -268,6 +279,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"node": hc,
 		"hp_bar": fg,
 		"stance_bar": stance_fg,
+		"stance_mat": stance_mat,
 		"hp_root": hp_root,
 		"tag": tag,
 		"tag_col": base_tag_col,
@@ -433,6 +445,11 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 			else:
 				if float(e.get("stance_grace_t", 0.0)) > 0.0:
 					e["stance_grace_t"] = maxf(0.0, float(e.get("stance_grace_t", 0.0)) - dt)
+					_refresh_boss_tag(e)
+				else:
+					var smat_chk: Variant = e.get("stance_mat")
+					if smat_chk is StandardMaterial3D and not (smat_chk as StandardMaterial3D).albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)):
+						_refresh_boss_tag(e)
 				if e["state"] != "stagger" and float(e["stance"]) < float(e["max_stance"]):
 					e["stance"] = minf(float(e["max_stance"]), float(e["stance"]) + BOSS_STANCE_REGEN_RATE * dt)
 					_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
@@ -910,10 +927,24 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 		return
 	var tag: Label3D = e["tag"]
 	var bt := float(e.get("broken_t", 0.0))
+	var gt := float(e.get("stance_grace_t", 0.0))
+	var in_grace: bool = bool(e["is_boss"]) and bt <= 0.0 and gt > 0.0
+	var smat: Variant = e.get("stance_mat")
+	if smat is StandardMaterial3D:
+		(smat as StandardMaterial3D).albedo_color = Color(0.75, 0.80, 0.88) if in_grace else Color(1.0, 0.82, 0.18)
 	if e["is_boss"] and bt > 0.0:
 		var lbl := ("STANCE BROKEN %.1fs" if lang_code == "en" else "PHÁ THẾ %.1fs") % bt
 		tag.text = "%s [%s]" % [e["boss_title"], lbl]
 		tag.modulate = Color(1.0, 0.88, 0.24)
+	elif in_grace:
+		var grace_lbl := "GRACE" if lang_code == "en" else "MIỄN NHIỄM"
+		if bool(e.get("phase2", false)):
+			var p2_lbl := "PHASE 2" if lang_code == "en" else "PHA 2"
+			tag.text = "%s [%s · %s]" % [e["boss_title"], p2_lbl, grace_lbl]
+			tag.modulate = Color(1.0, 0.42, 0.22)
+		else:
+			tag.text = "%s [%s]" % [e["boss_title"], grace_lbl]
+			tag.modulate = Color(0.82, 0.88, 0.96)
 	elif e["is_boss"] and bool(e.get("phase2", false)):
 		tag.text = "%s [%s]" % [e["boss_title"], "PHASE 2" if lang_code == "en" else "PHA 2"]
 		tag.modulate = Color(1.0, 0.42, 0.22)
