@@ -3558,5 +3558,22 @@ func _run_suite(m: Node) -> void:
 	var bs_fill81_after := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	if not Helpers.check(self, float(b81_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b81_after_f5.get("phase2", false)) and smat81_after != null and smat81_after.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and bs_fill81_after != null and bs_fill81_after.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("MAX LOCK" in m.rpg_hud.boss_stance_label.text) and not ("KHÓA TỐI ĐA" in m.rpg_hud.boss_stance_label.text), "E2E Sprint 81 KEY_F5 must reset stance_regen_delay, phase2, gold tint, and clear MAX LOCK"): return
 
+	# 85. Sprint 82: Boss Phase 2 Max-Lock Break Bonus E2E & KEY_F5 cleanup
+	var b82_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b82_e2e["hp"] = 220.0; b82_e2e["max_hp"] = 500.0; b82_e2e["phase2"] = true
+	b82_e2e["stance"] = 25.0; b82_e2e["broken_t"] = 0.0; b82_e2e["stance_grace_t"] = 0.0; b82_e2e["stance_flash_t"] = 0.0; b82_e2e["stance_regen_delay"] = 1.9; b82_e2e["state"] = "chase"
+	m.pause_menu.set_language("en")
+	m.enemies._damage_enemy(b82_e2e, 20.0, b82_e2e["facing"], 0.0, true, 30.0)
+	var bt82_e2e := float(b82_e2e.get("broken_t", 0.0))
+	await process_frame
+	var has_deep_lbl: bool = m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text" and is_instance_valid(fx.get("node")) and (fx["node"] as Label3D).text == "DEEP BREAK! +0.6s")
+	if not Helpers.check(self, is_equal_approx(bt82_e2e, 3.4) and has_deep_lbl, "E2E Sprint 82 MAX LOCK stance break must yield broken_t == 3.4s and DEEP BREAK! +0.6s floating text"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b82_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b82_after_f5.get("broken_t", 0.0)) == 0.0 and float(b82_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b82_after_f5.get("phase2", false)), "E2E Sprint 82 KEY_F5 must reset broken_t, stance_regen_delay, and phase2"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

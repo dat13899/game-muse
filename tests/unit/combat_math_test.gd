@@ -2489,6 +2489,24 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, smat81.albedo_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and bs_fill81.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)) and not ("MAX LOCK" in tag81.text) and "ENRAGE · STALLED (1.7s) · " in m.rpg_hud.boss_stance_label.text, "Sprint 81 < 1.8s must restore standard gold and STALLED"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 82: Boss Phase 2 Max-Lock Break Bonus (MAX LOCK -> broken_t = 3.4s + boss_deep_break; normal -> 2.8s)
+	var db82: Array = []
+	var cb82 := func(p: Vector3): db82.append(p)
+	m.enemies.boss_deep_break.connect(cb82)
+	var b82: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b82["hp"] = 220.0; b82["max_hp"] = 500.0; b82["phase2"] = true
+	b82["stance"] = 25.0; b82["broken_t"] = 0.0; b82["stance_grace_t"] = 0.0; b82["stance_flash_t"] = 0.0; b82["stance_regen_delay"] = 1.9; b82["state"] = "chase"
+	m.enemies._damage_enemy(b82, 20.0, b82["facing"], 0.0, true, 30.0)
+	if not Helpers.check(self, is_equal_approx(float(b82.get("broken_t", 0.0)), 3.4) and float(b82.get("stance_regen_delay", 0.0)) == 0.0 and db82.size() == 1, "Sprint 82 MAX LOCK stance break must set broken_t=3.4s, reset stance_regen_delay, and emit boss_deep_break"): return
+	m.enemies.respawn_wave(1)
+	var b82_norm: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b82_norm["hp"] = 220.0; b82_norm["max_hp"] = 500.0; b82_norm["phase2"] = true
+	b82_norm["stance"] = 25.0; b82_norm["broken_t"] = 0.0; b82_norm["stance_grace_t"] = 0.0; b82_norm["stance_flash_t"] = 0.0; b82_norm["stance_regen_delay"] = 1.0; b82_norm["state"] = "chase"
+	m.enemies._damage_enemy(b82_norm, 20.0, b82_norm["facing"], 0.0, true, 30.0)
+	m.enemies.boss_deep_break.disconnect(cb82)
+	if not Helpers.check(self, is_equal_approx(float(b82_norm.get("broken_t", 0.0)), 2.8) and db82.size() == 1, "Sprint 82 normal stance break must keep broken_t=2.8s without boss_deep_break"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

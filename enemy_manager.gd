@@ -13,6 +13,7 @@ signal stance_finisher_landed(pos: Vector3, dmg: float)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal boss_regen_interrupted(pos: Vector3)
 signal boss_stance_locked(pos: Vector3)
+signal boss_deep_break(pos: Vector3)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
 signal projectile_deflected(pos: Vector3, count: int)
 signal player_hit(dmg: float, knock_dir: Vector2)
@@ -22,6 +23,7 @@ const MAX_ORBS := 16
 const MAX_ENEMY_PROJECTILES := 24
 const BOSS_MAX_STANCE := 100.0
 const BOSS_STANCE_BROKEN_DUR := 2.8
+const BOSS_DEEP_BREAK_BONUS := 0.6
 const BOSS_STANCE_REGEN_RATE := 10.0
 const BOSS_STANCE_REGEN_P2_MULT := 1.35
 const BOSS_STANCE_REGEN_DELAY := 1.2
@@ -1154,6 +1156,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
 	e["hit_pending"] = false
 	var regen_interrupted := is_p2_stance_regen_active(e)
+	var was_max_locked := is_p2_stance_max_locked(e)
 	if e["is_boss"]:
 		e["stance_regen_delay"] = maxf(float(e.get("stance_regen_delay", 0.0)), BOSS_STANCE_REGEN_DELAY)
 	_hide_kunai_telegraph(e)
@@ -1203,16 +1206,20 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		if regen_interrupted:
 			boss_regen_interrupted.emit(e["pos"])
 		if float(e["stance"]) <= 0.0:
-			e["broken_t"] = BOSS_STANCE_BROKEN_DUR
+			var break_dur := BOSS_STANCE_BROKEN_DUR + (BOSS_DEEP_BREAK_BONUS if was_max_locked else 0.0)
+			e["broken_t"] = break_dur
+			e["stance_regen_delay"] = 0.0
 			e["finisher_ready"] = true
 			e["state"] = "stance_broken"
-			e["state_t"] = BOSS_STANCE_BROKEN_DUR
+			e["state_t"] = break_dur
 			e["vel"] = Vector3.ZERO
 			if boss_ring:
 				boss_ring.visible = false
 			_refresh_boss_tag(e)
 			hc.trigger_action("Knockdown")
 			boss_stance_broken.emit(e["pos"], e["boss_title"])
+			if was_max_locked:
+				boss_deep_break.emit(e["pos"])
 			return
 	if parry_ext:
 		_extend_p2_parry_stance_delay(e)
