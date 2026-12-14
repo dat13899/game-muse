@@ -150,6 +150,7 @@ var hud_layer: CanvasLayer
 var fps_label: Label
 var hud_visible: bool = true
 var photo_frozen: bool = false
+var photo_grid: bool = false
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -244,6 +245,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_grid(false)
 		set_photo_frozen(false, false)
 		cam_roll_deg = 0.0
 		cam_fov_deg = CAM_DEFAULT_FOV
@@ -254,6 +256,21 @@ func set_hud_visible(on: bool) -> void:
 		rpg_hud.set_visible_all(on)
 	if missions:
 		missions.set_hud_visible(on)
+
+func set_photo_grid(on: bool) -> void:
+	if on and hud_visible:
+		return
+	photo_grid = on
+	if missions:
+		if on:
+			_sync_photo_lens()
+		missions.set_photo_grid_visible(on)
+
+func _sync_photo_lens() -> void:
+	if not missions:
+		return
+	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen)
 
 func set_photo_frozen(frozen: bool, with_toast := true) -> void:
 	if frozen and hud_visible:
@@ -267,6 +284,8 @@ func set_photo_frozen(frozen: bool, with_toast := true) -> void:
 		var cn: Variant = cl.get("node")
 		if is_instance_valid(cn):
 			(cn as HeroController).set_frozen(frozen)
+	if photo_grid:
+		_sync_photo_lens()
 	if with_toast and missions:
 		var key_name := "TOAST_PHOTO_FROZEN" if frozen else "TOAST_PHOTO_UNFROZEN"
 		var fb := ("Photo Mode: Action Frozen" if lang_code == "en" else "Chế độ ảnh: Đã đóng băng") if frozen else ("Photo Mode: Action Resumed" if lang_code == "en" else "Chế độ ảnh: Tiếp tục chuyển động")
@@ -288,9 +307,14 @@ func take_user_screenshot(custom_path: String = "") -> String:
 	var out_path := custom_path if custom_path != "" else build_screenshot_path(int(Time.get_unix_time_from_system() * 1000.0))
 	var abs_path := ProjectSettings.globalize_path(out_path)
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+	var restore_grid := photo_grid and missions != null
+	if restore_grid:
+		missions.set_photo_grid_visible(false)
 	var vp := get_viewport()
 	var tex: ViewportTexture = vp.get_texture() if vp != null else null
 	var img: Image = tex.get_image() if tex != null else null
+	if restore_grid:
+		missions.set_photo_grid_visible(true)
 	if img != null and not img.is_empty():
 		img.save_png(out_path)
 	if sfx:
@@ -878,6 +902,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_grid(false)
 		set_photo_frozen(false, false)
 		if sfx:
 			sfx.set_menu_ducked(true)
@@ -1337,11 +1362,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_P and not get_tree().paused:
 			if not hud_visible:
 				set_photo_frozen(not photo_frozen)
+		elif event.keycode == KEY_T and not hud_visible and not get_tree().paused:
+			set_photo_grid(not photo_grid)
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
+			if photo_grid:
+				_sync_photo_lens()
 		elif event.keycode == KEY_F12:
 			take_user_screenshot()
 		elif event.keycode == KEY_M and sfx:
@@ -1472,6 +1501,8 @@ func _process(delta: float) -> void:
 			if cam:
 				missions.update_compass(cam)
 		_update_camera(dt)
+		if photo_grid:
+			_sync_photo_lens()
 		return
 	if hitstop_t > 0.0:
 		hitstop_t -= dt
@@ -1513,6 +1544,8 @@ func _process(delta: float) -> void:
 	_update_photo_camera_adjust(dt)
 	_update_camera(dt)
 	_update_hud()
+	if photo_grid:
+		_sync_photo_lens()
 
 func _update_photo_camera_adjust(dt: float) -> void:
 	if hud_visible or get_tree().paused:
@@ -3322,6 +3355,39 @@ func _capture() -> void:
 			await get_tree().process_frame
 		set_hud_visible(false)
 		set_photo_frozen(true, false)
+		for _w2 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint49_photo_grid":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.24
+		cam_zoom = PHOTO_ZOOM_MIN
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.34
+		cam_yaw_smooth = 0.34
+		cam_roll_deg = 14.0
+		cam_fov_deg = 38.0
+		cam.fov = cam_fov_deg
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c49 := cos(cam_pitch) * cam_dist_smooth
+		var v_c49 := sin(cam_pitch) * cam_dist_smooth
+		cam.near = 0.25
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c49, v_c49, cos(cam_yaw) * h_c49)
+		cam_look_pos = char_pos + Vector3(0.0, 1.05, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(cam_roll_deg))
+		if hero:
+			hero.set_rasengan_visible(true)
+			hero.trigger_action("Rasengan")
+			hero.update_hero(0.05, facing_dir, 0.85, true)
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.8, 0.0), Color(0.28, 0.85, 1.0), 2.8, 0.85)
+		for _w in 8:
+			await get_tree().process_frame
+		set_hud_visible(false)
+		set_photo_frozen(true, false)
+		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
 	else:

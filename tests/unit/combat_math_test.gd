@@ -1674,6 +1674,31 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "Sprint 48 set_hud_visible(true) must reset cam_fov_deg and cam.fov to CAM_DEFAULT_FOV"): return
 
+	# Sprint 49: Photo Mode Rule-of-Thirds Grid & Lens Readout [T]
+	if not Helpers.check(self, m.missions.photo_overlay != null and m.missions.photo_overlay.mouse_filter == Control.MOUSE_FILTER_IGNORE and not m.missions.photo_overlay.visible, "Sprint 49 photo_overlay must exist with MOUSE_FILTER_IGNORE and hidden initially"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[T] Grid" in m.rpg_hud.help_label.text, "Sprint 49 [F1] EN help must include [T] Grid"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[T] Lưới" in m.rpg_hud.help_label.text, "Sprint 49 [F1] VI help must include [T] Lưới"): return
+	m.set_hud_visible(true)
+	m.set_photo_grid(true)
+	if not Helpers.check(self, not m.photo_grid and not m.missions.photo_overlay.visible, "Sprint 49 set_photo_grid(true) must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.cam_fov_deg = 38.0
+	m.cam_roll_deg = 16.0
+	m.cam_zoom = m.PHOTO_ZOOM_MIN
+	m.set_photo_frozen(true, false)
+	m.set_photo_grid(true)
+	if not Helpers.check(self, m.photo_grid and m.missions.photo_overlay.visible, "Sprint 49 set_photo_grid(true) in Photo Mode must show photo_overlay"): return
+	var lt49: String = m.missions.photo_overlay.lens_text
+	if not Helpers.check(self, "FOV 38°" in lt49 and "Roll +16°" in lt49 and "3.5m" in lt49 and "[P] Frozen" in lt49, "Sprint 49 lens_text format mismatch: " + lt49): return
+	m.take_user_screenshot(tmp_shot)
+	if FileAccess.file_exists(tmp_shot):
+		DirAccess.remove_absolute(abs_tmp_shot)
+	if not Helpers.check(self, m.photo_grid and m.missions.photo_overlay.visible, "Sprint 49 take_user_screenshot must restore photo_overlay visibility"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, not m.photo_grid and not m.missions.photo_overlay.visible, "Sprint 49 set_hud_visible(true) must turn off photo_grid"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

@@ -2397,5 +2397,35 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam.fov, m.CAM_DEFAULT_FOV), "E2E Sprint 48 KEY_F5 must restore HUD and reset cam_fov_deg and cam.fov"): return
 
+	# 44. Sprint 49: Photo Mode Rule-of-Thirds Grid & Lens Readout [T] E2E
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_grid and not m.missions.photo_overlay.visible, "E2E Sprint 49 KEY_T while HUD visible must keep photo_grid false"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	var lt_e2e: String = m.missions.photo_overlay.lens_text
+	if not Helpers.check(self, m.photo_grid and m.missions.photo_overlay.visible and "FOV" in lt_e2e and "Roll" in lt_e2e and "m" in lt_e2e, "E2E Sprint 49 KEY_H + KEY_T must enable photo_grid and lens_text"): return
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	if not Helpers.check(self, "[P] Frozen" in m.missions.photo_overlay.lens_text, "E2E Sprint 49 KEY_P must append [P] Frozen to lens_text"): return
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_grid and not m.missions.photo_overlay.visible, "E2E Sprint 49 second KEY_T must hide photo_overlay"): return
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_grid and not m.missions.photo_overlay.visible, "E2E Sprint 49 KEY_H restoring HUD must disable photo_grid"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_grid and not m.missions.photo_overlay.visible, "E2E Sprint 49 KEY_F5 must restore HUD and disable photo_grid"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
