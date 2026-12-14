@@ -761,5 +761,66 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	m.drone_dist = 76.8
 
+	# 22. Sprint 15: KEY_N Minimap Zoom, KEY_G / Shift+G Waypoint Beacon (Play & Drone) & Low-HP Ichiraku Aid E2E
+	m.cam_mode = 0
+	m.missions.set_minimap_zoom(210.0)
+	m.missions.clear_waypoint()
+	await process_frame
+	m.pause_menu.set_language("en")
+	var rel_210: Vector2 = mc.world_to_minimap(m.missions.player_xz + Vector2(180.0, 0.0))["rel"]
+	send_key_state.call(KEY_N, true)
+	await process_frame
+	var rel_420: Vector2 = mc.world_to_minimap(m.missions.player_xz + Vector2(180.0, 0.0))["rel"]
+	if not Helpers.check_near(self, m.missions.get_minimap_radius(), 420.0, 0.01, "E2E KEY_N #1 should toggle minimap zoom to 420m"): return
+	if not Helpers.check(self, rel_420.is_equal_approx(rel_210 * 0.5) and "420m" in m.missions.toast_label.text, "E2E 420m zoom should halve projection scale and show toast"): return
+	send_key_state.call(KEY_N, true)
+	await process_frame
+	if not Helpers.check_near(self, m.missions.get_minimap_radius(), 210.0, 0.01, "E2E KEY_N #2 should toggle minimap zoom back to 210m"): return
+
+	# Play mode KEY_G place -> repeat near (<12m) clear
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and is_instance_valid(m.missions.waypoint_node) and mc.has_waypoint, "E2E KEY_G in Play mode should place Cyan Waypoint"): return
+	if not Helpers.check(self, Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(m.char_pos.x, m.char_pos.z)) < 0.5, "Play mode Waypoint must match char_pos XZ"): return
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_node == null and not mc.has_waypoint, "E2E KEY_G near existing waypoint (<12m) must clear it"): return
+
+	# Drone mode KEY_G place (bounds clamped) + Shift+G clear + KEY_F5 cleanup
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+	m.drone_target = Vector3(bnd + 40.0, 12.0, -bnd - 40.0)
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and absf(m.missions.waypoint_pos.x - bnd) < 0.01 and absf(m.missions.waypoint_pos.z + bnd) < 0.01, "E2E KEY_G in Drone mode must place and clamp waypoint to city bounds"): return
+	var shift_g := InputEventKey.new()
+	shift_g.keycode = KEY_G; shift_g.shift_pressed = true; shift_g.pressed = true
+	root.push_input(shift_g)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_node == null, "E2E Shift+G must clear active waypoint"): return
+	m.drone_target = Vector3(m.city.spawn_xz.x + 24.0, 4.0, m.city.spawn_xz.y - 18.0)
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, m.missions.has_waypoint and is_instance_valid(m.missions.waypoint_node), "Waypoint should re-create cleanly in Drone mode"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and m.missions.waypoint_node == null and not mc.has_waypoint, "E2E KEY_F5 must clear Waypoint Beacon and free node"): return
+
+	# Low-HP Ichiraku Aid E2E (VI/EN + threshold + cooldown guard)
+	m.hp = m.max_hp * 0.40; m.ramen_cd = 0.0
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, m.missions.low_hp_aid and "[R] Ichiraku ~" in m.missions.mission_label.get_parsed_text(), "E2E Low-HP Ichiraku EN tracker hint missing"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "Ichiraku Hồi Máu ~" in m.missions.mission_label.get_parsed_text(), "E2E Low-HP Ichiraku VI tracker hint missing"): return
+	m.hp = m.max_hp * 0.45
+	m._update_hud()
+	if not Helpers.check(self, not m.missions.low_hp_aid and not ("Ichiraku Hồi Máu" in m.missions.mission_label.get_parsed_text()), "E2E Low-HP hint must hide when HP >= 45%"): return
+	m.hp = m.max_hp * 0.30; m.ramen_cd = 12.0
+	m._update_hud()
+	if not Helpers.check(self, not m.missions.low_hp_aid, "E2E Low-HP hint must hide while ramen_cd > 0"): return
+	m.hp = m.max_hp; m.ramen_cd = 0.0; m._update_hud()
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

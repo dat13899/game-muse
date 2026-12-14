@@ -1059,6 +1059,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				clamp_drone_view()
 			else:
 				cam_zoom = clampf(cam_zoom, 0.55, 2.2)
+		elif event.keycode == KEY_N and missions:
+			missions.toggle_minimap_zoom()
+		elif event.keycode == KEY_G and missions:
+			var wp_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
+			missions.toggle_or_set_waypoint(wp_ref, event.shift_pressed)
 		elif event.keycode == KEY_F5:
 			if score > 0:
 				_record_run()
@@ -1071,6 +1076,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			score = 0; combo_hits = 0; combo_decay_t = 0.0; max_combo = 0; last_wave_rank = "-"
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
+			if missions: missions.clear_waypoint()
 			_clear_clones()
 			_start_wave(1)
 			_ensure_clear_spawn()
@@ -1294,7 +1300,7 @@ func _update_player(dt: float) -> void:
 				char_pos.x = nx
 				char_pos.z = nz
 				char_pos.y = step_y
-			elif Input.is_key_pressed(KEY_SPACE) or sprinting or Input.is_key_pressed(KEY_G) or (not is_grounded):
+			elif Input.is_key_pressed(KEY_SPACE) or sprinting or (not is_grounded):
 				# Auto wall-climb seamlessly whenever pushing into a wall while jumping or sprinting!
 				is_climbing = true
 				is_grounded = false
@@ -1483,6 +1489,8 @@ func _update_hud() -> void:
 		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
 		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
 		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t)
+		if missions:
+			missions.set_low_hp_aid(hp < max_hp * 0.45 and ramen_cd <= 0.0)
 		if missions and missions.toast_label:
 			var t_top := 126.0 if (rpg_hud.boss_panel and rpg_hud.boss_panel.visible) else 52.0
 			missions.toast_label.offset_top = t_top
@@ -1845,6 +1853,32 @@ func _capture() -> void:
 			cam_look_pos = drone_target + Vector3(0.0, 1.0, 0.0)
 		for _w in 18:
 			await get_tree().process_frame
+	elif pose_env == "sprint15_minimap_zoom_wp":
+		cam_mode = 0
+		cam_zoom = 0.85
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.25; cam_yaw_smooth = 0.25; cam_pitch = 0.52
+		lv = 3; exp_cur = 92; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 42.0; ck = 96.0; score = 2940; combo_hits = 6; ramen_cd = 0.0; ramen_buff_t = 0.0
+		best_score = 3200; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 96.0, city.ramen_pos.z - 54.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.45, -0.89).normalized()
+			var wp_xz := city.find_clear_ground(Vector2(char_pos.x + 11.0, char_pos.z - 16.0), 0.0, 8.0)
+			if missions:
+				missions.set_minimap_zoom(420.0)
+				missions.set_waypoint(Vector3(wp_xz.x, 0.3, wp_xz.y))
+				missions.set_low_hp_aid(true)
+				missions.show_toast("Minimap Radar: District (420m)", Color(0.36, 0.94, 1.0))
+			var h_c := cos(cam_pitch) * cam_dist_smooth
+			var v_c := sin(cam_pitch) * cam_dist_smooth
+			cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		for _w in 18:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
@@ -1891,6 +1925,8 @@ func _update_kunais(dt: float) -> void:
 			kunais.remove_at(i)
 
 func _exit_tree() -> void:
+	if missions:
+		missions.clear_waypoint()
 	_clear_clones()
 	for item in kunais:
 		var kn: Variant = item.get("node")

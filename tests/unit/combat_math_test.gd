@@ -369,6 +369,34 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check_near(self, m.drone_target.y, m.DRONE_ALT_MAX, 0.001, "clamp_drone_view upper altitude clamp failed"): return
 	if not Helpers.check_near(self, m.cam_pitch, m.DRONE_PITCH_MAX, 0.001, "clamp_drone_view upper pitch clamp failed"): return
 
+	# Sprint 15: Minimap zoom (210 <-> 420), Waypoint clamp/cleanup & Low-HP Ichiraku Aid VI/EN
+	if not Helpers.check(self, m.pause_menu.loc_table.has("TOAST_MINIMAP_ZOOM"), "TOAST_MINIMAP_ZOOM missing in strings.csv"): return
+	m.missions.set_minimap_zoom(210.0)
+	mc.p_xz = Vector2.ZERO
+	var p210: Dictionary = mc.world_to_minimap(Vector2(180.0, -90.0))
+	if not Helpers.check_near(self, m.missions.toggle_minimap_zoom(), 420.0, 0.01, "toggle_minimap_zoom should switch 210 -> 420"): return
+	var p420: Dictionary = mc.world_to_minimap(Vector2(180.0, -90.0))
+	if not Helpers.check(self, p420["rel"].is_equal_approx(p210["rel"] * 0.5) and bool(p420["inside"]), "420m radar should halve world_to_minimap rel scale"): return
+	if not Helpers.check_near(self, m.missions.toggle_minimap_zoom(), 210.0, 0.01, "toggle_minimap_zoom should switch 420 -> 210"): return
+
+	var bnd15: float = m.city.get_map_half_bound()
+	var wp_clamped: Vector3 = m.missions.set_waypoint(Vector3(bnd15 + 100.0, 0.0, -bnd15 - 100.0))
+	if not Helpers.check(self, m.missions.has_waypoint and is_instance_valid(m.missions.waypoint_node) and mc.has_waypoint, "set_waypoint should activate 3D beacon and minimap diamond"): return
+	if not Helpers.check(self, absf(wp_clamped.x - bnd15) < 0.01 and absf(wp_clamped.z + bnd15) < 0.01, "set_waypoint must clamp XZ inside city bounds"): return
+	m.missions.clear_waypoint()
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_node == null and not mc.has_waypoint, "clear_waypoint must clear state and free beacon"): return
+
+	m.ramen_cd = 0.0; m.hp = m.max_hp * 0.40
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, m.missions.low_hp_aid and "[R] Ichiraku ~" in m.missions.mission_label.get_parsed_text(), "Low-HP Ichiraku Aid EN line missing when HP < 45%"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "Ichiraku Hồi Máu ~" in m.missions.mission_label.get_parsed_text(), "Low-HP Ichiraku Aid VI line missing when HP < 45%"): return
+	m.hp = m.max_hp * 0.50
+	m._update_hud()
+	if not Helpers.check(self, not m.missions.low_hp_aid and not ("Ichiraku Hồi Máu" in m.missions.mission_label.get_parsed_text()), "Low-HP Ichiraku Aid must hide when HP >= 45%"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

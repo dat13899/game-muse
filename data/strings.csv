@@ -54,3 +54,4 @@ MENU_INVERT_Y_ON,Đảo trục Y: BẬT,Invert Y: ON
 HUD_RAMEN_BUFF,Thể lực Ramen · %.1fs,Ramen Stamina · %.1fs
 TOAST_RAMEN_BUFF,Ichiraku Ramen: Hồi đầy HP/CK + Thể lực Ramen (%ds)!,Ichiraku Ramen: Full HP/CK + Ramen Stamina (%ds)!
 HUD_MINIMAP_LEGEND,[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]  [color=#ff6e6e]● Địch[/color],[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]  [color=#ff6e6e]● Enemy[/color]
+TOAST_MINIMAP_ZOOM,Radar Minimap: %s (%dm),Minimap Radar: %s (%dm)

@@ -28,12 +28,20 @@ var toast_timer := 0.0
 var tracker_cd := 0.0
 var loc_menu: Node = null
 
+const MINIMAP_ZOOM_TACTICAL := 210.0
+const MINIMAP_ZOOM_DISTRICT := 420.0
+const WAYPOINT_CLEAR_DIST := 12.0
+
 var player_xz := Vector2.ZERO
 var player_facing := Vector2(0.0, -1.0)
 var enemy_pts: Array[Vector2] = []
 var lang_code := "vi"
 var wave_level := 1
 var wave_mod: Dictionary = {}
+var waypoint_pos := Vector3.ZERO
+var has_waypoint := false
+var waypoint_node: Node3D = null
+var low_hp_aid := false
 
 class MinimapCanvas extends Control:
 	var tex: Texture2D
@@ -46,6 +54,8 @@ class MinimapCanvas extends Control:
 	var enemies_ref: Array[Vector2] = []
 	var ramen_pos := Vector3.ZERO
 	var has_ramen := false
+	var waypoint_pos := Vector3.ZERO
+	var has_waypoint := false
 	var nearest_label := ""
 
 	func get_px_per_m() -> float:
@@ -89,8 +99,18 @@ class MinimapCanvas extends Control:
 				(p_xz.y + half_extent) / world_span * tex_sz.y
 			)
 			var src_rect := Rect2(px_center - Vector2(uv_span * 0.5, uv_span * 0.5), Vector2(uv_span, uv_span))
-			var dst_rect := Rect2(Vector2(3, 3), sz - Vector2(6, 6))
-			draw_texture_rect_region(tex, dst_rect, src_rect, Color(1, 1, 1, 0.94))
+			var dst_full := Rect2(Vector2(3, 3), sz - Vector2(6, 6))
+			var clipped_src := src_rect.intersection(Rect2(Vector2.ZERO, tex_sz))
+			if clipped_src.has_area():
+				var sx := (clipped_src.position.x - src_rect.position.x) / maxf(0.001, src_rect.size.x)
+				var sy := (clipped_src.position.y - src_rect.position.y) / maxf(0.001, src_rect.size.y)
+				var sw := clipped_src.size.x / maxf(0.001, src_rect.size.x)
+				var sh := clipped_src.size.y / maxf(0.001, src_rect.size.y)
+				var clipped_dst := Rect2(
+					dst_full.position + Vector2(sx * dst_full.size.x, sy * dst_full.size.y),
+					Vector2(sw * dst_full.size.x, sh * dst_full.size.y)
+				)
+				draw_texture_rect_region(tex, clipped_dst, clipped_src, Color(1, 1, 1, 0.94))
 
 		draw_rect(Rect2(Vector2(2, 2), sz - Vector2(4, 4)), Color(0.95, 0.62, 0.22, 0.92), false, 2.0)
 
@@ -134,17 +154,30 @@ class MinimapCanvas extends Control:
 				draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05))
 				draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22))
 
+		var font := get_theme_default_font()
+		if font == null:
+			font = ThemeDB.fallback_font
+
 		if has_ramen:
 			var r_proj := world_to_minimap(Vector2(ramen_pos.x, ramen_pos.z))
 			var r_pt: Vector2 = r_proj["pos"] if r_proj["inside"] else r_proj["clamped"]
 			draw_rect(Rect2(r_pt - Vector2(6.5, 6.5), Vector2(13.0, 13.0)), Color(0.16, 0.07, 0.02, 0.96), true)
 			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(0.96, 0.48, 0.10, 1.0), true)
 			draw_rect(Rect2(r_pt - Vector2(5.5, 5.5), Vector2(11.0, 11.0)), Color(1.0, 0.90, 0.36, 0.95), false, 1.0)
-			var font := get_theme_default_font()
-			if font == null:
-				font = ThemeDB.fallback_font
 			if font:
 				draw_string(font, r_pt + Vector2(-5.5, 3.8), "R", HORIZONTAL_ALIGNMENT_CENTER, 11.0, 10, Color(1.0, 0.98, 0.90))
+
+		if has_waypoint:
+			var wp_proj := world_to_minimap(Vector2(waypoint_pos.x, waypoint_pos.z))
+			var wp_pt: Vector2 = wp_proj["pos"] if wp_proj["inside"] else wp_proj["clamped"]
+			draw_colored_polygon(PackedVector2Array([
+				wp_pt + Vector2(0.0, -7.5), wp_pt + Vector2(7.5, 0.0),
+				wp_pt + Vector2(0.0, 7.5), wp_pt + Vector2(-7.5, 0.0)
+			]), Color(0.03, 0.16, 0.24, 0.96))
+			draw_colored_polygon(PackedVector2Array([
+				wp_pt + Vector2(0.0, -5.2), wp_pt + Vector2(5.2, 0.0),
+				wp_pt + Vector2(0.0, 5.2), wp_pt + Vector2(-5.2, 0.0)
+			]), Color(0.14, 0.96, 1.0))
 
 		# Edge compass arrow if nearest active objective is outside minimap box
 		if best_dist < 1e8 and (absf(best_rel.x) > half_box or absf(best_rel.y) > half_box):
@@ -160,6 +193,13 @@ class MinimapCanvas extends Control:
 		var pr := Vector2(-f.y, f.x)
 		var p_tri := PackedVector2Array([center + f * 8.5, center - f * 5.5 + pr * 5.5, center - f * 2.8, center - f * 5.5 - pr * 5.5])
 		draw_colored_polygon(p_tri, Color(0.98, 0.48, 0.14))
+
+		if font:
+			var z_txt := "%dm" % int(roundf(view_radius_m))
+			var z_col := Color(0.22, 0.88, 1.0, 0.72) if view_radius_m > 300.0 else Color(0.95, 0.62, 0.22, 0.72)
+			draw_rect(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0)), Color(0.06, 0.08, 0.13, 0.84), true)
+			draw_rect(Rect2(Vector2(5.0, 5.0), Vector2(36.0, 15.0)), z_col, false, 1.0)
+			draw_string(font, Vector2(6.0, 16.0), z_txt, HORIZONTAL_ALIGNMENT_CENTER, 34.0, 10, Color(0.92, 0.97, 1.0))
 
 func setup(p_city: CityBuilder, p_root: Node3D, hud_layer: CanvasLayer) -> void:
 	city = p_city
@@ -447,6 +487,122 @@ func set_minimap_ramen_pos(pos: Vector3) -> void:
 		mc.has_ramen = true
 		mc.queue_redraw()
 
+func get_minimap_radius() -> float:
+	if minimap_widget:
+		return (minimap_widget as MinimapCanvas).view_radius_m
+	return MINIMAP_ZOOM_TACTICAL
+
+func set_minimap_zoom(radius_m: float) -> float:
+	var target_r := MINIMAP_ZOOM_DISTRICT if radius_m > 300.0 else MINIMAP_ZOOM_TACTICAL
+	if minimap_widget:
+		var mc := minimap_widget as MinimapCanvas
+		mc.view_radius_m = target_r
+		mc.queue_redraw()
+	return target_r
+
+func toggle_minimap_zoom() -> float:
+	var next_r := MINIMAP_ZOOM_DISTRICT if get_minimap_radius() < 300.0 else MINIMAP_ZOOM_TACTICAL
+	set_minimap_zoom(next_r)
+	var en := lang_code == "en"
+	var mode_lbl := ("District" if next_r > 300.0 else "Tactical") if en else ("Rộng" if next_r > 300.0 else "Gần")
+	var fb := "Minimap Radar: %s (%dm)" if en else "Radar Minimap: %s (%dm)"
+	var fmt: String = loc_menu.tr_loc("TOAST_MINIMAP_ZOOM", fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
+	show_toast(fmt % [mode_lbl, int(next_r)], Color(0.36, 0.94, 1.0))
+	return next_r
+
+func _create_waypoint_beacon() -> Node3D:
+	var root := Node3D.new()
+	var pillar := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.28; cm.bottom_radius = 0.56; cm.height = 28.0; cm.radial_segments = 14
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.96, 1.0, 0.34)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cm.material = mat
+	pillar.mesh = cm
+	pillar.position = Vector3(0.0, 14.0, 0.0)
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pillar)
+
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.90; tm.outer_radius = 1.15; tm.rings = 20; tm.ring_segments = 8
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.14, 0.98, 1.0)
+	rmat.emission_enabled = true; rmat.emission = Color(0.14, 0.98, 1.0); rmat.emission_energy_multiplier = 2.0
+	tm.material = rmat
+	ring.mesh = tm
+	ring.position = Vector3(0.0, 0.10, 0.0)
+	root.add_child(ring)
+	return root
+
+func set_waypoint(wpos: Vector3) -> Vector3:
+	var px := wpos.x
+	var pz := wpos.z
+	if city:
+		var bnd := city.get_map_half_bound()
+		px = clampf(px, -bnd, bnd)
+		pz = clampf(pz, -bnd, bnd)
+	var fy := city.get_floor_height(px, pz, wpos.y) if city else wpos.y
+	waypoint_pos = Vector3(px, fy, pz)
+	has_waypoint = true
+	if not is_instance_valid(waypoint_node) and world_root:
+		waypoint_node = _create_waypoint_beacon()
+		world_root.add_child(waypoint_node)
+	if is_instance_valid(waypoint_node):
+		waypoint_node.position = waypoint_pos
+	if minimap_widget:
+		var mc := minimap_widget as MinimapCanvas
+		mc.waypoint_pos = waypoint_pos
+		mc.has_waypoint = true
+		mc.queue_redraw()
+	return waypoint_pos
+
+func clear_waypoint() -> void:
+	has_waypoint = false
+	waypoint_pos = Vector3.ZERO
+	if is_instance_valid(waypoint_node):
+		waypoint_node.queue_free()
+	waypoint_node = null
+	if minimap_widget:
+		var mc := minimap_widget as MinimapCanvas
+		mc.has_waypoint = false
+		mc.waypoint_pos = Vector3.ZERO
+		mc.queue_redraw()
+
+func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> bool:
+	var en := lang_code == "en"
+	if force_clear:
+		var had := has_waypoint
+		clear_waypoint()
+		if had:
+			show_toast("Waypoint cleared" if en else "Đã xóa Điểm hẹn", Color(0.75, 0.90, 0.98))
+		return false
+	var px := target_pos.x
+	var pz := target_pos.z
+	if city:
+		var bnd := city.get_map_half_bound()
+		px = clampf(px, -bnd, bnd)
+		pz = clampf(pz, -bnd, bnd)
+	if has_waypoint and Vector2(px, pz).distance_to(Vector2(waypoint_pos.x, waypoint_pos.z)) < WAYPOINT_CLEAR_DIST:
+		clear_waypoint()
+		show_toast("Waypoint cleared" if en else "Đã xóa Điểm hẹn", Color(0.75, 0.90, 0.98))
+		return false
+	set_waypoint(Vector3(px, target_pos.y, pz))
+	show_toast("Cyan Waypoint set" if en else "Đã đặt Điểm hẹn Cyan", Color(0.18, 0.96, 1.0))
+	return true
+
+func set_low_hp_aid(active: bool) -> void:
+	if low_hp_aid == active:
+		return
+	low_hp_aid = active
+	_refresh_tracker()
+
+func _exit_tree() -> void:
+	clear_waypoint()
+
 func set_wave_modifier(p_wave: int, p_mod: Dictionary) -> void:
 	wave_level = maxi(1, p_wave)
 	wave_mod = p_mod
@@ -506,6 +662,9 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 			show_toast(("Patrolled: %s (%d/%d)" if lang_code == "en" else "Đã tuần tra: %s (%d/%d)") % [lm["name"], landmarks_done, landmark_goals.size()], Color(0.32, 0.94, 1.0))
 			landmark_visited.emit(lm["name"], landmarks_done, landmark_goals.size(), lm["pos"])
 
+	if has_waypoint and is_instance_valid(waypoint_node) and waypoint_node.get_child_count() >= 2:
+		(waypoint_node.get_child(1) as Node3D).scale = Vector3.ONE * (1.0 + 0.10 * sin(t * 4.5))
+
 	tracker_cd -= dt
 	if changed or tracker_cd <= 0.0:
 		tracker_cd = 0.25
@@ -559,6 +718,9 @@ func _refresh_tracker() -> void:
 		lines += "[color=#b8c2d8]%s: %s[/color]" % ["Nearest" if en else "Gần nhất", best_hint]
 	else:
 		lines += "[color=#7ef58a]%s[/color]" % ("All objectives cleared!" if en else "Đã hoàn tất mọi mục tiêu!")
+	if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
+		var r_dist := int(player_xz.distance_to(Vector2(city.ramen_pos.x, city.ramen_pos.z)))
+		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["[lb]R[rb] Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]
 	mission_label.text = lines
 	if minimap_legend:
 		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]  [color=#ff6e6e]● Enemy[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]  [color=#ff6e6e]● Địch[/color]"
