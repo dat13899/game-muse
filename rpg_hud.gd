@@ -264,7 +264,7 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			var bp_style := boss_panel.get_theme_stylebox("panel") as StyleBoxFlat
 			if broken_t > 0.0:
 				bp_style.border_color = Color(1.0, 0.86, 0.22, 0.95)
-				boss_stance_label.text = ("STANCE BROKEN! x1.5 DMG (%.1fs)" if en else "PHÁ THẾ! x1.5 ST (%.1fs)") % broken_t
+				boss_stance_label.text = ("STAGGERED · PUNISH! (%.1fs)" if en else "CHOÁNG · KẾT LIỄU! (%.1fs)") % broken_t
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
 			else:
 				bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)

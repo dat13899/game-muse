@@ -1261,13 +1261,20 @@ func _connect_gameplay_signals() -> void:
 		var sb_fb := "STANCE BROKEN! x1.5 DMG" if lang_code == "en" else "PHÁ THẾ! x1.5 ST"
 		var sb_msg := pause_menu.tr_loc("TOAST_STANCE_BREAK", sb_fb) if pause_menu else sb_fb
 		if vfx:
-			vfx.spawn_shockwave(pos, Color(1.0, 0.84, 0.16), 4.8, 0.55)
-			var f_lbl := "STANCE BREAK!" if lang_code == "en" else "PHÁ THẾ!"
-			vfx.spawn_damage_num(pos + Vector3(0.0, 1.58, 0.0), f_lbl, Color(1.0, 0.88, 0.22), 1.05)
+			vfx.spawn_shockwave(pos, Color(1.0, 0.72, 0.14), 4.8, 0.55)
+			var f_lbl := "STANCE BROKEN!" if lang_code == "en" else "PHÁ THẾ!"
+			vfx.spawn_damage_num(pos + Vector3(0.0, 1.58, 0.0), f_lbl, Color(1.0, 0.88, 0.22), 1.15)
 		if missions:
 			missions.show_toast(sb_msg, Color(1.0, 0.86, 0.20))
 		if sfx:
 			sfx.play("rasengan_burst", 0.04, -3.5)
+	)
+	enemies.stance_finisher_landed.connect(func(pos: Vector3, dmg: float):
+		_trigger_impact_fx(0.36, 0.085)
+		if vfx:
+			vfx.spawn_shockwave(pos, Color(1.0, 0.62, 0.12), 5.0, 0.48)
+			var fn_lbl := ("FINISHER! -%d" if lang_code == "en" else "KẾT LIỄU! -%d") % int(roundf(dmg))
+			vfx.spawn_damage_num(pos + Vector3(0.0, 1.95, 0.0), fn_lbl, Color(1.0, 0.86, 0.18), 1.35)
 	)
 	enemies.boss_phase2_entered.connect(func(pos: Vector3, _boss_title: String):
 		_trigger_impact_fx(0.32, 0.06)
@@ -1845,7 +1852,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2534,6 +2541,35 @@ func _capture() -> void:
 		if enemies and not boss_cap.is_empty():
 			enemies._damage_enemy(boss_cap, 48.0, boss_cap["facing"], 0.0, true, 48.0)
 		for i in 8:
+			await get_tree().process_frame
+	elif pose_env == "sprint69_stance_punish":
+		cam_zoom = 0.68
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 86.0; score = 2640; combo_hits = 11; parry_streak = 2; parry_streak_t = 3.1
+		best_score = 2640; best_rank = "S"; best_streak = 3; best_combo = 12
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap69: Dictionary = {}
+		if enemies:
+			var b_list69: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list69.is_empty():
+				boss_cap69 = b_list69[0]
+				var b_xz69: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 1.6, char_pos.z - 3.6), 0.0, 8.0)
+				var b_fy69: float = city.get_floor_height(b_xz69.x, b_xz69.y, char_pos.y)
+				boss_cap69["pos"] = Vector3(b_xz69.x, b_fy69, b_xz69.y)
+				boss_cap69["node"].position = boss_cap69["pos"]
+				boss_cap69["facing"] = Vector2(char_pos.x - b_xz69.x, char_pos.z - b_xz69.y).normalized()
+				facing_dir = -boss_cap69["facing"]
+				boss_cap69["hp"] = boss_cap69["max_hp"]
+				boss_cap69["stance"] = 20.0
+		for _w in 16:
+			await get_tree().process_frame
+		if enemies and not boss_cap69.is_empty():
+			enemies._damage_enemy(boss_cap69, 20.0, boss_cap69["facing"], 0.0, true, 48.0)
+			for _w2 in 4:
+				await get_tree().process_frame
+			enemies._damage_enemy(boss_cap69, 60.0, boss_cap69["facing"], 0.0, true, 0.0)
+		for i in 6:
 			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72

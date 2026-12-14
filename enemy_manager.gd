@@ -7,6 +7,7 @@ const HeroController = preload("res://hero_controller.gd")
 signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
 signal boss_stance_broken(pos: Vector3, boss_title: String)
+signal stance_finisher_landed(pos: Vector3, dmg: float)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
 signal projectile_deflected(pos: Vector3, count: int)
@@ -19,6 +20,7 @@ const BOSS_MAX_STANCE := 100.0
 const BOSS_STANCE_BROKEN_DUR := 2.8
 const BOSS_STANCE_REGEN_RATE := 10.0
 const BOSS_STANCE_GRACE_DUR := 1.5
+const STANCE_FINISHER_MULT := 1.5
 const WAVE_MODIFIERS := [
 	{"id": "patrol", "name_vi": "Tuần tra chuẩn", "name_en": "Standard Patrol", "desc_vi": "Nhịp độ cân bằng", "desc_en": "Balanced pace", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#b8c2d8"},
 	{"id": "chakra_surge", "name_vi": "Bùng nổ Chakra", "name_en": "Chakra Surge", "desc_vi": "Hồi CK nhanh & Ngọc +5 CK", "desc_en": "Faster CK regen & Orb +5 CK", "ck_regen_mult": 1.4, "orb_ck_bonus": 5.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#45e6ff"},
@@ -282,6 +284,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"stance": BOSS_MAX_STANCE if is_boss else 0.0,
 		"max_stance": BOSS_MAX_STANCE if is_boss else 0.0,
 		"broken_t": 0.0,
+		"finisher_ready": false,
 		"stance_grace_t": 0.0,
 		"is_boss": is_boss,
 		"phase2": false,
@@ -421,6 +424,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				e["broken_t"] = maxf(0.0, float(e["broken_t"]) - dt)
 				_refresh_boss_tag(e)
 				if float(e["broken_t"]) <= 0.0:
+					e["finisher_ready"] = false
 					e["state"] = "chase"
 					e["stance_grace_t"] = BOSS_STANCE_GRACE_DUR
 					_refresh_boss_tag(e)
@@ -979,7 +983,8 @@ func check_projectile_hit(pos: Vector3, radius: float, damage: float, stance_dmg
 
 func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy: bool, stance_dmg: float = -1.0) -> void:
 	var was_broken := bool(e["is_boss"]) and float(e.get("broken_t", 0.0)) > 0.0
-	var final_dmg := dmg * 1.5 if was_broken else dmg
+	var is_finisher := was_broken and heavy and bool(e.get("finisher_ready", false))
+	var final_dmg := dmg * STANCE_FINISHER_MULT if is_finisher else dmg
 	e["hp"] = maxf(0.0, e["hp"] - final_dmg)
 	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
 	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
@@ -988,7 +993,10 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 
 	var hc: HeroController = e["node"]
 	hc.trigger_smoke_burst()
-	enemy_damaged.emit(e["pos"], final_dmg, heavy or was_broken)
+	if is_finisher:
+		e["finisher_ready"] = false
+		stance_finisher_landed.emit(e["pos"], final_dmg)
+	enemy_damaged.emit(e["pos"], final_dmg, heavy or is_finisher)
 
 	if e["hp"] <= 0.0:
 		e["dead"] = true
@@ -996,6 +1004,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["state"] = "dead"
 		e["state_t"] = 0.0
 		e["broken_t"] = 0.0
+		e["finisher_ready"] = false
 		e["hp_root"].visible = false
 		if e["is_boss"]:
 			_sync_boss_aura(false)
@@ -1023,6 +1032,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		_set_quad_bar(e.get("stance_bar"), float(e["stance"]) / maxf(1.0, float(e["max_stance"])))
 		if float(e["stance"]) <= 0.0:
 			e["broken_t"] = BOSS_STANCE_BROKEN_DUR
+			e["finisher_ready"] = true
 			e["state"] = "stance_broken"
 			e["state_t"] = BOSS_STANCE_BROKEN_DUR
 			e["vel"] = Vector3.ZERO

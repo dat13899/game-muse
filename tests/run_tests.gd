@@ -309,17 +309,17 @@ func _run_suite(m: Node) -> void:
 	m.parry_streak = 2; m.parry_streak_t = 3.1
 	m._update_hud()
 	if not Helpers.check(self, m.rpg_hud.boss_panel.visible and m.rpg_hud.boss_stance_bar.visible, "Boss Stance HUD bar should be visible"): return
-	if not Helpers.check(self, "PHÁ THẾ! x1.5 ST" in m.rpg_hud.boss_stance_label.text, "Boss HUD VI Stance Broken label missing"): return
+	if not Helpers.check(self, "CHOÁNG · KẾT LIỄU!" in m.rpg_hud.boss_stance_label.text, "Boss HUD VI Stance Broken label missing"): return
 	if not Helpers.check(self, m.missions.toast_label.offset_top >= 120.0, "Toast label should shift below Boss HUD to prevent overlap"): return
 	if not Helpers.check(self, m.rpg_hud.parry_badge.visible and "Phản đòn x2" in m.rpg_hud.parry_label.text, "VI Parry Streak HUD pill missing"): return
 	m.pause_menu.set_language("en")
 	m._update_hud()
-	if not Helpers.check(self, "STANCE BROKEN! x1.5 DMG" in m.rpg_hud.boss_stance_label.text, "Boss HUD EN Stance Broken label missing"): return
+	if not Helpers.check(self, "STAGGERED · PUNISH!" in m.rpg_hud.boss_stance_label.text, "Boss HUD EN Stance Broken label missing"): return
 	if not Helpers.check(self, "Parry x2" in m.rpg_hud.parry_label.text, "EN Parry Streak HUD pill missing"): return
 
 	var hp_pre_x15: float = float(b7["hp"])
-	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, false, 10.0)
-	if not Helpers.check_near(self, hp_pre_x15 - float(b7["hp"]), 30.0, 0.01, "Broken boss should take 1.5x melee damage"): return
+	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, true, 10.0)
+	if not Helpers.check_near(self, hp_pre_x15 - float(b7["hp"]), 30.0, 0.01, "Broken boss should take 1.5x finisher damage on first heavy hit"): return
 
 	# 15. Sprint 8: Boss Phase 2 (<50% HP), Cross Wave, Save Checksum & VFX Pool
 	m.enemies.respawn_wave(1)
@@ -3228,6 +3228,38 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, false)
 	await process_frame
 	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "E2E Sprint 68 KEY_F5 must leave zero projectiles"): return
+
+	# 72. Sprint 69: Boss Stance Break Punish Window & Single-Use Finisher Multiplier + KEY_F5 cleanup
+	var b69_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b69_e2e["hp"] = 500.0; b69_e2e["max_hp"] = 500.0; b69_e2e["stance"] = 20.0; b69_e2e["stance_grace_t"] = 0.0
+	m.char_pos = (b69_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 1.8)
+	m.facing_dir = Vector2(0.0, -1.0)
+	m.pause_menu.set_language("en")
+	m.hitstop_t = 0.0
+	var fin_e2e69 := []
+	var cb69_e2e := func(_pos: Vector3, dmg: float): fin_e2e69.append(dmg)
+	m.enemies.stance_finisher_landed.connect(cb69_e2e)
+	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, true, 32.0)
+	if not Helpers.check(self, float(b69_e2e["broken_t"]) > 2.5 and bool(b69_e2e.get("finisher_ready", false)) and m.hitstop_t > 0.0, "E2E Sprint 69 stance break must set broken_t, finisher_ready, and hitstop"): return
+	m._update_hud()
+	if not Helpers.check(self, "STAGGERED · PUNISH!" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 69 EN HUD must show STAGGERED · PUNISH!"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "CHOÁNG · KẾT LIỄU!" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 69 VI HUD must show CHOÁNG · KẾT LIỄU!"): return
+	var hp69_e2e_1: float = float(b69_e2e["hp"])
+	m.lv = 1; m.ck = 100.0; m.skill_cds["chidori"] = 0.0
+	m.enemies.apply_aoe_hit(b69_e2e["pos"], 3.0, 60.0, 0.0, true, 10.0)
+	if not Helpers.check(self, absf((hp69_e2e_1 - float(b69_e2e["hp"])) - 90.0) < 0.05 and fin_e2e69.size() == 1 and not bool(b69_e2e.get("finisher_ready", false)), "E2E Sprint 69 first heavy/skill hit must deal 1.5x (90) and consume finisher_ready"): return
+	var hp69_e2e_2: float = float(b69_e2e["hp"])
+	m.enemies.apply_aoe_hit(b69_e2e["pos"], 3.0, 60.0, 0.0, true, 10.0)
+	m.enemies.stance_finisher_landed.disconnect(cb69_e2e)
+	if not Helpers.check(self, absf((hp69_e2e_2 - float(b69_e2e["hp"])) - 60.0) < 0.05 and fin_e2e69.size() == 1, "E2E Sprint 69 second heavy hit must return to 1.0x (60)"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b69_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b69_after_f5.get("broken_t", 0.0)) == 0.0 and not bool(b69_after_f5.get("finisher_ready", false)), "E2E Sprint 69 KEY_F5 must reset broken_t and finisher_ready"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

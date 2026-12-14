@@ -61,8 +61,8 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, float(boss["stance"]) == 0.0 and boss["state"] == "stance_broken", "Boss should enter stance_broken at stance <= 0"): return
 	if not Helpers.check_near(self, float(boss["broken_t"]), 2.8, 0.01, "Boss broken_t should be 2.8s"): return
 	var hp_before_punish: float = float(boss["hp"])
-	m.enemies._damage_enemy(boss, 40.0, Vector2(0, -1), 0.0, false, 10.0)
-	if not Helpers.check_near(self, hp_before_punish - float(boss["hp"]), 60.0, 0.01, "Broken boss should take 1.5x damage (40 -> 60)"): return
+	m.enemies._damage_enemy(boss, 40.0, Vector2(0, -1), 0.0, true, 10.0)
+	if not Helpers.check_near(self, hp_before_punish - float(boss["hp"]), 60.0, 0.01, "Broken boss should take 1.5x finisher damage on first heavy hit (40 -> 60)"): return
 	# Advance past 2.8s stun -> boss recovers & stance regenerates slowly
 	for _st in 60:
 		m.enemies.update_enemies(0.05, m.char_pos + Vector3(50.0, 0.0, 50.0))
@@ -2195,6 +2195,27 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.enemies.enemy_shurikens.is_empty(), "Sprint 68 clear_projectiles must leave 0 shurikens"): return
 	m.is_blocking = false; m.parry_window_t = 0.0; m.invuln_t = 0.0; m.parry_streak = 0; m.parry_streak_t = 0.0
 	m.enemies.respawn_wave(1)
+
+	# Sprint 69: Boss Stance Break Punish Window & Single-Use 1.5x Finisher Multiplier
+	var b69: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b69["hp"] = 500.0; b69["max_hp"] = 500.0; b69["stance"] = 25.0; b69["stance_grace_t"] = 0.0
+	m.enemies._damage_enemy(b69, 10.0, Vector2(0, -1), 0.0, true, 30.0)
+	if not Helpers.check(self, float(b69["broken_t"]) > 2.5 and bool(b69.get("finisher_ready", false)), "Sprint 69 stance break must set broken_t > 0 and finisher_ready=true"): return
+	# Light hit during broken_t does not consume finisher_ready and deals 1.0x
+	var hp69_light: float = float(b69["hp"])
+	m.enemies._damage_enemy(b69, 20.0, Vector2(0, -1), 0.0, false, 10.0)
+	if not Helpers.check(self, absf((hp69_light - float(b69["hp"])) - 20.0) < 0.05 and bool(b69.get("finisher_ready", false)), "Sprint 69 light hit must deal 1.0x and preserve finisher_ready"): return
+	# First heavy/skill hit consumes finisher_ready and deals 1.5x
+	var hp69_fin: float = float(b69["hp"])
+	m.enemies._damage_enemy(b69, 40.0, Vector2(0, -1), 0.0, true, 10.0)
+	if not Helpers.check(self, absf((hp69_fin - float(b69["hp"])) - 60.0) < 0.05 and not bool(b69.get("finisher_ready", false)), "Sprint 69 first heavy hit must deal 1.5x (60) and consume finisher_ready"): return
+	# Second heavy hit during same broken window returns to 1.0x
+	var hp69_second: float = float(b69["hp"])
+	m.enemies._damage_enemy(b69, 40.0, Vector2(0, -1), 0.0, true, 10.0)
+	if not Helpers.check(self, absf((hp69_second - float(b69["hp"])) - 40.0) < 0.05, "Sprint 69 second heavy hit must return to 1.0x (40)"): return
+	m.enemies.respawn_wave(1)
+	var b69_rw: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, not bool(b69_rw.get("finisher_ready", false)) and float(b69_rw.get("broken_t", 0.0)) == 0.0, "Sprint 69 respawn_wave must reset finisher_ready & broken_t"): return
 
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
