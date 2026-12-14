@@ -2037,6 +2037,26 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy) and m._sky_mat.sky_top_color.is_equal_approx(m._base_sky_top) and m._sky_mat.sky_horizon_color.is_equal_approx(m._base_sky_horizon) and m.world_env.environment.fog_light_color.is_equal_approx(m._base_fog_color), "Sprint 62/63 set_hud_visible(true) must reset photo mood & sky/fog"): return
 
+	# Sprint 64: Boss Phase 2 Telegraph & Enrage Aura
+	m.enemies.respawn_wave(1)
+	var b64_list: Array = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+	if not Helpers.check(self, not b64_list.is_empty() and is_instance_valid(m.enemies.boss_aura) and not m.enemies.boss_aura.visible, "Sprint 64 boss_aura must exist and start hidden in Phase 1"): return
+	var b64: Dictionary = b64_list[0]
+	b64["hp"] = float(b64["max_hp"]) * 0.60
+	m.enemies._damage_enemy(b64, float(b64["max_hp"]) * 0.25, Vector2(0, -1), 0.0, false, 0.0)
+	if not Helpers.check(self, bool(b64.get("phase2", false)) and m.enemies.boss_aura.visible, "Sprint 64 boss_aura must become visible on Phase 2 entry"): return
+	m.pause_menu.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b64["pos"]))
+	var b64_fill := m.rpg_hud.boss_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, "ENRAGE" in m.rpg_hud.boss_stance_label.text and b64_fill != null and b64_fill.bg_color.is_equal_approx(Color(1.0, 0.34, 0.12)), "Sprint 64 EN Boss HUD must show ENRAGE and orange-red fill"): return
+	m.pause_menu.set_language("vi")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b64["pos"]))
+	if not Helpers.check(self, "CUỒNG NỘ" in m.rpg_hud.boss_stance_label.text, "Sprint 64 VI Boss HUD must show CUỒNG NỘ"): return
+	m.enemies._damage_enemy(b64, float(b64["max_hp"]), Vector2(0, -1), 0.0, false, 0.0)
+	if not Helpers.check(self, bool(b64["dead"]) and not m.enemies.boss_aura.visible, "Sprint 64 boss_aura must hide on Boss death"): return
+	m.enemies.respawn_wave(1)
+	if not Helpers.check(self, not m.enemies.boss_aura.visible, "Sprint 64 boss_aura must stay hidden after respawn_wave"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

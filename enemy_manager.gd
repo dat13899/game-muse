@@ -44,6 +44,9 @@ var wave_level := 1
 var lang_code := "vi"
 var lock_ring: MeshInstance3D
 var boss_ring: MeshInstance3D
+var boss_aura: MeshInstance3D
+var _boss_ring_mat: StandardMaterial3D
+var _aura_pulse_t := 0.0
 
 func setup(p_city: CityBuilder, p_root: Node3D) -> void:
 	city = p_city
@@ -63,7 +66,21 @@ func respawn_wave(next_wave: int = -1) -> void:
 	defeated_count = 0
 	if boss_ring:
 		boss_ring.visible = false
+	_sync_boss_aura(false)
+	_aura_pulse_t = 0.0
 	_spawn_squads()
+
+func _exit_tree() -> void:
+	cleanup()
+
+func cleanup() -> void:
+	for r in [lock_ring, boss_ring, boss_aura]:
+		if is_instance_valid(r):
+			r.queue_free()
+	lock_ring = null
+	boss_ring = null
+	boss_aura = null
+	_boss_ring_mat = null
 
 func _build_lock_ring() -> void:
 	lock_ring = MeshInstance3D.new()
@@ -86,11 +103,37 @@ func _build_lock_ring() -> void:
 	bmat.albedo_color = Color(0.98, 0.16, 0.18, 0.35)
 	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_boss_ring_mat = bmat
 	cm.material = bmat
 	boss_ring.mesh = cm
 	boss_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	boss_ring.visible = false
 	world_root.add_child(boss_ring)
+
+	boss_aura = MeshInstance3D.new()
+	var am := TorusMesh.new()
+	am.inner_radius = 1.15; am.outer_radius = 1.45; am.rings = 24; am.ring_segments = 8
+	var amat := StandardMaterial3D.new()
+	amat.albedo_color = Color(1.0, 0.34, 0.10, 0.85)
+	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	amat.emission_enabled = true; amat.emission = Color(1.0, 0.38, 0.12); amat.emission_energy_multiplier = 2.2
+	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	am.material = amat
+	boss_aura.mesh = am
+	boss_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boss_aura.visible = false
+	world_root.add_child(boss_aura)
+
+func _sync_boss_aura(active: bool, pos: Vector3 = Vector3.ZERO, dt: float = 0.0) -> void:
+	if not boss_aura:
+		return
+	boss_aura.visible = active
+	if active:
+		_aura_pulse_t += dt * 4.5
+		var s := 1.0 + 0.14 * sin(_aura_pulse_t)
+		boss_aura.position = Vector3(pos.x, pos.y + 0.12, pos.z)
+		boss_aura.scale = Vector3(s, 1.0, s)
+		boss_aura.rotation.y += dt * 1.8
 
 func _spawn_squads() -> void:
 	var sp := city.spawn_xz
@@ -342,6 +385,8 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 	var p_xz := Vector2(player_pos.x, player_pos.z)
 	var spd_mult: float = float(get_wave_modifier().get("speed_mult", 1.0))
 	var boss_aoe_active := false
+	var boss_p2_active := false
+	var boss_p2_pos := Vector3.ZERO
 	for e in enemies:
 		var hc: HeroController = e["node"]
 		if e["dead"]:
@@ -377,6 +422,9 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		var move_dir := Vector2.ZERO
 		var spd_norm := 0.0
 		var p2 := bool(e["is_boss"]) and bool(e.get("phase2", false))
+		if p2:
+			boss_p2_active = true
+			boss_p2_pos = pos
 
 		if e["state"] == "stance_broken":
 			e["vel"] = Vector3.ZERO
@@ -393,6 +441,10 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 			var dur := 0.90 if p2 else 0.85
 			var prog := clampf(1.0 - e["state_t"] / dur, 0.15, 1.0)
 			if boss_ring:
+				if _boss_ring_mat:
+					_boss_ring_mat.albedo_color = Color(1.0, 0.36, 0.08, 0.48) if p2 else Color(0.98, 0.16, 0.18, 0.35)
+					_boss_ring_mat.emission_enabled = p2
+					_boss_ring_mat.emission = Color(1.0, 0.34, 0.08)
 				boss_ring.visible = true
 				boss_ring.position = Vector3(pos.x, pos.y + 0.06, pos.z)
 				var r_sc := prog * (1.22 if p2 else 1.0)
@@ -542,6 +594,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		hc.update_hero(dt, e["facing"], spd_norm, true, 0.0, city.is_in_water(pos.x, pos.z), false, false)
 	if not boss_aoe_active and boss_ring:
 		boss_ring.visible = false
+	_sync_boss_aura(boss_p2_active, boss_p2_pos, dt)
 
 func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> void:
 	last_hit_attacker = attacker
@@ -749,6 +802,10 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["state_t"] = 0.0
 		e["broken_t"] = 0.0
 		e["hp_root"].visible = false
+		if e["is_boss"]:
+			_sync_boss_aura(false)
+			if boss_ring:
+				boss_ring.visible = false
 		_refresh_boss_tag(e)
 		hc.trigger_action("Knockdown")
 		defeated_count += 1
@@ -761,6 +818,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["special_cd"] = minf(float(e["special_cd"]), 0.6)
 		e["shuriken_cd"] = minf(float(e["shuriken_cd"]), 0.8)
 		_refresh_boss_tag(e)
+		_sync_boss_aura(true, e["pos"], 0.0)
 		hc.trigger_action("Rasengan_Charge")
 		boss_phase2_entered.emit(e["pos"], e["boss_title"])
 

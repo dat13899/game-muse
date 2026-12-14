@@ -1276,6 +1276,7 @@ func _connect_gameplay_signals() -> void:
 		if vfx:
 			vfx.spawn_shockwave(pos, Color(1.0, 0.24, 0.14), 5.2, 0.58)
 			vfx.spawn_shockwave(pos + Vector3(0.0, 0.2, 0.0), Color(1.0, 0.84, 0.20), 3.8, 0.48)
+			vfx.spawn_damage_num(pos + Vector3(0.0, 1.85, 0.0), "PHASE 2: ENRAGE!" if lang_code == "en" else "PHA 2: CUỒNG NỘ!", Color(1.0, 0.42, 0.14), 1.25)
 		if missions:
 			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
 			missions.trigger_radar_ping(pos, Color(1.0, 0.46, 0.12), 1.6)
@@ -1832,7 +1833,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2522,7 +2523,7 @@ func _capture() -> void:
 			enemies._damage_enemy(boss_cap, 48.0, boss_cap["facing"], 0.0, true, 48.0)
 		for i in 8:
 			await get_tree().process_frame
-	elif pose_env == "sprint8_boss_phase2":
+	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom
 		lv = 3; exp_cur = 80; exp_next = 182; max_hp = 130.0; max_ck = 130.0

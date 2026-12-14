@@ -3090,5 +3090,21 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.photo_mood_idx == 0 and m.sun.light_color.is_equal_approx(m._base_sun_color) and is_equal_approx(m.sun.light_energy, m._base_sun_energy) and m.world_env.environment.ambient_light_color.is_equal_approx(m._base_ambient_color) and m._sky_mat.sky_top_color.is_equal_approx(m._base_sky_top) and m._sky_mat.sky_horizon_color.is_equal_approx(m._base_sky_horizon) and m.world_env.environment.fog_light_color.is_equal_approx(m._base_fog_color), "E2E Sprint 62/63 KEY_F5 must reset photo mood & sky/fog"): return
 
+	# Sprint 64: Boss Phase 2 Telegraph & Enrage Aura E2E
+	var b64_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, is_instance_valid(m.enemies.boss_aura) and not m.enemies.boss_aura.visible, "E2E Sprint 64 boss_aura must start hidden"): return
+	b64_e2e["hp"] = float(b64_e2e["max_hp"]) * 0.60
+	m.enemies._damage_enemy(b64_e2e, float(b64_e2e["max_hp"]) * 0.25, Vector2(0, -1), 0.0, false, 0.0)
+	b64_e2e["state"] = "aoe_windup"
+	b64_e2e["state_t"] = 0.55
+	b64_e2e["hit_pending"] = false
+	m.enemies.update_enemies(0.1, b64_e2e["pos"])
+	if not Helpers.check(self, m.enemies.boss_aura.visible and m.enemies.boss_ring.visible and m.enemies._boss_ring_mat.emission_enabled, "E2E Sprint 64 Phase 2 must show boss_aura and emissive Phase 2 boss_ring telegraph"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, not m.enemies.boss_aura.visible and not m.enemies.boss_ring.visible, "E2E Sprint 64 KEY_F5 must reset boss_aura and boss_ring"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

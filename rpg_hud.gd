@@ -253,6 +253,9 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			boss_name.add_theme_color_override("font_color", Color(1.0, 0.56, 0.26) if is_p2 else Color(1.0, 0.72, 0.90))
 			boss_bar.max_value = float(boss_info["max_hp"])
 			boss_bar.value = float(boss_info["hp"])
+			var bb_fill := boss_bar.get_theme_stylebox("fill") as StyleBoxFlat
+			if bb_fill:
+				bb_fill.bg_color = Color(1.0, 0.34, 0.12) if is_p2 else Color(0.88, 0.22, 0.58)
 			var st_val := float(boss_info.get("stance", 0.0))
 			var st_max := maxf(1.0, float(boss_info.get("max_stance", 100.0)))
 			var broken_t := float(boss_info.get("broken_t", 0.0))
@@ -265,8 +268,9 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
 			else:
 				bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
-				boss_stance_label.text = ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
-				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.48))
+				var st_fmt := ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
+				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + st_fmt) if is_p2 else st_fmt
+				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.24) if is_p2 else Color(1.0, 0.82, 0.48))
 	if hp_bar:
 		hp_bar.max_value = max_hp; hp_bar.value = hp
 		hp_label.text = "%d / %d" % [int(ceilf(hp)), int(max_hp)]
