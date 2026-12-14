@@ -90,3 +90,4 @@ MENU_SHOW_FPS_ON,Hiện FPS: BẬT,Show FPS: ON
 MENU_SHOW_FPS_OFF,Hiện FPS: TẮT,Show FPS: OFF
 TOAST_HUD_HIDDEN,Đã ẩn HUD (Nhấn H để hiện),HUD hidden (Press H to show)
 TOAST_HUD_SHOWN,Đã hiện HUD,HUD shown
+TOAST_SCREENSHOT_SAVED,Đã lưu ảnh: %s,Saved screenshot: %s

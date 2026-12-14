@@ -1562,6 +1562,32 @@ func _test_unit(m: Node) -> void:
 	m.pause_menu.set_language("vi")
 	if not Helpers.check(self, "H (Ẩn HUD)" in m.rpg_hud.help_label.text, "Sprint 43 [F1] VI help must include H (Ẩn HUD)"): return
 
+	# Sprint 44: In-Game Screenshot [F12] & Photo Feedback
+	var shot_path: String = m.build_screenshot_path(1700000000123)
+	if not Helpers.check(self, shot_path == "user://screenshots/hokage_1700000000123.png", "Sprint 44 build_screenshot_path format mismatch"): return
+	if not Helpers.check(self, m.pause_menu.loc_table.has("TOAST_SCREENSHOT_SAVED"), "Sprint 44 TOAST_SCREENSHOT_SAVED missing in strings.csv"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "F12 (Screenshot)" in m.rpg_hud.help_label.text, "Sprint 44 [F1] EN help must include F12 (Screenshot)"): return
+	var tmp_shot := "user://screenshots/unit_test_shot.png"
+	var abs_tmp_shot := ProjectSettings.globalize_path(tmp_shot)
+	if FileAccess.file_exists(tmp_shot):
+		DirAccess.remove_absolute(abs_tmp_shot)
+	var ret_shot: String = m.take_user_screenshot(tmp_shot)
+	if not Helpers.check(self, ret_shot == tmp_shot and DirAccess.dir_exists_absolute(abs_tmp_shot.get_base_dir()), "Sprint 44 take_user_screenshot must create dir and return path"): return
+	if not Helpers.check(self, m.missions.toast_label.text == "Saved screenshot: unit_test_shot.png", "Sprint 44 EN take_user_screenshot toast mismatch"): return
+	var vp_tex: ViewportTexture = m.get_viewport().get_texture()
+	var vp_img: Image = vp_tex.get_image() if vp_tex != null else null
+	if vp_img != null and not vp_img.is_empty():
+		if not Helpers.check(self, FileAccess.file_exists(tmp_shot), "Sprint 44 take_user_screenshot must write PNG when viewport image is non-empty"): return
+	if FileAccess.file_exists(tmp_shot):
+		DirAccess.remove_absolute(abs_tmp_shot)
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "F12 (Chụp ảnh)" in m.rpg_hud.help_label.text, "Sprint 44 [F1] VI help must include F12 (Chụp ảnh)"): return
+	m.take_user_screenshot(tmp_shot)
+	if not Helpers.check(self, m.missions.toast_label.text == "Đã lưu ảnh: unit_test_shot.png", "Sprint 44 VI take_user_screenshot toast mismatch"): return
+	if FileAccess.file_exists(tmp_shot):
+		DirAccess.remove_absolute(abs_tmp_shot)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

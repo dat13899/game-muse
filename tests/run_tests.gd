@@ -2177,5 +2177,32 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.rpg_hud.visible and m.missions.mission_card.visible and m.missions.compass_widget.visible, "E2E Sprint 43 KEY_F5 must restore hud_visible=true"): return
 
+	# 39. Sprint 44: In-Game Screenshot [F12] E2E (Play, Drone, and HUD hidden)
+	m.pause_menu.set_language("en")
+	m.missions.toast_label.text = ""
+	send_key_state.call(KEY_F12, true)
+	await process_frame
+	var en_toast: String = m.missions.toast_label.text
+	if not Helpers.check(self, m.missions.toast_label.visible and en_toast.begins_with("Saved screenshot: hokage_") and en_toast.ends_with(".png"), "E2E Sprint 44 EN KEY_F12 toast mismatch: " + en_toast): return
+	var en_shot_file: String = en_toast.replace("Saved screenshot: ", "")
+	var en_shot_path: String = "user://screenshots/" + en_shot_file
+	if FileAccess.file_exists(en_shot_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(en_shot_path))
+
+	m.pause_menu.set_language("vi")
+	m.cam_mode = 1
+	m.set_hud_visible(false)
+	m.missions.toast_label.text = ""
+	send_key_state.call(KEY_F12, true)
+	await process_frame
+	var vi_toast: String = m.missions.toast_label.text
+	if not Helpers.check(self, m.missions.toast_label.visible and vi_toast.begins_with("Đã lưu ảnh: hokage_") and vi_toast.ends_with(".png"), "E2E Sprint 44 VI KEY_F12 (Drone + HUD hidden) toast mismatch: " + vi_toast): return
+	var vi_shot_file: String = vi_toast.replace("Đã lưu ảnh: ", "")
+	var vi_shot_path: String = "user://screenshots/" + vi_shot_file
+	if FileAccess.file_exists(vi_shot_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(vi_shot_path))
+	m.cam_mode = 0
+	m.set_hud_visible(true)
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -244,6 +244,27 @@ func toggle_hud() -> void:
 		var msg := pause_menu.tr_loc(key_name, fb) if pause_menu else fb
 		missions.show_toast(msg, Color(0.55, 0.92, 1.0) if hud_visible else Color(0.85, 0.88, 0.96))
 
+static func build_screenshot_path(unix_ms: int) -> String:
+	return "user://screenshots/hokage_%d.png" % unix_ms
+
+func take_user_screenshot(custom_path: String = "") -> String:
+	var out_path := custom_path if custom_path != "" else build_screenshot_path(int(Time.get_unix_time_from_system() * 1000.0))
+	var abs_path := ProjectSettings.globalize_path(out_path)
+	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+	var vp := get_viewport()
+	var tex: ViewportTexture = vp.get_texture() if vp != null else null
+	var img: Image = tex.get_image() if tex != null else null
+	if img != null and not img.is_empty():
+		img.save_png(out_path)
+	if sfx:
+		sfx.play("pickup", 0.0, -5.0, 1.65)
+	if missions:
+		var file_name := out_path.get_file()
+		var fb := "Saved screenshot: %s" if lang_code == "en" else "Đã lưu ảnh: %s"
+		var msg := (pause_menu.tr_loc("TOAST_SCREENSHOT_SAVED", fb) % file_name) if pause_menu else (fb % file_name)
+		missions.show_toast(msg, Color(0.55, 0.96, 1.0))
+	return out_path
+
 func _apply_language(code: String) -> void:
 	lang_code = "en" if code == "en" else "vi"
 	if enemies:
@@ -1272,6 +1293,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_mouse_look(false)
 		elif event.keycode == KEY_H and not get_tree().paused:
 			toggle_hud()
+		elif event.keycode == KEY_F12:
+			take_user_screenshot()
 		elif event.keycode == KEY_M and sfx:
 			var now_muted := sfx.toggle_mute()
 			if pause_menu:
@@ -3088,6 +3111,25 @@ func _capture() -> void:
 			await get_tree().process_frame
 		toggle_hud()
 		for _w2 in 8:
+			await get_tree().process_frame
+	elif pose_env == "sprint44_f12_screenshot":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.42
+		cam_zoom = 0.54
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.35
+		cam_yaw_smooth = 0.35
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		for _w in 12:
+			await get_tree().process_frame
+		set_hud_visible(false)
+		var tmp_shot := take_user_screenshot()
+		var abs_tmp := ProjectSettings.globalize_path(tmp_shot)
+		if FileAccess.file_exists(tmp_shot):
+			DirAccess.remove_absolute(abs_tmp)
+		for _w2 in 6:
 			await get_tree().process_frame
 	else:
 		for i in 25:
