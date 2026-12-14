@@ -141,6 +141,7 @@ var mouse_look := false
 var hud_layer: CanvasLayer
 var fps_label: Label
 var hud_visible: bool = true
+var photo_frozen: bool = false
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -235,11 +236,30 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_frozen(false, false)
 		cam_zoom = maxf(cam_zoom, PLAY_ZOOM_MIN)
 	if rpg_hud:
 		rpg_hud.set_visible_all(on)
 	if missions:
 		missions.set_hud_visible(on)
+
+func set_photo_frozen(frozen: bool, with_toast := true) -> void:
+	if frozen and hud_visible:
+		return
+	photo_frozen = frozen
+	if vfx:
+		vfx.set_process(not frozen)
+	if hero:
+		hero.set_frozen(frozen)
+	for cl in clones:
+		var cn: Variant = cl.get("node")
+		if is_instance_valid(cn):
+			(cn as HeroController).set_frozen(frozen)
+	if with_toast and missions:
+		var key_name := "TOAST_PHOTO_FROZEN" if frozen else "TOAST_PHOTO_UNFROZEN"
+		var fb := ("Photo Mode: Action Frozen" if lang_code == "en" else "Chế độ ảnh: Đã đóng băng") if frozen else ("Photo Mode: Action Resumed" if lang_code == "en" else "Chế độ ảnh: Tiếp tục chuyển động")
+		var msg := pause_menu.tr_loc(key_name, fb) if pause_menu else fb
+		missions.show_toast(msg, Color(0.55, 0.96, 1.0) if frozen else Color(0.85, 0.92, 1.0))
 
 func toggle_hud() -> void:
 	set_hud_visible(not hud_visible)
@@ -846,6 +866,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_frozen(false, false)
 		if sfx:
 			sfx.set_menu_ducked(true)
 	)
@@ -1262,7 +1283,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				rmb_held = true
 			else:
 				_set_mouse_look(not mouse_look)
-		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and cam_mode == 0:
+		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and cam_mode == 0 and not photo_frozen:
 			_do_melee()
 	elif event is InputEventMouseMotion and (rmb_held or mouse_look):
 		var mm := event as InputEventMouseMotion
@@ -1301,6 +1322,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_mouse_look(false)
 		elif event.keycode == KEY_H and not get_tree().paused:
 			toggle_hud()
+		elif event.keycode == KEY_P and not get_tree().paused:
+			if not hud_visible:
+				set_photo_frozen(not photo_frozen)
 		elif event.keycode == KEY_F12:
 			take_user_screenshot()
 		elif event.keycode == KEY_M and sfx:
@@ -1349,6 +1373,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_clear_clones()
 			_start_wave(1)
 			_ensure_clear_spawn()
+		elif photo_frozen:
+			return
 		elif event.keycode == KEY_SPACE and cam_mode == 0:
 			if is_grounded or is_climbing:
 				is_climbing = false
@@ -1420,6 +1446,15 @@ func _process(delta: float) -> void:
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
+	if photo_frozen:
+		if cam_mode == 1:
+			_update_drone(dt)
+		if missions:
+			missions.tick_toast(dt)
+			if cam:
+				missions.update_compass(cam)
+		_update_camera(dt)
+		return
 	if hitstop_t > 0.0:
 		hitstop_t -= dt
 		dt *= 0.10
@@ -3158,6 +3193,34 @@ func _capture() -> void:
 		if FileAccess.file_exists(tmp_shot):
 			DirAccess.remove_absolute(abs_tmp)
 		for _w2 in 2:
+			await get_tree().process_frame
+	elif pose_env == "sprint46_photo_freeze":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.28
+		cam_zoom = PHOTO_ZOOM_MIN
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.36
+		cam_yaw_smooth = 0.36
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c46 := cos(cam_pitch) * cam_dist_smooth
+		var v_c46 := sin(cam_pitch) * cam_dist_smooth
+		cam.near = 0.25
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c46, v_c46, cos(cam_yaw) * h_c46)
+		cam_look_pos = char_pos + Vector3(0.0, 1.05, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		if hero:
+			hero.set_rasengan_visible(true)
+			hero.trigger_action("Rasengan")
+			hero.update_hero(0.05, facing_dir, 0.85, true)
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.8, 0.0), Color(0.28, 0.85, 1.0), 2.8, 0.85)
+		for _w in 8:
+			await get_tree().process_frame
+		set_hud_visible(false)
+		set_photo_frozen(true, true)
+		for _w2 in 4:
 			await get_tree().process_frame
 	else:
 		for i in 25:

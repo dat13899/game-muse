@@ -1078,6 +1078,12 @@ func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
 		toast_label.visible = true
 		toast_timer = 2.8
 
+func tick_toast(dt: float) -> void:
+	if toast_timer > 0.0:
+		toast_timer -= dt
+		if toast_timer <= 0.0 and toast_label:
+			toast_label.visible = false
+
 func trigger_shutter_flash() -> void:
 	_shutter_flash_t = SHUTTER_FLASH_DUR
 	if is_instance_valid(shutter_flash):
@@ -1764,10 +1770,7 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 					"title": str(item.get("title", "")),
 				})
 
-	if toast_timer > 0.0:
-		toast_timer -= dt
-		if toast_timer <= 0.0 and toast_label:
-			toast_label.visible = false
+	tick_toast(dt)
 
 	var t := Time.get_ticks_msec() * 0.001
 	var changed := false

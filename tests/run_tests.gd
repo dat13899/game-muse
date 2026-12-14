@@ -2251,5 +2251,63 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_zoom, 1.0) and not m.missions.shutter_flash.visible, "E2E Sprint 45 KEY_F5 must restore hud_visible=true, cam_zoom=1.0, and reset shutter_flash"): return
 
+	# 41. Sprint 46: Photo Mode Action Freeze [P] E2E
+	m.pause_menu.set_language("en")
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_frozen, "E2E Sprint 46 KEY_P while HUD visible must not freeze"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and not m.vfx.is_processing() and m.missions.toast_label.text == "Photo Mode: Action Frozen", "E2E Sprint 46 KEY_H -> KEY_P must freeze and show EN toast"): return
+	m.combo_hits = 5; m.combo_decay_t = 3.0; m.ramen_buff_t = 5.0
+	var e_pos_before: Vector3 = m.enemies.enemies[0]["pos"]
+	m._process(0.1)
+	m._process(0.1)
+	if not Helpers.check(self, is_equal_approx(m.combo_decay_t, 3.0) and is_equal_approx(m.ramen_buff_t, 5.0) and m.enemies.enemies[0]["pos"].is_equal_approx(e_pos_before), "E2E Sprint 46 frozen _process must not advance timers or enemy positions"): return
+	var yaw_before_s46: float = m.cam_yaw
+	m.rmb_held = true
+	var mm_s46 := InputEventMouseMotion.new()
+	mm_s46.relative = Vector2(30.0, 0.0)
+	root.push_input(mm_s46)
+	await process_frame
+	m.rmb_held = false
+	if not Helpers.check(self, not is_equal_approx(m.cam_yaw, yaw_before_s46), "E2E Sprint 46 camera orbit must still work while frozen"): return
+	for _i in 8:
+		send_wheel_s45.call(MOUSE_BUTTON_WHEEL_UP)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.cam_zoom, m.PHOTO_ZOOM_MIN), "E2E Sprint 46 zoom to 3.5m must still work while frozen"): return
+	send_key_state.call(KEY_F12, true)
+	await process_frame
+	var s46_toast: String = m.missions.toast_label.text
+	var s46_file: String = s46_toast.replace("Đã lưu ảnh: ", "").replace("Saved screenshot: ", "")
+	if FileAccess.file_exists("user://screenshots/" + s46_file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://screenshots/" + s46_file))
+	if not Helpers.check(self, m.missions.shutter_flash.visible, "E2E Sprint 46 KEY_F12 must still capture screenshot while frozen"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_frozen, "E2E Sprint 46 KEY_H restoring HUD must unfreeze"): return
+	m.pause_menu.set_language("vi")
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and m.missions.toast_label.text == "Chế độ ảnh: Đã đóng băng", "E2E Sprint 46 VI freeze toast mismatch"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_frozen, "E2E Sprint 46 KEY_F5 must unfreeze and restore HUD"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, m.pause_menu.is_open and not m.photo_frozen, "E2E Sprint 46 KEY_ESCAPE opening PauseMenu must unfreeze"): return
+	m.pause_menu.toggle_open(false)
+	m.set_hud_visible(true)
+	await process_frame
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

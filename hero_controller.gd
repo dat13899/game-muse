@@ -614,3 +614,13 @@ func update_hero(dt: float, facing: Vector2, speed_norm: float, is_grounded: boo
 		dust_fx.emitting = is_grounded and (not on_water) and blend_speed > 0.65
 	if water_fx:
 		water_fx.emitting = is_grounded and on_water and speed_norm > 0.15
+
+func set_frozen(frozen: bool) -> void:
+	if anim_tree:
+		anim_tree.process_mode = Node.PROCESS_MODE_DISABLED if frozen else Node.PROCESS_MODE_INHERIT
+	if cloth_mod:
+		cloth_mod.active = not frozen
+	if dust_fx:
+		dust_fx.speed_scale = 0.0 if frozen else 1.0
+	if water_fx:
+		water_fx.speed_scale = 0.0 if frozen else 1.0

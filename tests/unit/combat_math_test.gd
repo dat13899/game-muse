@@ -1605,6 +1605,24 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.cam_zoom >= m.PLAY_ZOOM_MIN, "Sprint 45 set_hud_visible(true) must clamp cam_zoom to >= PLAY_ZOOM_MIN"): return
 	m.cam_zoom = 1.0
 
+	# Sprint 46: Photo Mode Action Freeze [P]
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "P (Freeze)" in m.rpg_hud.help_label.text, "Sprint 46 [F1] EN help must include P (Freeze)"): return
+	m.set_hud_visible(true)
+	m.set_photo_frozen(true)
+	if not Helpers.check(self, not m.photo_frozen, "Sprint 46 set_photo_frozen(true) must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_frozen(true)
+	if not Helpers.check(self, m.photo_frozen and not m.vfx.is_processing() and m.missions.toast_label.text == "Photo Mode: Action Frozen", "Sprint 46 EN freeze state/vfx/toast mismatch"): return
+	m.set_photo_frozen(false)
+	if not Helpers.check(self, not m.photo_frozen and m.vfx.is_processing() and m.missions.toast_label.text == "Photo Mode: Action Resumed", "Sprint 46 EN unfreeze state/vfx/toast mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "P (Đóng băng)" in m.rpg_hud.help_label.text, "Sprint 46 [F1] VI help must include P (Đóng băng)"): return
+	m.set_photo_frozen(true)
+	if not Helpers.check(self, m.photo_frozen and m.missions.toast_label.text == "Chế độ ảnh: Đã đóng băng", "Sprint 46 VI freeze toast mismatch"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, not m.photo_frozen and m.vfx.is_processing(), "Sprint 46 set_hud_visible(true) must clear photo_frozen"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

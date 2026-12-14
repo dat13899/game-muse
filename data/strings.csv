@@ -91,3 +91,5 @@ MENU_SHOW_FPS_OFF,Hiện FPS: TẮT,Show FPS: OFF
 TOAST_HUD_HIDDEN,Đã ẩn HUD (Nhấn H để hiện),HUD hidden (Press H to show)
 TOAST_HUD_SHOWN,Đã hiện HUD,HUD shown
 TOAST_SCREENSHOT_SAVED,Đã lưu ảnh: %s,Saved screenshot: %s
+TOAST_PHOTO_FROZEN,Chế độ ảnh: Đã đóng băng,Photo Mode: Action Frozen
+TOAST_PHOTO_UNFROZEN,Chế độ ảnh: Tiếp tục chuyển động,Photo Mode: Action Resumed
