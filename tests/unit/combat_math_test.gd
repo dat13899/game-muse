@@ -474,6 +474,43 @@ func _test_unit(m: Node) -> void:
 	m.cam.rotation = old_cam_rot
 	m.missions.clear_waypoint()
 
+	# Sprint 18: Dual offscreen compass markers (Cyan WP + Orange [R]) & project_screen_to_city_ground()
+	m.missions.player_xz = Vector2(0.0, 0.0)
+	var vp18: Vector2 = m.get_viewport().get_visible_rect().size
+	if vp18.x < 1.0 or vp18.y < 1.0:
+		vp18 = vsz
+	m.cam.position = Vector3(0.0, 12.0, 0.0)
+	m.cam.look_at(Vector3(0.0, 0.0, -24.0), Vector3.UP)
+	var bnd18: float = m.city.get_map_half_bound()
+	var g_center: Dictionary = m.missions.project_screen_to_city_ground(m.cam, vp18 * 0.5, bnd18)
+	if not Helpers.check(self, bool(g_center["hit"]) and absf(g_center["pos"].x) < 0.25 and absf(g_center["pos"].z + 24.0) < 0.25, "project_screen_to_city_ground center ray must hit (0, fy, -24)"): return
+	var g_far: Dictionary = m.missions.project_screen_to_city_ground(m.cam, Vector2(vp18.x * 0.5, vp18.y * 0.22), 50.0)
+	if not Helpers.check(self, bool(g_far["hit"]) and absf(g_far["pos"].x) <= 50.001 and absf(g_far["pos"].z) <= 50.001, "project_screen_to_city_ground must clamp hit XZ inside [-map_half, map_half]"): return
+	m.cam.look_at(Vector3(0.0, 22.0, -24.0), Vector3.UP)
+	var g_sky: Dictionary = m.missions.project_screen_to_city_ground(m.cam, vp18 * 0.5, bnd18)
+	if not Helpers.check(self, not bool(g_sky["hit"]), "project_screen_to_city_ground sky ray (dir.y > 0) must return hit=false"): return
+
+	# Dual markers: both Waypoint and Ichiraku behind camera -> both Cyan WP and Orange [R] appear and separate
+	var old_ramen_pos: Vector3 = m.city.ramen_pos
+	m.city.ramen_pos = Vector3(-12.0, 0.3, 40.0)
+	m.cam.position = Vector3(0.0, 5.0, 0.0)
+	m.cam.look_at(Vector3(0.0, 5.0, -25.0), Vector3.UP)
+	m.missions.set_waypoint(Vector3(12.0, 0.3, 40.0))
+	m.missions.set_low_hp_aid(true)
+	m.missions.update_compass(m.cam)
+	var cw18 = m.missions.compass_widget
+	var has_wp18: bool = cw18.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp" and str(mk.get("label", "")).begins_with("WP "))
+	var has_ramen18: bool = cw18.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "ramen" and str(mk.get("label", "")).begins_with("[R] "))
+	if not Helpers.check(self, cw18.active and cw18.markers.size() == 2 and has_wp18 and has_ramen18, "Dual offscreen compass must include both Cyan WP and Orange [R] markers"): return
+	if not Helpers.check(self, cw18.markers[0]["pos"].distance_to(cw18.markers[1]["pos"]) >= 50.0, "Dual offscreen compass markers must separate without overlapping"): return
+	m.missions.set_low_hp_aid(false)
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, cw18.markers.size() == 1 and cw18.markers[0].get("kind", "") == "wp", "Disabling low_hp_aid must remove [R] marker while keeping WP"): return
+	m.city.ramen_pos = old_ramen_pos
+	m.cam.position = old_cam_pos
+	m.cam.rotation = old_cam_rot
+	m.missions.clear_waypoint()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

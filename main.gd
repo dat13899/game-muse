@@ -997,6 +997,16 @@ func _do_clones() -> void:
 	if sfx: sfx.play("poof", 0.05, -6.0)
 	_spawn_clones()
 
+func _try_world_quick_ping(screen_pos: Vector2) -> bool:
+	if not missions or not cam:
+		return false
+	var bnd := city.get_map_half_bound() if city else 710.5
+	var proj := missions.project_screen_to_city_ground(cam, screen_pos, bnd)
+	if not bool(proj["hit"]):
+		return false
+	missions.ping_waypoint_at(proj["pos"])
+	return true
+
 func _unhandled_input(event: InputEvent) -> void:
 	if is_capture_mode:
 		return
@@ -1016,10 +1026,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				var step := 0.12 if cam_zoom < 2.0 else 0.25
 				cam_zoom = clampf(cam_zoom + step, 0.45, 3.0)
-		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			rmb_held = mb.pressed
-		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
-			_set_mouse_look(not mouse_look)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if not mb.pressed:
+				if mb.button_index == MOUSE_BUTTON_RIGHT:
+					rmb_held = false
+			elif cam_mode == 1 or mb.alt_pressed:
+				_try_world_quick_ping(mb.position)
+			elif mb.button_index == MOUSE_BUTTON_RIGHT:
+				rmb_held = true
+			else:
+				_set_mouse_look(not mouse_look)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and cam_mode == 0:
 			_do_melee()
 	elif event is InputEventMouseMotion and (rmb_held or mouse_look):
@@ -1082,7 +1098,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			score = 0; combo_hits = 0; combo_decay_t = 0.0; max_combo = 0; last_wave_rank = "-"
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
-			if missions: missions.clear_waypoint()
+			if missions:
+				missions.set_low_hp_aid(false)
+				missions.clear_waypoint()
 			_clear_clones()
 			_start_wave(1)
 			_ensure_clear_spawn()
@@ -1940,6 +1958,34 @@ func _capture() -> void:
 				# Place waypoint behind & left of camera so offscreen compass arrow + XXm appears cleanly on screen edge
 				var wp_off := Vector3(char_pos.x - 74.0, 0.3, char_pos.z + 52.0)
 				missions.set_waypoint(wp_off)
+				missions.update_compass(cam)
+		for _w in 18:
+			await get_tree().process_frame
+	elif pose_env == "sprint18_lowhp_compass":
+		cam_mode = 0
+		cam_zoom = 1.0
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.25; cam_yaw_smooth = -0.25; cam_pitch = 0.45
+		lv = 3; exp_cur = 115; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 46.0; ck = 98.0; ramen_cd = 0.0; score = 3620; combo_hits = 8; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 3620; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 96.0, city.ramen_pos.z - 54.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(0.55, -0.83).normalized()
+			var h_c := cos(cam_pitch) * cam_dist_smooth
+			var v_c := sin(cam_pitch) * cam_dist_smooth
+			cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+			cam.look_at(cam_look_pos, Vector3.UP)
+			if missions:
+				missions.player_xz = Vector2(char_pos.x, char_pos.z)
+				missions.set_minimap_zoom(210.0)
+				var wp_off := Vector3(char_pos.x - 80.0, 0.3, char_pos.z + 45.0)
+				missions.set_waypoint(wp_off)
+				missions.set_low_hp_aid(true)
 				missions.update_compass(cam)
 		for _w in 18:
 			await get_tree().process_frame

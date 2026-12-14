@@ -915,5 +915,86 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.missions.has_waypoint and not m.missions.waypoint_armed and m.missions.waypoint_grace_t == 0.0 and not m.missions.compass_widget.active, "E2E KEY_F5 must reset waypoint, arm/grace state & compass"): return
 
+	# 25. Sprint 18: Dual Offscreen Compass (Low-HP [R] + Cyan WP) & World Ground Quick-Ping E2E
+	m._ensure_clear_spawn()
+	m.cam_mode = 0
+	m.rmb_held = false; m.mouse_look = false
+	m.pause_menu.set_language("en")
+	m.missions.clear_waypoint()
+	# Position camera away from both ramen_pos and waypoint so both are offscreen
+	m.char_pos = Vector3(m.city.ramen_pos.x - 90.0, 0.25, m.city.ramen_pos.z - 50.0)
+	m.missions.player_xz = Vector2(m.char_pos.x, m.char_pos.z)
+	m.cam.position = m.char_pos + Vector3(-5.0, 6.0, 12.0)
+	m.cam.look_at(m.char_pos + Vector3(0.0, 4.0, -30.0), Vector3.UP)
+	m.missions.set_waypoint(m.char_pos + Vector3(-70.0, 0.3, 45.0))
+	m.hp = m.max_hp * 0.35; m.ramen_cd = 0.0
+	m._update_hud()
+	if not Helpers.check(self, m.missions.low_hp_aid and m.missions.compass_widget.markers.size() == 2, "E2E Low-HP + offscreen WP must render 2 compass markers"): return
+	var has_r_e2e: bool = m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "ramen" and "[R] " in str(mk.get("label", "")))
+	if not Helpers.check(self, has_r_e2e, "E2E Low-HP compass must show [R] XXm marker"): return
+	m.hp = m.max_hp
+	m._update_hud()
+	if not Helpers.check(self, not m.missions.low_hp_aid and m.missions.compass_widget.markers.size() == 1, "E2E healing >= 45% must hide [R] compass marker"): return
+	m.missions.clear_waypoint()
+
+	# World Quick-Ping via InputEventMouseButton (avoiding Minimap rect)
+	var send_world_click := func(btn: MouseButton, screen_pt: Vector2, alt: bool, pressed: bool = true) -> void:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = btn
+		mb.alt_pressed = alt
+		mb.pressed = pressed
+		var win_pos: Vector2 = root.get_final_transform() * screen_pt
+		mb.position = win_pos
+		mb.global_position = win_pos
+		root.push_input(mb)
+
+	var vp_sz: Vector2 = m.get_viewport().get_visible_rect().size
+	if vp_sz.x < 1.0 or vp_sz.y < 1.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var vp_center := vp_sz * 0.5
+	m.cam_look_pos = m.char_pos + Vector3(0.0, 1.0, 0.0)
+	for _s1 in 4:
+		m._update_camera(0.5)
+	await process_frame
+	# Play mode normal Right-Click (no Alt) -> must keep normal rmb_held camera orbit and NOT place waypoint
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, false, true)
+	await process_frame
+	if not Helpers.check(self, m.rmb_held and not m.missions.has_waypoint, "E2E Play mode plain Right-Click must still engage rmb_held without placing waypoint"): return
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, false, false)
+	await process_frame
+	if not Helpers.check(self, not m.rmb_held, "E2E Play mode Right-Click release must clear rmb_held"): return
+
+	# Play mode Alt + Right-Click -> places waypoint accurately without engaging rmb_held
+	var exp_play: Dictionary = m.missions.project_screen_to_city_ground(m.cam, vp_center, bnd)
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, true, true)
+	await process_frame
+	if not Helpers.check(self, bool(exp_play["hit"]) and m.missions.has_waypoint and not m.rmb_held, "E2E Play mode Alt+Right-Click must place waypoint without engaging rmb_held"): return
+	if not Helpers.check(self, Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(exp_play["pos"].x, exp_play["pos"].z)) < 0.25, "E2E Play mode Alt+Right-Click waypoint must match projected ground XZ"): return
+	m.missions.clear_waypoint()
+
+	# Drone mode Right-Click & Middle-Click -> places waypoint without rmb_held or mouse_look
+	m.cam_mode = 1
+	m.drone_target = Vector3(m.char_pos.x, 4.0, m.char_pos.z)
+	m.drone_dist = 42.0
+	m.cam_pitch = 0.68
+	for _s2 in 4:
+		m._update_camera(0.5)
+	await process_frame
+	var exp_drone: Dictionary = m.missions.project_screen_to_city_ground(m.cam, vp_center, bnd)
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, false, true)
+	await process_frame
+	if not Helpers.check(self, bool(exp_drone["hit"]) and m.missions.has_waypoint and not m.rmb_held, "E2E Drone Right-Click must place waypoint without engaging rmb_held"): return
+	if not Helpers.check(self, Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(exp_drone["pos"].x, exp_drone["pos"].z)) < 0.25, "E2E Drone Right-Click waypoint must match projected ground XZ"): return
+	var drone_mid_pt := vp_sz * Vector2(0.38, 0.45)
+	var exp_mid: Dictionary = m.missions.project_screen_to_city_ground(m.cam, drone_mid_pt, bnd)
+	send_world_click.call(MOUSE_BUTTON_MIDDLE, drone_mid_pt, false, true)
+	await process_frame
+	if not Helpers.check(self, bool(exp_mid["hit"]) and m.missions.has_waypoint and not m.mouse_look, "E2E Drone Middle-Click must update waypoint without toggling mouse_look"): return
+	if not Helpers.check(self, Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(exp_mid["pos"].x, exp_mid["pos"].z)) < 0.25, "E2E Drone Middle-Click waypoint must match projected ground XZ"): return
+
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and m.missions.compass_widget.markers.is_empty(), "E2E final F5 reset must clean cam_mode, waypoint & compass markers"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

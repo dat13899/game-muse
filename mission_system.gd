@@ -52,13 +52,14 @@ var waypoint_grace_t := 0.0
 var low_hp_aid := false
 
 class WaypointCompassCanvas extends Control:
+	var markers: Array[Dictionary] = []
 	var active := false
-	var arrow_pos := Vector2.ZERO
-	var arrow_dir := Vector2(0.0, 1.0)
 	var dist_m := 0
 
-	func _draw() -> void:
-		if not active or arrow_dir.length_squared() < 0.0001:
+	func _draw_compass_arrow(m: Dictionary, font: Font) -> void:
+		var arrow_pos: Vector2 = m["pos"]
+		var arrow_dir: Vector2 = m["dir"]
+		if arrow_dir.length_squared() < 0.0001:
 			return
 		var f := arrow_dir.normalized()
 		var p := Vector2(-f.y, f.x)
@@ -68,26 +69,34 @@ class WaypointCompassCanvas extends Control:
 			arrow_pos - f * 5.0,
 			arrow_pos - f * 11.0 - p * 12.0,
 		])
-		draw_colored_polygon(outer, Color(0.03, 0.10, 0.16, 0.92))
+		draw_colored_polygon(outer, m["outer_col"])
 		var inner := PackedVector2Array([
 			arrow_pos + f * 12.5,
 			arrow_pos - f * 8.5 + p * 9.5,
 			arrow_pos - f * 3.5,
 			arrow_pos - f * 8.5 - p * 9.5,
 		])
-		draw_colored_polygon(inner, Color(0.16, 0.96, 1.0, 0.98))
+		draw_colored_polygon(inner, m["fill_col"])
+		if font:
+			var txt: String = m["label"]
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var box_sz := Vector2(maxf(48.0, tw + 12.0), 17.0)
+			var pill_c := arrow_pos - f * 26.0
+			pill_c.x = clampf(pill_c.x, box_sz.x * 0.5 + 8.0, maxf(box_sz.x * 0.5 + 8.0, size.x - box_sz.x * 0.5 - 8.0))
+			pill_c.y = clampf(pill_c.y, box_sz.y * 0.5 + 8.0, maxf(box_sz.y * 0.5 + 8.0, size.y - box_sz.y * 0.5 - 8.0))
+			var rect := Rect2(pill_c - box_sz * 0.5, box_sz)
+			draw_rect(rect, m["pill_bg"], true)
+			draw_rect(rect, m["pill_border"], false, 1.0)
+			draw_string(font, Vector2(rect.position.x + 2.0, rect.position.y + 13.0), txt, HORIZONTAL_ALIGNMENT_CENTER, box_sz.x - 4.0, 11, m["text_col"])
 
+	func _draw() -> void:
+		if markers.is_empty():
+			return
 		var font := get_theme_default_font()
 		if font == null:
 			font = ThemeDB.fallback_font
-		if font:
-			var txt := "%dm" % dist_m
-			var pill_c := arrow_pos - f * 25.0
-			var box_sz := Vector2(44.0, 17.0)
-			var rect := Rect2(pill_c - box_sz * 0.5, box_sz)
-			draw_rect(rect, Color(0.05, 0.09, 0.15, 0.88), true)
-			draw_rect(rect, Color(0.18, 0.94, 1.0, 0.82), false, 1.0)
-			draw_string(font, Vector2(rect.position.x + 2.0, rect.position.y + 13.0), txt, HORIZONTAL_ALIGNMENT_CENTER, box_sz.x - 4.0, 11, Color(0.88, 0.99, 1.0))
+		for m in markers:
+			_draw_compass_arrow(m, font)
 
 class MinimapCanvas extends Control:
 	signal ping_requested(local_pos: Vector2)
@@ -630,6 +639,25 @@ func _update_waypoint_label() -> void:
 		if waypoint_label.text != txt:
 			waypoint_label.text = txt
 
+static func _clamp_compass_safe(edge_pos: Vector2, view_size: Vector2, margin: float = 56.0) -> Vector2:
+	var p := Vector2(
+		clampf(edge_pos.x, margin, maxf(margin, view_size.x - margin)),
+		clampf(edge_pos.y, margin, maxf(margin, view_size.y - margin))
+	)
+	if p.x < 520.0 and p.y < 76.0:
+		p.y = 76.0
+	if p.x > view_size.x - 275.0 and p.y < 490.0:
+		if p.y <= margin + 2.0:
+			p.x = view_size.x - 275.0
+		else:
+			p.y = 490.0
+	if p.x < 560.0 and p.y > view_size.y - 245.0:
+		if p.y >= view_size.y - margin - 2.0:
+			p.x = 560.0
+		else:
+			p.y = view_size.y - 245.0
+	return p
+
 static func project_offscreen_compass(cam: Camera3D, wp_pos: Vector3, view_size: Vector2) -> Dictionary:
 	var hidden := {"visible": false, "pos": Vector2.ZERO, "dir": Vector2.ZERO, "behind": false}
 	if cam == null or view_size.x < 120.0 or view_size.y < 120.0:
@@ -656,22 +684,26 @@ static func project_offscreen_compass(cam: Camera3D, wp_pos: Vector3, view_size:
 	var hy := maxf(1.0, center.y - margin)
 	var tx := hx / absf(dir_2d.x) if absf(dir_2d.x) > 0.0001 else 1e9
 	var ty := hy / absf(dir_2d.y) if absf(dir_2d.y) > 0.0001 else 1e9
-	var edge_pos := center + dir_2d * minf(tx, ty)
-
-	if edge_pos.x < 520.0 and edge_pos.y < 76.0:
-		edge_pos.y = 76.0
-	if edge_pos.x > view_size.x - 265.0 and edge_pos.y < 435.0:
-		if edge_pos.y <= margin + 2.0:
-			edge_pos.x = view_size.x - 265.0
-		else:
-			edge_pos.y = 435.0
-	if edge_pos.x < 560.0 and edge_pos.y > view_size.y - 245.0:
-		if edge_pos.y >= view_size.y - margin - 2.0:
-			edge_pos.x = 560.0
-		else:
-			edge_pos.y = view_size.y - 245.0
+	var edge_pos := _clamp_compass_safe(center + dir_2d * minf(tx, ty), view_size, margin)
 
 	return {"visible": true, "pos": edge_pos, "dir": dir_2d, "behind": behind}
+
+func project_screen_to_city_ground(cam_ref: Camera3D, screen_pos: Vector2, map_half: float) -> Dictionary:
+	if cam_ref == null:
+		return {"hit": false, "pos": Vector3.ZERO}
+	var orig := cam_ref.project_ray_origin(screen_pos)
+	var dir := cam_ref.project_ray_normal(screen_pos)
+	if absf(dir.y) <= 0.001:
+		return {"hit": false, "pos": Vector3.ZERO}
+	var t := -orig.y / dir.y
+	if t <= 0.0:
+		return {"hit": false, "pos": Vector3.ZERO}
+	var hit := orig + dir * t
+	var bnd := maxf(0.0, map_half)
+	var px := clampf(hit.x, -bnd, bnd)
+	var pz := clampf(hit.z, -bnd, bnd)
+	var fy := city.get_floor_height(px, pz, 0.3) if city else 0.0
+	return {"hit": true, "pos": Vector3(px, fy, pz)}
 
 func update_compass(cam: Camera3D) -> void:
 	if not is_instance_valid(compass_widget):
@@ -679,19 +711,56 @@ func update_compass(cam: Camera3D) -> void:
 	var cw := compass_widget as WaypointCompassCanvas
 	var wrap := minimap_widget.get_parent() as Control if minimap_widget != null else null
 	var hud_hidden := wrap != null and not wrap.visible
-	if not has_waypoint or cam == null or hud_hidden:
-		if cw.active:
-			cw.active = false
-			cw.queue_redraw()
-		return
-	var vp := compass_widget.get_viewport_rect().size
-	if vp.x < 1.0 or vp.y < 1.0:
-		vp = Vector2(1280.0, 720.0)
-	var res := project_offscreen_compass(cam, waypoint_pos + Vector3(0.0, 2.0, 0.0), vp)
-	cw.active = bool(res["visible"])
-	cw.arrow_pos = res["pos"]
-	cw.arrow_dir = res["dir"]
-	cw.dist_m = int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
+	var next_markers: Array[Dictionary] = []
+	if cam != null and not hud_hidden:
+		var vp := compass_widget.get_viewport_rect().size
+		if vp.x < 1.0 or vp.y < 1.0:
+			vp = Vector2(1280.0, 720.0)
+		var specs: Array[Dictionary] = []
+		if has_waypoint:
+			var wp_d := int(roundf(player_xz.distance_to(Vector2(waypoint_pos.x, waypoint_pos.z))))
+			specs.append({
+				"kind": "wp",
+				"world": waypoint_pos + Vector3(0.0, 2.0, 0.0),
+				"dist_m": wp_d,
+				"label": "WP %dm" % wp_d,
+				"outer_col": Color(0.03, 0.10, 0.16, 0.92),
+				"fill_col": Color(0.16, 0.96, 1.0, 0.98),
+				"pill_bg": Color(0.05, 0.09, 0.15, 0.88),
+				"pill_border": Color(0.18, 0.94, 1.0, 0.82),
+				"text_col": Color(0.88, 0.99, 1.0),
+			})
+		if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
+			var r_d := int(roundf(player_xz.distance_to(Vector2(city.ramen_pos.x, city.ramen_pos.z))))
+			specs.append({
+				"kind": "ramen",
+				"world": city.ramen_pos + Vector3(0.0, 2.0, 0.0),
+				"dist_m": r_d,
+				"label": "[R] %dm" % r_d,
+				"outer_col": Color(0.16, 0.07, 0.02, 0.94),
+				"fill_col": Color(1.0, 0.62, 0.18, 0.98),
+				"pill_bg": Color(0.14, 0.07, 0.03, 0.90),
+				"pill_border": Color(1.0, 0.66, 0.22, 0.88),
+				"text_col": Color(1.0, 0.94, 0.82),
+			})
+		for sp in specs:
+			var res := project_offscreen_compass(cam, sp["world"], vp)
+			if bool(res["visible"]):
+				sp["pos"] = res["pos"]
+				sp["dir"] = res["dir"]
+				next_markers.append(sp)
+		if next_markers.size() >= 2:
+			var p0: Vector2 = next_markers[0]["pos"]
+			var p1: Vector2 = next_markers[1]["pos"]
+			if p0.distance_to(p1) < 68.0:
+				var d1: Vector2 = next_markers[1]["dir"]
+				var tang := Vector2(-d1.y, d1.x)
+				var cand_a := _clamp_compass_safe(p1 + tang * 68.0, vp)
+				var cand_b := _clamp_compass_safe(p1 - tang * 68.0, vp)
+				next_markers[1]["pos"] = cand_a if cand_a.distance_to(p0) >= cand_b.distance_to(p0) else cand_b
+	cw.markers = next_markers
+	cw.active = not next_markers.is_empty()
+	cw.dist_m = int(next_markers[0]["dist_m"]) if cw.active else 0
 	cw.queue_redraw()
 
 func set_waypoint(wpos: Vector3) -> Vector3:
@@ -737,21 +806,27 @@ func clear_waypoint() -> void:
 		mc.queue_redraw()
 	if is_instance_valid(compass_widget):
 		var cw := compass_widget as WaypointCompassCanvas
-		cw.active = false
+		cw.markers = cw.markers.filter(func(m: Dictionary) -> bool: return m.get("kind", "") != "wp")
+		cw.active = not cw.markers.is_empty()
+		cw.dist_m = int(cw.markers[0]["dist_m"]) if cw.active else 0
 		cw.queue_redraw()
 	_refresh_tracker()
 
 func _tr_msg(key: String, fb: String) -> String:
 	return loc_menu.tr_loc(key, fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
 
+func ping_waypoint_at(wpos: Vector3) -> Vector3:
+	var res := set_waypoint(wpos)
+	var fb := "Cyan Waypoint set" if lang_code == "en" else "Đã đặt Điểm hẹn Cyan"
+	show_toast(_tr_msg("TOAST_WAYPOINT_SET", fb), Color(0.18, 0.96, 1.0))
+	waypoint_changed.emit(true, waypoint_pos)
+	return res
+
 func _on_minimap_ping(local_pos: Vector2) -> void:
 	if not minimap_widget or not minimap_widget.is_visible_in_tree() or get_tree().paused:
 		return
 	var mc := minimap_widget as MinimapCanvas
-	set_waypoint(mc.minimap_to_world(local_pos))
-	var fb := "Cyan Waypoint set" if lang_code == "en" else "Đã đặt Điểm hẹn Cyan"
-	show_toast(_tr_msg("TOAST_WAYPOINT_SET", fb), Color(0.18, 0.96, 1.0))
-	waypoint_changed.emit(true, waypoint_pos)
+	ping_waypoint_at(mc.minimap_to_world(local_pos))
 
 func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> bool:
 	var en := lang_code == "en"
@@ -784,6 +859,12 @@ func set_low_hp_aid(active: bool) -> void:
 	if low_hp_aid == active:
 		return
 	low_hp_aid = active
+	if not active and is_instance_valid(compass_widget):
+		var cw := compass_widget as WaypointCompassCanvas
+		cw.markers = cw.markers.filter(func(m: Dictionary) -> bool: return m.get("kind", "") != "ramen")
+		cw.active = not cw.markers.is_empty()
+		cw.dist_m = int(cw.markers[0]["dist_m"]) if cw.active else 0
+		cw.queue_redraw()
 	_refresh_tracker()
 
 func _exit_tree() -> void:
