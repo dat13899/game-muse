@@ -629,5 +629,91 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, not m.sfx.muted and (AudioServer.get_bus_count() == 0 or not AudioServer.is_bus_mute(0)), "E2E KEY_M should unmute sfx and Master bus"): return
 	m.sfx.set_volume(0.85)
 
+	# 20. Sprint 13: Ichiraku Ramen Stamina Buff, F5 Reset, Drone WASD Bounds & Paused PauseMenu E2E
+	m.cam_mode = 0
+	m.enemies.respawn_wave(1)
+	m.pause_menu.set_language("en")
+	m.ramen_cd = 0.0; m.ramen_buff_t = 0.0
+	m.hp = 60.0; m.ck = 40.0
+	m.char_pos = m.city.ramen_pos
+	m._update_player(0.016)
+	m._update_hud()
+	if not Helpers.check(self, m.hp == m.max_hp and m.ck == m.max_ck and m.ramen_buff_t > 19.0 and m.ramen_cd > 29.0, "Ichiraku Ramen should heal full HP/CK and grant 20s buff + 30s CD"): return
+	if not Helpers.check(self, m.rpg_hud.ramen_badge.visible and "Ramen Stamina" in m.rpg_hud.ramen_label.text, "Ramen Stamina HUD badge EN missing after activation"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "Thể lực Ramen" in m.rpg_hud.ramen_label.text, "Ramen Stamina HUD badge VI sync failed"): return
+
+	# +15% move speed & +4/s CK regen verification
+	m._ensure_clear_spawn()
+	m.cam_yaw = 0.0; m.is_blocking = false; m.action_lock = 0.0; m.dash_timer = 0.0; m.slide_timer = 0.0; m.rasengan_state = 0
+	m.ramen_buff_t = 0.0
+	var z_base0: float = m.char_pos.z
+	send_key_state.call(KEY_W, true)
+	m._update_player(0.05)
+	var dist_base: float = z_base0 - m.char_pos.z
+	m._ensure_clear_spawn()
+	m.ramen_buff_t = 15.0
+	var z_buff0: float = m.char_pos.z
+	m._update_player(0.05)
+	var dist_buff: float = z_buff0 - m.char_pos.z
+	send_key_state.call(KEY_W, false)
+	if not Helpers.check(self, dist_base > 0.3 and dist_buff > dist_base * 1.10, "Ramen Stamina should boost KEY_W displacement by +15%%"): return
+
+	m.ck = 50.0; m.on_water = false
+	m._update_player(0.10)
+	if not Helpers.check_near(self, m.ck, 51.8, 0.08, "Ramen Stamina should add +4.0/s passive CK regen"): return
+
+	# F5 resets ramen_buff_t & ramen_cd cleanly
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	m._update_hud()
+	if not Helpers.check(self, m.ramen_buff_t == 0.0 and m.ramen_cd == 0.0 and not m.rpg_hud.ramen_badge.visible, "KEY_F5 must clear ramen_buff_t, ramen_cd, and hide HUD badge"): return
+
+	# Drone mode WASD E2E + city map bounds clamp
+	var bnd: float = m.city.get_map_half_bound()
+	m.cam_mode = 0; m.cam_yaw = 0.0
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+	m.drone_target = Vector3(bnd - 2.0, 0.0, -(bnd - 2.0))
+	send_key_state.call(KEY_D, true)
+	send_key_state.call(KEY_W, true)
+	send_key_state.call(KEY_SHIFT, true)
+	m._update_drone(0.5)
+	send_key_state.call(KEY_D, false)
+	send_key_state.call(KEY_W, false)
+	if not Helpers.check(self, absf(m.drone_target.x - bnd) < 0.01 and absf(m.drone_target.z + bnd) < 0.01, "Drone WASD should clamp to +X/-Z city map bounds"): return
+	m.drone_target = Vector3(-(bnd - 2.0), 0.0, bnd - 2.0)
+	send_key_state.call(KEY_A, true)
+	send_key_state.call(KEY_S, true)
+	m._update_drone(0.5)
+	send_key_state.call(KEY_A, false)
+	send_key_state.call(KEY_S, false)
+	send_key_state.call(KEY_SHIFT, false)
+	if not Helpers.check(self, absf(m.drone_target.x + bnd) < 0.01 and absf(m.drone_target.z - bnd) < 0.01, "Drone WASD should clamp to -X/+Z city map bounds"): return
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+
+	# Paused PauseMenu E2E via KEY_ESCAPE
+	m.sfx.set_muted(false); m.invert_y = false; m.audio_vol = 0.85; m.cam_sens = 1.0
+	m.pause_menu.set_language("vi")
+	m._sync_settings_ui()
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, paused and m.pause_menu.is_open, "E2E KEY_ESCAPE should open PauseMenu"): return
+	m.pause_menu.mute_btn.pressed.emit()
+	m.pause_menu.invert_btn.pressed.emit()
+	m.pause_menu.lang_btn.pressed.emit()
+	m.pause_menu.vol_slider.value = 0.50
+	m.pause_menu.sens_slider.value = 1.5
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and m.sfx.muted and m.invert_y and m.lang_code == "en" and absf(m.audio_vol - 0.50) < 0.01 and absf(m.cam_sens - 1.5) < 0.01, "E2E Paused PauseMenu controls & SHA-256 persistence failed"): return
+	m.sfx.set_muted(false); m.invert_y = false; m.audio_vol = 0.85; m.cam_sens = 1.0
+	m.pause_menu.set_language("vi")
+	m._sync_settings_ui()
+	m._save_records()
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not paused and not m.pause_menu.is_open, "E2E KEY_ESCAPE should close PauseMenu"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -59,8 +59,11 @@ static func dist_point_seg(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var t := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
 	return p.distance_to(a + ab * t)
 
+func get_map_half_bound() -> float:
+	return map_size_m * 0.49
+
 func is_blocked(x: float, z: float, margin: float = 0.38, y_pos: float = 0.25) -> bool:
-	var half_bound := map_size_m * 0.49
+	var half_bound := get_map_half_bound()
 	if absf(x) > half_bound or absf(z) > half_bound:
 		return true
 	var k := _cell_key(x, z)

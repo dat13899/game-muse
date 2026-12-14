@@ -298,5 +298,57 @@ func _test_unit(m: Node) -> void:
 	m._load_records()
 	if not Helpers.check(self, m.save_tamper_detected and absf(m.audio_vol - 0.85) < 0.001 and not m.invert_y, "Tampering audio_vol/invert_y must fail SHA-256 and reset defaults"): return
 
+	# Sprint 13: Ramen Stamina math/HUD & Paused PauseMenu controls + SHA-256 verification
+	m.enemies.respawn_wave(1)
+	m.ramen_buff_t = 0.0
+	if not Helpers.check_near(self, m.get_move_speed(false), 9.6, 0.01, "Base walk speed mismatch"): return
+	if not Helpers.check_near(self, m.get_move_speed(true), 13.2, 0.01, "Base sprint speed mismatch"): return
+	if not Helpers.check_near(self, m.get_ck_regen_rate(false), 14.0, 0.01, "Base idle CK regen mismatch"): return
+	m._update_hud()
+	if not Helpers.check(self, not m.rpg_hud.ramen_badge.visible, "Ramen badge must hide when ramen_buff_t <= 0"): return
+
+	m.ramen_buff_t = 15.0
+	if not Helpers.check_near(self, m.get_move_speed(false), 9.6 * 1.15, 0.01, "Ramen +15% walk speed mismatch"): return
+	if not Helpers.check_near(self, m.get_move_speed(true), 13.2 * 1.15, 0.01, "Ramen +15% sprint speed mismatch"): return
+	if not Helpers.check_near(self, m.get_ck_regen_rate(false), 18.0, 0.01, "Ramen +4/s idle CK regen mismatch"): return
+	m.enemies.respawn_wave(2)
+	if not Helpers.check_near(self, m.get_ck_regen_rate(false), 14.0 * 1.4 + 4.0, 0.05, "Ramen + Wave 2 Chakra Surge CK regen mismatch"): return
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, m.rpg_hud.ramen_badge.visible and "Ramen Stamina" in m.rpg_hud.ramen_label.text and "15.0s" in m.rpg_hud.ramen_label.text, "HUD EN Ramen badge mismatch"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, m.rpg_hud.ramen_badge.visible and "Thể lực Ramen" in m.rpg_hud.ramen_label.text, "HUD VI Ramen badge mismatch"): return
+	m.ramen_buff_t = 0.0
+
+	# Paused PauseMenu interactive controls -> main.gd sync + SHA-256 save/reload
+	m.is_capture_mode = false
+	m.sfx.set_muted(false)
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false
+	m.pause_menu.set_language("vi")
+	m._sync_settings_ui()
+	m.pause_menu.toggle_open(true)
+	if not Helpers.check(self, paused and m.pause_menu.is_open, "PauseMenu must pause SceneTree when opened"): return
+	m.pause_menu.mute_btn.pressed.emit()
+	m.pause_menu.invert_btn.pressed.emit()
+	m.pause_menu.lang_btn.pressed.emit()
+	m.pause_menu.vol_slider.value = 0.35
+	m.pause_menu.sens_slider.value = 1.7
+	if not Helpers.check(self, m.sfx.muted and m.invert_y and m.lang_code == "en" and m.rpg_hud.lang_code == "en" and m.missions.lang_code == "en", "Paused PauseMenu buttons failed to sync main/HUD/missions"): return
+	if not Helpers.check(self, m.pause_menu.mute_btn.text == "Audio: OFF" and m.pause_menu.invert_btn.text == "Invert Y: ON" and m.pause_menu.vol_lbl.text == "Audio Volume" and m.pause_menu.vol_val_lbl.text == "35%" and m.pause_menu.sens_val_lbl.text == "1.7x", "Paused PauseMenu instant EN text/readout mismatch"): return
+
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.lang_code = "vi"
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and absf(m.audio_vol - 0.35) < 0.01 and absf(m.cam_sens - 1.7) < 0.01 and m.invert_y and m.lang_code == "en", "Paused PauseMenu SHA-256 save/load failed"): return
+
+	# Restore clean state
+	m.pause_menu.toggle_open(false)
+	m.sfx.set_muted(false)
+	m.pause_menu.set_language("vi")
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false
+	m._reset_records()
+	m._sync_settings_ui()
+	m._save_records()
+
 	print("UNIT_TESTS_PASSED")
 	await Helpers.quit_clean(self, m, 0)

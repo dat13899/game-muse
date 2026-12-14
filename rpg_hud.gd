@@ -9,8 +9,12 @@ var ck_bar: ProgressBar
 var ck_label: Label
 var lv_label: Label
 var score_label: Label
+var badge_row: HBoxContainer
 var parry_badge: PanelContainer
 var parry_label: Label
+var ramen_badge: PanelContainer
+var ramen_label: Label
+var loc_menu: Node = null
 var boss_panel: PanelContainer
 var boss_name: Label
 var boss_bar: ProgressBar
@@ -80,16 +84,18 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	score_label.text = "Điểm: 0  |  Kỷ lục: 0 (-)"
 	score_row.add_child(score_label)
 
-	parry_badge = _make_box(Color(0.24, 0.16, 0.04, 0.92), Color(1.0, 0.82, 0.25, 0.90), 6)
-	var pb_style := parry_badge.get_theme_stylebox("panel") as StyleBoxFlat
-	pb_style.content_margin_left = 7; pb_style.content_margin_right = 7
-	pb_style.content_margin_top = 1; pb_style.content_margin_bottom = 1
-	parry_badge.visible = false
-	parry_label = Label.new()
-	parry_label.add_theme_font_size_override("font_size", 10)
-	parry_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36))
-	parry_badge.add_child(parry_label)
-	score_row.add_child(parry_badge)
+	badge_row = HBoxContainer.new()
+	badge_row.add_theme_constant_override("separation", 6)
+	badge_row.visible = false
+	sv.add_child(badge_row)
+
+	var p_pill := _make_pill_badge(Color(0.24, 0.16, 0.04, 0.92), Color(1.0, 0.82, 0.25, 0.90), Color(1.0, 0.90, 0.36))
+	parry_badge = p_pill["panel"]; parry_label = p_pill["lbl"]
+	badge_row.add_child(parry_badge)
+
+	var r_pill := _make_pill_badge(Color(0.30, 0.14, 0.03, 0.94), Color(1.0, 0.60, 0.18, 0.94), Color(1.0, 0.84, 0.32))
+	ramen_badge = r_pill["panel"]; ramen_label = r_pill["lbl"]
+	badge_row.add_child(ramen_badge)
 
 	var hp_row := _make_stat_bar("HP", Color(0.92, 0.26, 0.28), Color(0.24, 0.08, 0.10))
 	hp_bar = hp_row["bar"]; hp_label = hp_row["lbl"]
@@ -181,8 +187,8 @@ func toggle_help() -> void:
 	if help_panel:
 		help_panel.visible = help_visible
 
-func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0) -> void:
-	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t]
+func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0) -> void:
+	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t]
 	var en := lang_code == "en"
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
@@ -198,6 +204,14 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		parry_badge.visible = parry_streak > 0
 		if parry_badge.visible:
 			parry_label.text = ("Parry x%d · %.1fs" if en else "Phản đòn x%d · %.1fs") % [parry_streak, maxf(0.0, parry_streak_t)]
+	if ramen_badge and ramen_label:
+		ramen_badge.visible = ramen_buff_t > 0.0
+		if ramen_badge.visible:
+			var r_fb := "Ramen Stamina · %.1fs" if en else "Thể lực Ramen · %.1fs"
+			var r_fmt: String = loc_menu.tr_loc("HUD_RAMEN_BUFF", r_fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else r_fb
+			ramen_label.text = r_fmt % maxf(0.0, ramen_buff_t)
+	if badge_row:
+		badge_row.visible = (parry_badge != null and parry_badge.visible) or (ramen_badge != null and ramen_badge.visible)
 	if boss_panel:
 		if boss_info.is_empty():
 			boss_panel.visible = false
@@ -265,6 +279,18 @@ func _make_boss_progress(min_sz: Vector2, fill_c: Color, bg_c: Color) -> Progres
 	b.add_theme_stylebox_override("background", sbg)
 	b.add_theme_stylebox_override("fill", sfg)
 	return b
+
+func _make_pill_badge(bg: Color, border: Color, font_col: Color) -> Dictionary:
+	var box := _make_box(bg, border, 6)
+	var st := box.get_theme_stylebox("panel") as StyleBoxFlat
+	st.content_margin_left = 7; st.content_margin_right = 7
+	st.content_margin_top = 1; st.content_margin_bottom = 1
+	box.visible = false
+	var lbl := Label.new()
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", font_col)
+	box.add_child(lbl)
+	return {"panel": box, "lbl": lbl}
 
 func _make_box(bg: Color, border: Color, rad: int) -> PanelContainer:
 	var p := PanelContainer.new()

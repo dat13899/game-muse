@@ -51,3 +51,5 @@ SAVE_TAMPER_RESET,Phát hiện file kỷ lục bị sửa — đã đặt lại 
 MENU_VOL,Âm lượng,Audio Volume
 MENU_INVERT_Y_OFF,Đảo trục Y: TẮT,Invert Y: OFF
 MENU_INVERT_Y_ON,Đảo trục Y: BẬT,Invert Y: ON
+HUD_RAMEN_BUFF,Thể lực Ramen · %.1fs,Ramen Stamina · %.1fs
+TOAST_RAMEN_BUFF,Ichiraku Ramen: Hồi đầy HP/CK + Thể lực Ramen (%ds)!,Ichiraku Ramen: Full HP/CK + Ramen Stamina (%ds)!

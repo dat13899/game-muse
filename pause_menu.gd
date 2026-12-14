@@ -229,9 +229,10 @@ func _load_strings() -> void:
 		for k in vi_tr.get_message_list():
 			loc_table[str(k)] = {"vi": str(vi_tr.get_message(k)), "en": str(en_tr.get_message(k)) if en_tr else str(k)}
 
-func tr_loc(key: String, fallback: String) -> String:
+func tr_loc(key: String, fallback: String, lang_override: String = "") -> String:
+	var lc := lang_override if lang_override != "" else lang_code
 	if loc_table.has(key):
-		return str(loc_table[key].get(lang_code, fallback))
+		return str(loc_table[key].get(lc, fallback))
 	return fallback
 
 func sync_sensitivity(val: float) -> void:

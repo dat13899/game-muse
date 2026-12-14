@@ -61,8 +61,14 @@ var exp_next := 100
 var cam_sens: float = 1.0
 var audio_vol: float = 0.85
 var invert_y: bool = false
+const RAMEN_COOLDOWN := 30.0
+const RAMEN_BUFF_DURATION := 20.0
+const RAMEN_SPEED_MULT := 1.15
+const RAMEN_CK_REGEN := 4.0
+
 var ripple_cd := 0.0
 var ramen_cd := 0.0
+var ramen_buff_t: float = 0.0
 var score := 0
 var combo_hits := 0
 var combo_decay_t := 0.0
@@ -173,6 +179,7 @@ func _ready() -> void:
 	add_child(vfx)
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
+	rpg_hud.loc_menu = pause_menu
 	missions.set_enemy_counts(0, enemies.total_enemies)
 	missions.set_wave_modifier(enemies.wave_level, enemies.get_wave_modifier())
 	wave_start_ms = Time.get_ticks_msec()
@@ -443,6 +450,20 @@ func get_kunai_cooldown() -> float:
 func get_parry_window() -> float:
 	return 0.26 + (0.04 if lv >= 3 else 0.0)
 
+func get_move_speed(sprinting: bool = false) -> float:
+	var base := 13.2 if sprinting else 9.6
+	return base * (RAMEN_SPEED_MULT if ramen_buff_t > 0.0 else 1.0)
+
+func get_ck_regen_rate(moving: bool = false) -> float:
+	var ck_mult: float = float(enemies.get_wave_modifier().get("ck_regen_mult", 1.0)) if enemies else 1.0
+	var base_rate := (6.5 if moving else 14.0) * ck_mult
+	return base_rate + (RAMEN_CK_REGEN if ramen_buff_t > 0.0 else 0.0)
+
+func _clamp_drone_target() -> void:
+	var bnd: float = city.get_map_half_bound() if city else 710.5
+	drone_target.x = clampf(drone_target.x, -bnd, bnd)
+	drone_target.z = clampf(drone_target.z, -bnd, bnd)
+
 func _wave_score_mult() -> float:
 	return float(enemies.get_wave_modifier().get("score_mult", 1.0)) if enemies else 1.0
 
@@ -626,6 +647,7 @@ func _connect_gameplay_signals() -> void:
 		sfx.play("poof", 0.06, -5.0)
 		_gain_exp(90 if is_boss else 35, pos)
 		if done >= total and total > 0:
+			ramen_buff_t = 0.0
 			var sec := float(Time.get_ticks_msec() - wave_start_ms) / 1000.0
 			var rnk := _compute_wave_rank(sec, wave_dmg_taken, max_combo)
 			last_wave_rank = rnk
@@ -706,6 +728,8 @@ func _connect_gameplay_signals() -> void:
 		cam_shake = maxf(cam_shake, 0.22)
 		hurt_vel = Vector3(kdir.x, 0.0, kdir.y) * (2.5 if is_blocking else 6.0)
 		if hp <= 0.0:
+			ramen_buff_t = 0.0
+			ramen_cd = 0.0
 			_record_run(score, enemies.wave_level if enemies else 1, maxi(parry_streak, run_best_streak), last_wave_rank)
 			run_best_streak = 0
 			hp = max_hp; ck = max_ck
@@ -1008,6 +1032,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam_mode = 1 - cam_mode
 			if cam_mode == 1:
 				drone_target = Vector3(char_pos.x, 0.0, char_pos.z)
+				_clamp_drone_target()
 				cam_zoom = maxf(cam_zoom, 3.2)
 			else:
 				cam_zoom = clampf(cam_zoom, 0.55, 2.2)
@@ -1019,6 +1044,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
 			parry_streak = 0; parry_streak_t = 0.0; run_best_streak = 0
+			ramen_buff_t = 0.0; ramen_cd = 0.0
 			score = 0; combo_hits = 0; combo_decay_t = 0.0; max_combo = 0; last_wave_rank = "-"
 			hp = max_hp; ck = max_ck
 			if hero: hero.set_rasengan_visible(false)
@@ -1109,8 +1135,9 @@ func _process(delta: float) -> void:
 			parry_streak = 0
 	for k in skill_cds:
 		skill_cds[k] = maxf(0.0, skill_cds[k] - dt)
-	if ripple_cd > 0.0: ripple_cd -= dt
-	if ramen_cd > 0.0: ramen_cd -= dt
+	if ripple_cd > 0.0: ripple_cd = maxf(0.0, ripple_cd - dt)
+	if ramen_cd > 0.0: ramen_cd = maxf(0.0, ramen_cd - dt)
+	if ramen_buff_t > 0.0: ramen_buff_t = maxf(0.0, ramen_buff_t - dt)
 	if combo_decay_t > 0.0:
 		combo_decay_t -= dt
 		if combo_decay_t <= 0.0:
@@ -1156,7 +1183,7 @@ func _update_player(dt: float) -> void:
 	var world_dir := facing_dir
 	var sprinting := _is_key_held(KEY_SHIFT)
 	# Brisk run speed by default so exploring a 2km2 city feels snappy without holding Shift!
-	var speed := 13.2 if sprinting else 9.6
+	var speed := get_move_speed(sprinting)
 
 	var prev_blocking := is_blocking
 	is_blocking = (_is_key_held(KEY_B) or _is_key_held(KEY_CTRL)) and is_grounded and rasengan_state == 0
@@ -1309,21 +1336,26 @@ func _update_player(dt: float) -> void:
 			ripple_cd = 0.22
 			vfx.spawn_shockwave(char_pos, Color(0.75, 0.95, 1.0), 1.3, 0.45)
 
-	# Ichiraku Ramen healing zone check
+	# Ichiraku Ramen healing & stamina buff zone check
 	if city and ramen_cd <= 0.0 and char_pos.distance_to(city.ramen_pos) < 2.65:
-		if hp < max_hp or ck < max_ck:
+		if hp < max_hp or ck < max_ck or ramen_buff_t <= 0.0:
 			hp = max_hp; ck = max_ck
-			ramen_cd = 2.5
-			if vfx: vfx.spawn_shockwave(city.ramen_pos, Color(0.38, 0.96, 0.56), 2.8, 0.50)
+			ramen_cd = RAMEN_COOLDOWN
+			ramen_buff_t = RAMEN_BUFF_DURATION
+			if vfx:
+				vfx.spawn_shockwave(city.ramen_pos, Color(1.0, 0.72, 0.24), 2.8, 0.50)
+				vfx.spawn_damage_num(char_pos + Vector3(0.0, 0.8, 0.0), "+RAMEN BUFF!", Color(1.0, 0.84, 0.30), 1.0)
 			if sfx: sfx.play("pickup", 0.02, -5.0)
-			if missions: missions.show_toast("Ichiraku Ramen: Restored full HP & Chakra!" if lang_code == "en" else "Ichiraku Ramen: Đã hồi đầy HP & Chakra!", Color(0.45, 0.98, 0.58))
+			if missions:
+				var fb := "Ichiraku Ramen: Full HP/CK + Ramen Stamina (%ds)!" if lang_code == "en" else "Ichiraku Ramen: Hồi đầy HP/CK + Thể lực Ramen (%ds)!"
+				var msg := (pause_menu.tr_loc("TOAST_RAMEN_BUFF", fb) % int(RAMEN_BUFF_DURATION)) if pause_menu else (fb % int(RAMEN_BUFF_DURATION))
+				missions.show_toast(msg, Color(1.0, 0.82, 0.34))
 
 	# Chakra & passive HP recovery
 	if on_water and speed_norm > 0.15:
 		ck = maxf(0.0, ck - 4.0 * dt)
 	elif rasengan_state == 0:
-		var ck_mult: float = float(enemies.get_wave_modifier().get("ck_regen_mult", 1.0)) if enemies else 1.0
-		ck = minf(max_ck, ck + (14.0 if speed_norm < 0.08 else 6.5) * ck_mult * dt)
+		ck = minf(max_ck, ck + get_ck_regen_rate(speed_norm >= 0.08) * dt)
 	if invuln_t <= 0.0 and hp < max_hp:
 		hp = minf(max_hp, hp + 1.8 * dt)
 
@@ -1341,10 +1373,10 @@ func _update_drone(dt: float) -> void:
 		var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
 		var right := Vector2(cos(cam_yaw), -sin(cam_yaw))
 		var world_dir := (right * input_vec.x + fwd * (-input_vec.y)).normalized()
-		var spd := 95.0 if Input.is_key_pressed(KEY_SHIFT) else 45.0
-		var bnd := city.map_size_m * 0.51
-		drone_target.x = clampf(drone_target.x + world_dir.x * spd * dt, -bnd, bnd)
-		drone_target.z = clampf(drone_target.z + world_dir.y * spd * dt, -bnd, bnd)
+		var spd := 95.0 if _is_key_held(KEY_SHIFT) else 45.0
+		drone_target.x += world_dir.x * spd * dt
+		drone_target.z += world_dir.y * spd * dt
+	_clamp_drone_target()
 
 func _update_companion(dt: float) -> void:
 	var target_xz := Vector2(char_pos.x, char_pos.z) - facing_dir * 1.25
@@ -1417,7 +1449,7 @@ func _update_hud() -> void:
 		var pos_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
 		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
 		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
-		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t)
+		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t)
 		if missions and missions.toast_label:
 			var t_top := 126.0 if (rpg_hud.boss_panel and rpg_hud.boss_panel.visible) else 52.0
 			missions.toast_label.offset_top = t_top
@@ -1730,6 +1762,32 @@ func _capture() -> void:
 			vfx.spawn_shockwave(char_pos, Color(1.0, 0.94, 0.68), 3.4, 0.45)
 		if missions:
 			missions.show_toast("Shadow Clone Jutsu! (x3 Clones)" if lang_code == "en" else "Ảnh Phân Thân! (x3 Phân thân)", Color(1.0, 0.88, 0.34))
+		for _w2 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint13_ramen_drone":
+		cam_zoom = 0.62
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.35; cam_yaw_smooth = 0.35; cam_pitch = 0.48
+		lv = 3; exp_cur = 72; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 130.0; ck = 130.0; score = 1920; combo_hits = 6; parry_streak = 2; parry_streak_t = 3.2
+		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		ramen_buff_t = 18.4; ramen_cd = 28.4
+		if city:
+			var r_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 1.6, city.ramen_pos.z + 2.2), 0.0, 4.0)
+			var r_fy := city.get_floor_height(r_xz.x, r_xz.y, 0.25)
+			char_pos = Vector3(r_xz.x, r_fy, r_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(city.ramen_pos.x - r_xz.x, city.ramen_pos.z - r_xz.y).normalized()
+			cam_look_pos = char_pos + Vector3(0.5, 1.0, -0.8)
+		for _w in 12:
+			await get_tree().process_frame
+		if vfx and city:
+			vfx.spawn_shockwave(city.ramen_pos, Color(1.0, 0.72, 0.24), 2.8, 0.50)
+			vfx.spawn_damage_num(char_pos + Vector3(0.0, 0.9, 0.0), "+RAMEN BUFF!", Color(1.0, 0.84, 0.30), 1.05)
+		if missions:
+			var fb := "Ichiraku Ramen: Full HP/CK + Ramen Stamina (%ds)!"
+			var msg := (pause_menu.tr_loc("TOAST_RAMEN_BUFF", fb) % int(RAMEN_BUFF_DURATION)) if pause_menu else (fb % int(RAMEN_BUFF_DURATION))
+			missions.show_toast(msg, Color(1.0, 0.82, 0.34))
 		for _w2 in 4:
 			await get_tree().process_frame
 	else:
