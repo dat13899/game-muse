@@ -61,6 +61,7 @@ var exp_next := 100
 var cam_sens: float = 1.0
 var audio_vol: float = 0.85
 var invert_y: bool = false
+var compass_obj: bool = true
 const RAMEN_COOLDOWN := 30.0
 const RAMEN_BUFF_DURATION := 20.0
 const RAMEN_SPEED_MULT := 1.15
@@ -168,8 +169,6 @@ func _ready() -> void:
 			cam.position = char_pos + Vector3(0.0, 15.0, 22.0)
 			cam_look_pos = char_pos + Vector3(0.0, 1.0, -4.0)
 		cam.look_at(cam_look_pos, Vector3.UP)
-	if missions and cam:
-		missions.update_compass(cam)
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 180.0
 	_build_overlay()
@@ -191,6 +190,7 @@ func _ready() -> void:
 	add_child(pause_menu)
 	rpg_hud.loc_menu = pause_menu
 	missions.loc_menu = pause_menu
+	missions.enemies_ref = enemies
 	if city:
 		missions.set_minimap_ramen_pos(city.ramen_pos)
 	missions.set_enemy_counts(0, enemies.total_enemies)
@@ -201,6 +201,8 @@ func _ready() -> void:
 	_sync_settings_ui()
 	_apply_language(lang_code)
 	_connect_gameplay_signals()
+	if missions and cam:
+		missions.update_compass(cam)
 
 	if is_capture_mode and OS.get_environment("HERO_SHOW_HUD") == "":
 		rpg_hud.set_visible_all(false)
@@ -273,7 +275,7 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 				int(item.get("streak", 0)),
 				str(item.get("rank", "-")),
 			])
-	var payload := "%s|%d|%s|%d|%d|%d|%s|%.2f|%.2f|%d|%s" % [
+	var payload := "%s|%d|%s|%d|%d|%d|%s|%.2f|%.2f|%d|%d|%s" % [
 		SAVE_SALT,
 		int(rec.get("best_score", 0)),
 		str(rec.get("best_rank", "-")),
@@ -284,6 +286,7 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 		float(rec.get("cam_sens", 1.0)),
 		float(rec.get("audio_vol", 0.85)),
 		1 if bool(rec.get("invert_y", false)) else 0,
+		1 if bool(rec.get("compass_obj", true)) else 0,
 		",".join(run_parts),
 	]
 	return payload.sha256_text()
@@ -305,10 +308,13 @@ func _show_tamper_notice() -> void:
 func _sync_settings_ui() -> void:
 	if sfx:
 		sfx.set_volume(audio_vol)
+	if missions:
+		missions.set_compass_obj(compass_obj)
 	if pause_menu:
 		pause_menu.sync_sensitivity(cam_sens)
 		pause_menu.sync_volume(audio_vol)
 		pause_menu.sync_invert_y(invert_y)
+		pause_menu.sync_compass_obj(compass_obj)
 
 func _handle_save_tamper(warn_msg: String) -> void:
 	push_warning(warn_msg)
@@ -316,6 +322,7 @@ func _handle_save_tamper(warn_msg: String) -> void:
 	cam_sens = 1.0
 	audio_vol = 0.85
 	invert_y = false
+	compass_obj = true
 	_reset_records()
 	_sync_settings_ui()
 	if not is_capture_mode:
@@ -339,6 +346,8 @@ func _load_records() -> void:
 	var vol_ok := (raw_vol is int or raw_vol is float) and not is_nan(float(raw_vol)) and not is_inf(float(raw_vol)) and float(raw_vol) >= 0.0 and float(raw_vol) <= 1.0
 	var raw_inv: Variant = d.get("invert_y", false)
 	var inv_ok := raw_inv is bool
+	var raw_co: Variant = d.get("compass_obj", true)
+	var co_ok := raw_co is bool
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []
 	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
@@ -354,6 +363,7 @@ func _load_records() -> void:
 		and sens_ok
 		and vol_ok
 		and inv_ok
+		and co_ok
 		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
@@ -374,6 +384,7 @@ func _load_records() -> void:
 		"cam_sens": float(raw_sens),
 		"audio_vol": float(raw_vol),
 		"invert_y": bool(raw_inv),
+		"compass_obj": bool(raw_co),
 		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
@@ -389,6 +400,7 @@ func _load_records() -> void:
 	cam_sens = snappedf(clampf(float(canonical["cam_sens"]), 0.5, 2.0), 0.01)
 	audio_vol = snappedf(clampf(float(canonical["audio_vol"]), 0.0, 1.0), 0.01)
 	invert_y = bool(canonical["invert_y"])
+	compass_obj = bool(canonical["compass_obj"])
 	_sync_settings_ui()
 	top_runs = clean_runs
 	_sort_and_cap_top_runs()
@@ -423,6 +435,7 @@ func _save_records() -> void:
 		"cam_sens": cam_sens,
 		"audio_vol": audio_vol,
 		"invert_y": invert_y,
+		"compass_obj": compass_obj,
 		"top_runs": top_runs,
 	}
 	rec["sig"] = _compute_record_sig(rec)
@@ -597,6 +610,14 @@ func _connect_gameplay_signals() -> void:
 		invert_y = enabled
 		_save_records()
 	)
+	pause_menu.compass_obj_toggled.connect(func(enabled: bool):
+		compass_obj = enabled
+		if missions:
+			missions.set_compass_obj(compass_obj)
+			if cam:
+				missions.update_compass(cam)
+		_save_records()
+	)
 	pause_menu.language_changed.connect(func(code: String):
 		_apply_language(code)
 		if pause_menu.is_open:
@@ -644,7 +665,9 @@ func _connect_gameplay_signals() -> void:
 	missions.all_missions_completed.connect(func():
 		sfx.play("mission_done", 0.0, -4.0)
 	)
-	missions.waypoint_changed.connect(func(active: bool, _pos: Vector3):
+	missions.waypoint_changed.connect(func(active: bool, pos: Vector3):
+		if active and vfx:
+			vfx.spawn_shockwave(pos + Vector3(0.0, 0.25, 0.0), Color(0.25, 0.95, 1.0), 4.2, 0.45)
 		if sfx:
 			sfx.play("pickup", 0.03, -10.0, 1.18 if active else 0.88)
 	)
@@ -1986,6 +2009,46 @@ func _capture() -> void:
 				var wp_off := Vector3(char_pos.x - 80.0, 0.3, char_pos.z + 45.0)
 				missions.set_waypoint(wp_off)
 				missions.set_low_hp_aid(true)
+				missions.update_compass(cam)
+		for _w in 18:
+			await get_tree().process_frame
+	elif pose_env == "sprint19_objective_compass":
+		cam_mode = 0
+		cam_zoom = 1.0
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = -0.25; cam_yaw_smooth = -0.25; cam_pitch = 0.45
+		lv = 3; exp_cur = 124; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 114.0; ramen_cd = 0.0; score = 3840; combo_hits = 9; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 3840; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		compass_obj = true
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 96.0, city.ramen_pos.z - 54.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			if missions:
+				missions.player_xz = Vector2(char_pos.x, char_pos.z)
+				missions.set_compass_obj(true)
+				var obj_t := missions.get_nearest_objective()
+				if not obj_t.is_empty():
+					var op: Vector3 = obj_t["pos"]
+					var to_obj := Vector2(op.x - char_pos.x, op.z - char_pos.z)
+					if to_obj.length_squared() > 0.1:
+						# Camera looks along (-sin(yaw), -cos(yaw)); atan2(to_obj.x, to_obj.y) looks AWAY from nearest objective
+						var away_yaw := atan2(to_obj.x, to_obj.y) - 0.45
+						cam_yaw = away_yaw; cam_yaw_smooth = away_yaw
+						facing_dir = Vector2(-sin(away_yaw), -cos(away_yaw)).normalized()
+			var h_c := cos(cam_pitch) * cam_dist_smooth
+			var v_c := sin(cam_pitch) * cam_dist_smooth
+			cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+			cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+			cam.look_at(cam_look_pos, Vector3.UP)
+			if missions:
+				missions.set_minimap_zoom(210.0)
+				var back_dir := Vector2(sin(cam_yaw), cos(cam_yaw)).normalized()
+				var left_dir := Vector2(-back_dir.y, back_dir.x)
+				var wp_off := Vector3(char_pos.x + (back_dir.x * 64.0 + left_dir.x * 58.0), 0.3, char_pos.z + (back_dir.y * 64.0 + left_dir.y * 58.0))
+				missions.set_waypoint(wp_off)
 				missions.update_compass(cam)
 		for _w in 18:
 			await get_tree().process_frame

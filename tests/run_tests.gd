@@ -876,6 +876,7 @@ func _run_suite(m: Node) -> void:
 	# 24. Sprint 17: Waypoint Auto-Clear Grace, 3D Label3D, Offscreen Compass & F5 Cleanup E2E
 	m._ensure_clear_spawn()
 	m.cam_mode = 0
+	m.missions.set_compass_obj(false)
 	m.missions.clear_waypoint()
 	m.pause_menu.set_language("en")
 	m.missions.update_missions(0.02, m.char_pos, Vector2(0, -1), ([] as Array[Vector2]))
@@ -995,6 +996,97 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and m.missions.compass_widget.markers.is_empty(), "E2E final F5 reset must clean cam_mode, waypoint & compass markers"): return
+
+	# 26. Sprint 19: Nearest Objective Offscreen Pointer, PauseMenu Toggle + SHA-256 & Quick-Ping 3D Ground Pulse E2E
+	m.is_capture_mode = false
+	m.compass_obj = true
+	m.missions.set_compass_obj(true)
+	m._sync_settings_ui()
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(false)
+	m._ensure_clear_spawn()
+	m.missions.player_xz = Vector2(m.char_pos.x, m.char_pos.z)
+	var obj19: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not obj19.is_empty() and not bool(obj19["is_boss"]), "E2E nearest objective must resolve incomplete Scroll/Landmark"): return
+	var op19: Vector3 = obj19["pos"]
+	m.cam.position = m.char_pos + Vector3(0.0, 5.0, 0.0)
+	var away19 := Vector3(m.char_pos.x - op19.x, 0.0, m.char_pos.z - op19.z).normalized()
+	if away19.length_squared() < 0.01:
+		away19 = Vector3(0.0, 0.0, 1.0)
+	m.cam.look_at(m.cam.position + away19 * 25.0, Vector3.UP)
+	m.missions.update_compass(m.cam)
+	var cw19 = m.missions.compass_widget
+	if not Helpers.check(self, cw19.active and cw19.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "obj" and "[★] " in str(mk.get("label", "")) and not bool(mk.get("is_boss", false))), "E2E offscreen Scroll/Landmark must display gold [★] XXm compass arrow"): return
+	m.cam.look_at(op19 + Vector3(0.0, 1.8, 0.0), Vector3.UP)
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, not cw19.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "obj"), "E2E looking at nearest objective must hide [★] arrow"): return
+
+	# Boss fallback when all Scrolls & Landmarks completed
+	for s19 in m.missions.scrolls: s19["done"] = true
+	for l19 in m.missions.landmark_goals: l19["done"] = true
+	var boss19: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not boss19.is_empty() and bool(boss19["is_boss"]), "E2E completed objectives must fall back to alive Boss"): return
+	var bp19: Vector3 = boss19["pos"]
+	m.cam.look_at(m.cam.position + Vector3(m.char_pos.x - bp19.x, 0.0, m.char_pos.z - bp19.z).normalized() * 25.0, Vector3.UP)
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, cw19.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "obj" and bool(mk.get("is_boss", false)) and (mk["fill_col"] as Color).r > 0.9), "E2E offscreen Boss fallback must display red [★] XXm compass arrow"): return
+	for s19 in m.missions.scrolls: s19["done"] = false
+	for l19 in m.missions.landmark_goals: l19["done"] = false
+
+	# PauseMenu Obj Compass toggle + VI/EN + SHA-256 persistence E2E
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, m.pause_menu.is_open and m.pause_menu.compass_btn.text == "Obj Compass: ON", "E2E PauseMenu must display EN Obj Compass: ON"): return
+	m.pause_menu.compass_btn.pressed.emit()
+	if not Helpers.check(self, not m.compass_obj and not m.missions.compass_obj and m.pause_menu.compass_btn.text == "Obj Compass: OFF", "E2E PauseMenu Obj Compass toggle OFF failed"): return
+	m.pause_menu.lang_btn.pressed.emit()
+	if not Helpers.check(self, m.pause_menu.compass_btn.text == "La bàn Mục tiêu: TẮT", "E2E PauseMenu VI Obj Compass OFF text mismatch"): return
+	m.compass_obj = true
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and not m.compass_obj and not m.missions.compass_obj, "E2E compass_obj=false SHA-256 persistence failed"): return
+	m.pause_menu.compass_btn.pressed.emit()
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not m.pause_menu.is_open and m.compass_obj and m.missions.compass_obj, "E2E PauseMenu restore Obj Compass ON & close failed"): return
+
+	# Quick-Ping 3D Ground Pulse E2E across KEY_G, Minimap Ping, Play Alt+Right-Click & Drone Right-Click
+	m.vfx.cleanup()
+	m.cam_mode = 0
+	m.missions.clear_waypoint()
+	send_key_state.call(KEY_G, true)
+	await process_frame
+	if not Helpers.check(self, m.vfx.fx_items.size() == 1 and (m.vfx.fx_items[0]["mat"] as StandardMaterial3D).emission.b > 0.9, "E2E KEY_G waypoint placement must spawn Cyan ground pulse"): return
+
+	m.vfx.cleanup()
+	send_minimap_click.call(MOUSE_BUTTON_RIGHT, mc.size * 0.5 + Vector2(18.0, -24.0))
+	await process_frame
+	if not Helpers.check(self, m.vfx.fx_items.size() == 1 and m.vfx.fx_items[0]["type"] == "ring", "E2E Minimap ping must spawn Cyan ground pulse"): return
+
+	m.vfx.cleanup()
+	m.cam_look_pos = m.char_pos + Vector3(0.0, 1.0, 0.0)
+	for _s3 in 4: m._update_camera(0.5)
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, true, true)
+	await process_frame
+	if not Helpers.check(self, m.vfx.fx_items.size() == 1 and m.vfx.fx_items[0]["type"] == "ring", "E2E Play Alt+Right-Click quick-ping must spawn Cyan ground pulse"): return
+
+	m.vfx.cleanup()
+	m.cam_mode = 1
+	m.drone_target = Vector3(m.char_pos.x, 4.0, m.char_pos.z)
+	m.drone_dist = 42.0; m.cam_pitch = 0.68
+	for _s4 in 4: m._update_camera(0.5)
+	send_world_click.call(MOUSE_BUTTON_RIGHT, vp_center, false, true)
+	await process_frame
+	if not Helpers.check(self, m.vfx.fx_items.size() == 1 and m.vfx.fx_items[0]["type"] == "ring", "E2E Drone Right-Click quick-ping must spawn Cyan ground pulse"): return
+	m.vfx._process(1.0)
+	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.size() == 1, "E2E Quick-Ping ground pulse must recycle cleanly to vfx pool"): return
+	m.vfx.cleanup()
+
+	m.pause_menu.set_language("vi")
+	m._save_records()
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and not m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp"), "E2E final F5 reset must clean cam_mode & waypoint"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

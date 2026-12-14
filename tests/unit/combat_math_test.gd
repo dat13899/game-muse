@@ -495,6 +495,7 @@ func _test_unit(m: Node) -> void:
 	m.city.ramen_pos = Vector3(-12.0, 0.3, 40.0)
 	m.cam.position = Vector3(0.0, 5.0, 0.0)
 	m.cam.look_at(Vector3(0.0, 5.0, -25.0), Vector3.UP)
+	m.missions.set_compass_obj(false)
 	m.missions.set_waypoint(Vector3(12.0, 0.3, 40.0))
 	m.missions.set_low_hp_aid(true)
 	m.missions.update_compass(m.cam)
@@ -506,6 +507,104 @@ func _test_unit(m: Node) -> void:
 	m.missions.set_low_hp_aid(false)
 	m.missions.update_compass(m.cam)
 	if not Helpers.check(self, cw18.markers.size() == 1 and cw18.markers[0].get("kind", "") == "wp", "Disabling low_hp_aid must remove [R] marker while keeping WP"): return
+	m.missions.set_compass_obj(true)
+	m.city.ramen_pos = old_ramen_pos
+	m.cam.position = old_cam_pos
+	m.cam.rotation = old_cam_rot
+	m.missions.clear_waypoint()
+
+	# Sprint 19: Nearest Objective Offscreen Pointer (Scroll/Landmark Gold & Boss Red), compass_obj Toggle + SHA-256 & Quick-Ping Pulse
+	for k19 in ["MENU_COMPASS_OBJ_ON", "MENU_COMPASS_OBJ_OFF"]:
+		if not Helpers.check(self, m.pause_menu.loc_table.has(k19), "%s missing in strings.csv" % k19): return
+	m.is_capture_mode = false
+	m.compass_obj = true
+	m.missions.set_compass_obj(true)
+	m.pause_menu.set_language("en")
+	m._sync_settings_ui()
+	if not Helpers.check(self, m.pause_menu.compass_btn.text == "Obj Compass: ON", "PauseMenu EN Obj Compass ON mismatch"): return
+	m.pause_menu.compass_btn.pressed.emit()
+	if not Helpers.check(self, not m.compass_obj and not m.missions.compass_obj and m.pause_menu.compass_btn.text == "Obj Compass: OFF", "PauseMenu Obj Compass toggle OFF EN mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.compass_btn.text == "La bàn Mục tiêu: TẮT", "PauseMenu VI Obj Compass OFF mismatch"): return
+
+	# SHA-256 roundtrip, tamper rejection & capture guard for compass_obj
+	m.compass_obj = true
+	m._sync_settings_ui()
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and not m.compass_obj and not m.missions.compass_obj, "compass_obj=false SHA-256 roundtrip failed"): return
+	var tam19: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam19["compass_obj"] = true
+	var fw19 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw19.store_string(JSON.stringify(tam19))
+	fw19.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and m.compass_obj, "Tampering compass_obj must fail SHA-256 and reset to true"): return
+
+	m.compass_obj = true; m._save_records()
+	m.is_capture_mode = true
+	m.compass_obj = false; m._save_records()
+	m.is_capture_mode = false
+	m._load_records()
+	if not Helpers.check(self, m.compass_obj, "Capture mode must not overwrite compass_obj on disk"): return
+
+	# Offscreen Scroll/Landmark Gold [★] XXm, Boss Red [★] XXm, and 3-marker separation
+	m.missions.set_compass_obj(true)
+	m.missions.player_xz = Vector2.ZERO
+	m.missions.clear_waypoint()
+	m.missions.set_low_hp_aid(false)
+	var obj19: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not obj19.is_empty() and not bool(obj19["is_boss"]), "Nearest objective should find incomplete Scroll/Landmark"): return
+	var op19: Vector3 = obj19["pos"]
+	m.cam.position = Vector3(0.0, 5.0, 0.0)
+	var away_dir19 := Vector3(-op19.x, 0.0, -op19.z).normalized()
+	if away_dir19.length_squared() < 0.01:
+		away_dir19 = Vector3(0.0, 0.0, -1.0)
+	m.cam.look_at(m.cam.position + away_dir19 * 20.0, Vector3.UP)
+	m.missions.update_compass(m.cam)
+	var obj_mk: Array = cw18.markers.filter(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "obj")
+	if not Helpers.check(self, obj_mk.size() == 1 and str(obj_mk[0]["label"]).begins_with("[★] ") and (obj_mk[0]["fill_col"] as Color).g > 0.7, "Offscreen Scroll/Landmark must render gold [★] XXm marker"): return
+
+	# Triple-marker separation (WP + Ramen + Obj behind camera)
+	m.city.ramen_pos = away_dir19 * -38.0 + Vector3(2.0, 0.3, 0.0)
+	m.missions.set_waypoint(away_dir19 * -42.0 + Vector3(-2.0, 0.3, 0.0))
+	m.missions.set_low_hp_aid(true)
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, cw18.markers.size() == 3, "Triple offscreen markers (WP + [R] + [★]) should all appear"): return
+	if not Helpers.check(self, cw18.markers[0]["pos"].distance_to(cw18.markers[1]["pos"]) >= 50.0 and cw18.markers[0]["pos"].distance_to(cw18.markers[2]["pos"]) >= 50.0 and cw18.markers[1]["pos"].distance_to(cw18.markers[2]["pos"]) >= 50.0, "Triple offscreen markers must separate cleanly"): return
+
+	# Toggling compass_obj = false hides [★] while preserving WP and [R]
+	m.missions.set_compass_obj(false)
+	m.missions.update_compass(m.cam)
+	if not Helpers.check(self, cw18.markers.size() == 2 and not cw18.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "obj"), "Disabling compass_obj must hide [★] marker"): return
+
+	# All Scrolls & Landmarks done -> falls back to Red Boss [★] XXm
+	m.missions.set_compass_obj(true)
+	m.missions.clear_waypoint(); m.missions.set_low_hp_aid(false)
+	var saved_s_done: Array = []
+	for s19 in m.missions.scrolls:
+		saved_s_done.append(s19["done"]); s19["done"] = true
+	var saved_l_done: Array = []
+	for l19 in m.missions.landmark_goals:
+		saved_l_done.append(l19["done"]); l19["done"] = true
+	var b_obj19: Dictionary = m.missions.get_nearest_objective()
+	if not Helpers.check(self, not b_obj19.is_empty() and bool(b_obj19["is_boss"]), "Completed Scrolls/Landmarks must fall back to alive Boss objective"): return
+	var bp19: Vector3 = b_obj19["pos"]
+	m.cam.look_at(m.cam.position + Vector3(-bp19.x, 0.0, -bp19.z).normalized() * 20.0, Vector3.UP)
+	m.missions.update_compass(m.cam)
+	var boss_mk: Array = cw18.markers.filter(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "obj")
+	if not Helpers.check(self, boss_mk.size() == 1 and bool(boss_mk[0]["is_boss"]) and (boss_mk[0]["fill_col"] as Color).r > 0.9 and (boss_mk[0]["fill_col"] as Color).g < 0.4, "Offscreen Boss fallback must render red [★] XXm marker"): return
+	for si in m.missions.scrolls.size():
+		m.missions.scrolls[si]["done"] = saved_s_done[si]
+	for li in m.missions.landmark_goals.size():
+		m.missions.landmark_goals[li]["done"] = saved_l_done[li]
+
+	# ping_waypoint_at() Cyan shockwave via vfx pool
+	m.vfx.cleanup()
+	m.missions.ping_waypoint_at(Vector3(16.0, 0.3, -12.0))
+	if not Helpers.check(self, m.vfx.fx_items.size() == 1 and m.vfx.fx_items[0]["type"] == "ring" and (m.vfx.fx_items[0]["mat"] as StandardMaterial3D).emission.b > 0.9, "ping_waypoint_at must spawn Cyan shockwave via vfx"): return
+	m.vfx._process(1.0)
+	if not Helpers.check(self, m.vfx.fx_items.is_empty() and m.vfx._mesh_pool.size() == 1, "Quick-Ping shockwave must recycle into vfx _mesh_pool"): return
+	m.vfx.cleanup()
 	m.city.ramen_pos = old_ramen_pos
 	m.cam.position = old_cam_pos
 	m.cam.rotation = old_cam_rot
@@ -515,7 +614,7 @@ func _test_unit(m: Node) -> void:
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
 	m.pause_menu.set_language("vi")
-	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false
+	m.audio_vol = 0.85; m.cam_sens = 1.0; m.invert_y = false; m.compass_obj = true
 	m._reset_records()
 	m._sync_settings_ui()
 	m._save_records()

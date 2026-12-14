@@ -59,3 +59,5 @@ HUD_WAYPOINT_DIST,• Điểm Hẹn ~%dm,• WP ~%dm
 TOAST_WAYPOINT_SET,Đã đặt Điểm hẹn Cyan,Cyan Waypoint set
 TOAST_WAYPOINT_CLEARED,Đã xóa Điểm hẹn,Waypoint cleared
 TOAST_WAYPOINT_REACHED,Đã tới Điểm Hẹn!,Reached Waypoint!
+MENU_COMPASS_OBJ_ON,La bàn Mục tiêu: BẬT,Obj Compass: ON
+MENU_COMPASS_OBJ_OFF,La bàn Mục tiêu: TẮT,Obj Compass: OFF

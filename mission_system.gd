@@ -29,6 +29,7 @@ var toast_label: Label
 var toast_timer := 0.0
 var tracker_cd := 0.0
 var loc_menu: Node = null
+var enemies_ref: Node = null
 
 const MINIMAP_ZOOM_TACTICAL := 210.0
 const MINIMAP_ZOOM_DISTRICT := 420.0
@@ -50,6 +51,7 @@ var waypoint_label: Label3D = null
 var waypoint_armed := false
 var waypoint_grace_t := 0.0
 var low_hp_aid := false
+var compass_obj := true
 
 class WaypointCompassCanvas extends Control:
 	var markers: Array[Dictionary] = []
@@ -743,25 +745,53 @@ func update_compass(cam: Camera3D) -> void:
 				"pill_border": Color(1.0, 0.66, 0.22, 0.88),
 				"text_col": Color(1.0, 0.94, 0.82),
 			})
+		if compass_obj:
+			var obj := get_nearest_objective()
+			if not obj.is_empty():
+				var is_boss := bool(obj["is_boss"])
+				var obj_d := int(obj["dist_m"])
+				specs.append({
+					"kind": "obj",
+					"is_boss": is_boss,
+					"world": (obj["pos"] as Vector3) + Vector3(0.0, 1.8, 0.0),
+					"dist_m": obj_d,
+					"label": "[★] %dm" % obj_d,
+					"outer_col": Color(0.18, 0.03, 0.04, 0.94) if is_boss else Color(0.16, 0.12, 0.02, 0.94),
+					"fill_col": Color(1.0, 0.26, 0.28, 0.98) if is_boss else Color(1.0, 0.86, 0.18, 0.98),
+					"pill_bg": Color(0.16, 0.04, 0.06, 0.90) if is_boss else Color(0.14, 0.10, 0.03, 0.90),
+					"pill_border": Color(1.0, 0.30, 0.32, 0.90) if is_boss else Color(1.0, 0.86, 0.24, 0.90),
+					"text_col": Color(1.0, 0.88, 0.88) if is_boss else Color(1.0, 0.96, 0.80),
+				})
 		for sp in specs:
 			var res := project_offscreen_compass(cam, sp["world"], vp)
 			if bool(res["visible"]):
 				sp["pos"] = res["pos"]
 				sp["dir"] = res["dir"]
 				next_markers.append(sp)
-		if next_markers.size() >= 2:
-			var p0: Vector2 = next_markers[0]["pos"]
-			var p1: Vector2 = next_markers[1]["pos"]
-			if p0.distance_to(p1) < 68.0:
-				var d1: Vector2 = next_markers[1]["dir"]
+		for i in range(1, next_markers.size()):
+			var pi: Vector2 = next_markers[i]["pos"]
+			var best_min_d := 1e9
+			for j in i:
+				best_min_d = minf(best_min_d, pi.distance_to(next_markers[j]["pos"]))
+			if best_min_d < 68.0:
+				var d1: Vector2 = next_markers[i]["dir"]
 				var tang := Vector2(-d1.y, d1.x)
-				var cand_a := _clamp_compass_safe(p1 + tang * 68.0, vp)
-				var cand_b := _clamp_compass_safe(p1 - tang * 68.0, vp)
-				next_markers[1]["pos"] = cand_a if cand_a.distance_to(p0) >= cand_b.distance_to(p0) else cand_b
+				var best_cand := pi
+				for step_i in [1.0, -1.0, 2.0, -2.0]:
+					var cand := _clamp_compass_safe(pi + tang * (68.0 * step_i), vp)
+					var min_d := 1e9
+					for j in i:
+						min_d = minf(min_d, cand.distance_to(next_markers[j]["pos"]))
+					if min_d > best_min_d:
+						best_min_d = min_d
+						best_cand = cand
+				next_markers[i]["pos"] = best_cand
+	var dirty := cw.markers != next_markers
 	cw.markers = next_markers
 	cw.active = not next_markers.is_empty()
 	cw.dist_m = int(next_markers[0]["dist_m"]) if cw.active else 0
-	cw.queue_redraw()
+	if dirty:
+		cw.queue_redraw()
 
 func set_waypoint(wpos: Vector3) -> Vector3:
 	var px := wpos.x
@@ -867,7 +897,57 @@ func set_low_hp_aid(active: bool) -> void:
 		cw.queue_redraw()
 	_refresh_tracker()
 
+func set_compass_obj(enabled: bool) -> void:
+	if compass_obj == enabled:
+		return
+	compass_obj = enabled
+	if not enabled and is_instance_valid(compass_widget):
+		var cw := compass_widget as WaypointCompassCanvas
+		cw.markers = cw.markers.filter(func(m: Dictionary) -> bool: return m.get("kind", "") != "obj")
+		cw.active = not cw.markers.is_empty()
+		cw.dist_m = int(cw.markers[0]["dist_m"]) if cw.active else 0
+		cw.queue_redraw()
+
+func get_nearest_objective() -> Dictionary:
+	var best_d := 1e9
+	var best_pos := Vector3.ZERO
+	var found := false
+	for s in scrolls:
+		if not s["done"]:
+			var sp: Vector3 = s["pos"]
+			var d := player_xz.distance_to(Vector2(sp.x, sp.z))
+			if d < best_d:
+				best_d = d
+				best_pos = sp
+				found = true
+	for lm in landmark_goals:
+		if not lm["done"]:
+			var lp: Vector3 = lm["pos"]
+			var d := player_xz.distance_to(Vector2(lp.x, lp.z))
+			if d < best_d:
+				best_d = d
+				best_pos = lp
+				found = true
+	if found:
+		return {"pos": best_pos, "dist_m": int(roundf(best_d)), "is_boss": false}
+	if is_instance_valid(enemies_ref):
+		var boss_d := 1e9
+		var boss_pos := Vector3.ZERO
+		var boss_found := false
+		for e in enemies_ref.enemies:
+			if not bool(e.get("dead", true)) and bool(e.get("is_boss", false)):
+				var bp: Vector3 = e["pos"]
+				var d := player_xz.distance_to(Vector2(bp.x, bp.z))
+				if d < boss_d:
+					boss_d = d
+					boss_pos = bp
+					boss_found = true
+		if boss_found:
+			return {"pos": boss_pos, "dist_m": int(roundf(boss_d)), "is_boss": true}
+	return {}
+
 func _exit_tree() -> void:
+	enemies_ref = null
 	clear_waypoint()
 
 func set_wave_modifier(p_wave: int, p_mod: Dictionary) -> void:
