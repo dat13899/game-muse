@@ -3510,5 +3510,29 @@ func _run_suite(m: Node) -> void:
 	var b79_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b79_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b79_after_f5.get("phase2", false)) and not ("KHỰNG" in m.rpg_hud.boss_stance_label.text) and not ("STALLED" in m.rpg_hud.boss_stance_label.text), "E2E Sprint 79 KEY_F5 must reset stance_regen_delay, phase2, and clear STALLED/KHỰNG"): return
 
+	# 83. Sprint 80: Boss Phase 2 Parry Stance-Delay Extension E2E & KEY_F5 cleanup
+	var b80_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b80_e2e["hp"] = 180.0; b80_e2e["max_hp"] = 500.0; b80_e2e["phase2"] = true
+	b80_e2e["stance"] = 95.0; b80_e2e["broken_t"] = 0.0; b80_e2e["stance_grace_t"] = 0.0; b80_e2e["stance_flash_t"] = 0.0; b80_e2e["stance_regen_delay"] = 0.0; b80_e2e["state"] = "chase"
+	var sl80_e2e: Array = []
+	var cb80_e2e := func(pos: Vector3): sl80_e2e.append(pos)
+	m.enemies.boss_stance_locked.connect(cb80_e2e)
+	m.char_pos = (b80_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m.enemies.handle_parry(m.char_pos)
+	await process_frame
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, sl80_e2e.size() == 1 and float(b80_e2e.get("stance_regen_delay", 0.0)) > 1.5 and "ENRAGE · STALLED (" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 80 Phase 2 parry must emit boss_stance_locked, extend stance_regen_delay > 1.5s, and show STALLED"): return
+	b80_e2e["stance"] = 95.0
+	m.enemies.handle_parry(m.char_pos)
+	m.enemies.boss_stance_locked.disconnect(cb80_e2e)
+	if not Helpers.check(self, sl80_e2e.size() == 2 and float(b80_e2e.get("stance_regen_delay", 0.0)) <= 2.0, "E2E Sprint 80 2nd parry must clamp stance_regen_delay <= 2.0s"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b80_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b80_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b80_after_f5.get("phase2", false)), "E2E Sprint 80 KEY_F5 must reset stance_regen_delay and phase2"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

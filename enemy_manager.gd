@@ -12,6 +12,7 @@ signal boss_stance_vulnerable(pos: Vector3)
 signal stance_finisher_landed(pos: Vector3, dmg: float)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal boss_regen_interrupted(pos: Vector3)
+signal boss_stance_locked(pos: Vector3)
 signal attack_telegraph_cue(pos: Vector3, is_boss: bool)
 signal projectile_deflected(pos: Vector3, count: int)
 signal player_hit(dmg: float, knock_dir: Vector2)
@@ -24,6 +25,8 @@ const BOSS_STANCE_BROKEN_DUR := 2.8
 const BOSS_STANCE_REGEN_RATE := 10.0
 const BOSS_STANCE_REGEN_P2_MULT := 1.35
 const BOSS_STANCE_REGEN_DELAY := 1.2
+const BOSS_STANCE_REGEN_PARRY_EXT := 0.5
+const BOSS_STANCE_REGEN_DELAY_MAX := 2.0
 const BOSS_STANCE_REGEN_INTERRUPT_CHIP := 4.0
 const BOSS_STANCE_GRACE_DUR := 1.5
 const BOSS_STANCE_GRACE_P2_DUR := 1.0
@@ -819,12 +822,12 @@ func _emit_player_hit(dmg: float, kdir: Vector2, attacker: Dictionary = {}) -> v
 
 func handle_parry(player_pos: Vector3) -> void:
 	_last_hit_parried = true
-	apply_aoe_hit(player_pos, 3.2, 10.0, 6.0, false, 38.0)
+	apply_aoe_hit(player_pos, 3.2, 10.0, 6.0, false, 38.0, true)
 	if not last_hit_attacker.is_empty() and not last_hit_attacker.get("dead", true):
 		var ep: Vector3 = last_hit_attacker["pos"]
 		if ep.distance_to(player_pos) > 3.2:
 			var d2 := Vector2(ep.x - player_pos.x, ep.z - player_pos.z)
-			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, 38.0)
+			_damage_enemy(last_hit_attacker, 12.0, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, 38.0, true)
 	last_hit_attacker = {}
 	if not _in_shuriken_hit:
 		var parry_pt := player_pos + Vector3(0.0, 0.9, 0.0)
@@ -946,7 +949,7 @@ func _update_shurikens(dt: float, player_pos: Vector3) -> void:
 		else:
 			n.rotate_object_local(Vector3.FORWARD, dt * 14.0)
 		if bool(s.get("deflected", false)):
-			var hit_e := check_projectile_hit(n.position, 0.95, float(s.get("dmg", 18.0)), float(s.get("stance_dmg", 24.0)))
+			var hit_e := check_projectile_hit(n.position, 0.95, float(s.get("dmg", 18.0)), float(s.get("stance_dmg", 24.0)), true)
 			if hit_e or s["life"] <= 0.0 or city.is_blocked(n.position.x, n.position.z, 0.15, n.position.y):
 				n.queue_free(); enemy_shurikens.remove_at(i)
 		else:
@@ -1091,7 +1094,7 @@ func apply_melee_hit(origin: Vector3, facing: Vector2, radius: float, damage: fl
 			hits += 1
 	return hits
 
-func apply_aoe_hit(center: Vector3, radius: float, damage: float, knockback: float, heavy: bool, stance_dmg: float = -1.0) -> int:
+func apply_aoe_hit(center: Vector3, radius: float, damage: float, knockback: float, heavy: bool, stance_dmg: float = -1.0, parry_ext: bool = false) -> int:
 	var hits := 0
 	for e in enemies:
 		if e["dead"]:
@@ -1102,22 +1105,35 @@ func apply_aoe_hit(center: Vector3, radius: float, damage: float, knockback: flo
 		var d2 := Vector2(dvec.x, dvec.z)
 		var dist := d2.length()
 		if dist <= radius:
-			_damage_enemy(e, damage, d2.normalized() if dist > 0.05 else Vector2(0.0, -1.0), knockback, heavy, stance_dmg)
+			_damage_enemy(e, damage, d2.normalized() if dist > 0.05 else Vector2(0.0, -1.0), knockback, heavy, stance_dmg, parry_ext)
 			hits += 1
 	return hits
 
-func check_projectile_hit(pos: Vector3, radius: float, damage: float, stance_dmg: float = 8.0) -> bool:
+func check_projectile_hit(pos: Vector3, radius: float, damage: float, stance_dmg: float = 8.0, parry_ext: bool = false) -> bool:
 	for e in enemies:
 		if e["dead"]:
 			continue
 		var ep: Vector3 = e["pos"] + Vector3(0.0, 0.95, 0.0)
 		if pos.distance_to(ep) <= radius:
 			var d2 := Vector2(ep.x - pos.x, ep.z - pos.z)
-			_damage_enemy(e, damage, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, stance_dmg)
+			_damage_enemy(e, damage, d2.normalized() if d2.length() > 0.05 else Vector2(0.0, -1.0), 4.5, false, stance_dmg, parry_ext)
 			return true
 	return false
 
-func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy: bool, stance_dmg: float = -1.0) -> void:
+func _extend_p2_parry_stance_delay(e: Dictionary) -> bool:
+	if not bool(e.get("is_boss", false)) or bool(e.get("dead", false)) or not bool(e.get("phase2", false)):
+		return false
+	if float(e.get("broken_t", 0.0)) > 0.0 or float(e.get("stance_grace_t", 0.0)) > 0.0:
+		return false
+	var cur := float(e.get("stance_regen_delay", 0.0))
+	var next := minf(BOSS_STANCE_REGEN_DELAY_MAX, cur + BOSS_STANCE_REGEN_PARRY_EXT)
+	if next <= cur:
+		return false
+	e["stance_regen_delay"] = next
+	boss_stance_locked.emit(e["pos"])
+	return true
+
+func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy: bool, stance_dmg: float = -1.0, parry_ext: bool = false) -> void:
 	var was_broken := bool(e["is_boss"]) and float(e.get("broken_t", 0.0)) > 0.0
 	var is_finisher := was_broken and heavy and bool(e.get("finisher_ready", false))
 	var final_dmg := dmg * STANCE_FINISHER_MULT if is_finisher else dmg
@@ -1127,7 +1143,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	e["hit_pending"] = false
 	var regen_interrupted := is_p2_stance_regen_active(e)
 	if e["is_boss"]:
-		e["stance_regen_delay"] = BOSS_STANCE_REGEN_DELAY
+		e["stance_regen_delay"] = maxf(float(e.get("stance_regen_delay", 0.0)), BOSS_STANCE_REGEN_DELAY)
 	_hide_kunai_telegraph(e)
 
 	var hc: HeroController = e["node"]
@@ -1186,6 +1202,8 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 			hc.trigger_action("Knockdown")
 			boss_stance_broken.emit(e["pos"], e["boss_title"])
 			return
+	if parry_ext:
+		_extend_p2_parry_stance_delay(e)
 
 	if was_broken:
 		e["state"] = "stance_broken"

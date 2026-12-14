@@ -2433,6 +2433,38 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, not ("KHỰNG" in m.rpg_hud.boss_stance_label.text) and not ("STALLED" in m.rpg_hud.boss_stance_label.text), "Sprint 79 HUD must not show STALLED/KHỰNG in Phase 1"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 80: Boss Phase 2 Parry Stance-Delay Extension (+0.5s, max 2.0s, melee + deflected shuriken, gated by phase2/broken_t/stance_grace_t)
+	var b80: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b80["hp"] = 180.0; b80["max_hp"] = 500.0; b80["phase2"] = true
+	b80["stance"] = 95.0; b80["broken_t"] = 0.0; b80["stance_grace_t"] = 0.0; b80["stance_flash_t"] = 0.0; b80["stance_regen_delay"] = 0.0; b80["state"] = "chase"
+	var sl80: Array = []
+	var cb80 := func(pos: Vector3): sl80.append(pos)
+	m.enemies.boss_stance_locked.connect(cb80)
+	m.enemies.handle_parry(b80["pos"] + Vector3(0.0, 0.0, 2.0))
+	if not Helpers.check(self, sl80.size() == 1 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 1.7), "Sprint 80 Phase 2 handle_parry must extend stance_regen_delay to 1.7s and emit boss_stance_locked"): return
+	b80["stance"] = 95.0
+	m.enemies.handle_parry(b80["pos"] + Vector3(0.0, 0.0, 2.0))
+	if not Helpers.check(self, sl80.size() == 2 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 2.0), "Sprint 80 2nd Phase 2 parry must clamp stance_regen_delay to 2.0s"): return
+	# Deflected shuriken path
+	b80["stance"] = 95.0; b80["stance_regen_delay"] = 0.0
+	m.enemies._spawn_enemy_projectile(b80["pos"] + Vector3(0.0, 0.0, 0.4), Vector2(0.0, 1.0), false, b80)
+	var sh80: Dictionary = m.enemies.enemy_shurikens[-1]
+	m.enemies._apply_deflect(sh80, sh80["node"])
+	m.enemies._update_shurikens(0.03, b80["pos"] + Vector3(0.0, 0.0, 4.0))
+	if not Helpers.check(self, sl80.size() == 3 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 1.7), "Sprint 80 deflected shuriken hitting Phase 2 Boss must extend stance_regen_delay to 1.7s"): return
+	# Gated when broken_t > 0 or stance_grace_t > 0 or Phase 1
+	b80["stance"] = 95.0; b80["stance_regen_delay"] = 0.0; b80["broken_t"] = 1.0
+	m.enemies.handle_parry(b80["pos"] + Vector3(0.0, 0.0, 2.0))
+	if not Helpers.check(self, sl80.size() == 3 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 1.2), "Sprint 80 parry during broken_t > 0 must not extend stance_regen_delay"): return
+	b80["broken_t"] = 0.0; b80["stance_grace_t"] = 0.8; b80["stance_regen_delay"] = 0.0
+	m.enemies.handle_parry(b80["pos"] + Vector3(0.0, 0.0, 2.0))
+	if not Helpers.check(self, sl80.size() == 3 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 1.2), "Sprint 80 parry during stance_grace_t > 0 must not extend stance_regen_delay"): return
+	b80["stance_grace_t"] = 0.0; b80["phase2"] = false; b80["hp"] = 450.0; b80["stance_regen_delay"] = 0.0
+	m.enemies.handle_parry(b80["pos"] + Vector3(0.0, 0.0, 2.0))
+	m.enemies.boss_stance_locked.disconnect(cb80)
+	if not Helpers.check(self, sl80.size() == 3 and is_equal_approx(float(b80.get("stance_regen_delay", 0.0)), 1.2), "Sprint 80 parry in Phase 1 must not extend stance_regen_delay"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
