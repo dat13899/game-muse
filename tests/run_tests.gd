@@ -3802,5 +3802,44 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_pos == Vector3.ZERO, "E2E Sprint 91 KEY_F5 must clear remaining waypoint"): return
 
+	# 95. Sprint 92: Updraft Mid-Air Wind-Dash Boost E2E (launch -> 0.72x fall -> 1.25x Shift air-dash -> landing & KEY_F5 reset)
+	m.pause_menu.set_language("en")
+	var pad92_e2e: Dictionary = m._updraft_pads[0]
+	var p92_e2e: Vector3 = pad92_e2e["pos"]
+	pad92_e2e["cd"] = 0.0
+	m.char_pos = p92_e2e
+	m.char_vy = 0.0
+	m.hitstop_t = 0.0; m.photo_frozen = false
+	m.dash_timer = 0.0; m.dash_cd = 0.0; m.slide_timer = 0.0; m.rasengan_state = 0; m.action_lock = 0.0; m.is_climbing = false
+	if not Helpers.check(self, m._update_updraft_pads(0.016, true) and is_equal_approx(m.updraft_glide_t, 1.6), "E2E Sprint 92 updraft launch must set updraft_glide_t = 1.6"): return
+	m.char_pos = Vector3(p92_e2e.x, p92_e2e.y + 10.0, p92_e2e.z)
+	m.char_vy = -2.0
+	m.is_grounded = false
+	m._process(0.05)
+	if not Helpers.check_near(self, m.char_vy, -2.0 - 21.0 * 0.72 * 0.05, 0.02, "E2E Sprint 92 falling gravity must be 0.72x"): return
+	m.vfx.fx_items.clear()
+	m.facing_dir = Vector2(1.0, 0.0)
+	send_key_state.call(KEY_SHIFT, true)
+	await process_frame
+	send_key_state.call(KEY_SHIFT, false)
+	var has_92_en: bool = m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text" and is_instance_valid(fx.get("node")) and (fx["node"] as Label3D).text == "WIND GLIDE!")
+	if not Helpers.check(self, m.updraft_wind_dash_active and m.updraft_wind_dash_used and has_92_en, "E2E Sprint 92 Shift air-dash must trigger 1.25x boost + WIND GLIDE!"): return
+	var p92_before := Vector2(m.char_pos.x, m.char_pos.z)
+	m._process(0.05)
+	if not Helpers.check_near(self, Vector2(m.char_pos.x, m.char_pos.z).distance_to(p92_before), 19.5 * 1.25 * 0.05, 0.06, "E2E Sprint 92 air-dash must move at 1.25x speed"): return
+	m.char_pos = Vector3(p92_e2e.x, m.city.get_floor_height(p92_e2e.x, p92_e2e.z, p92_e2e.y) + 0.01, p92_e2e.z)
+	m.char_vy = -1.0
+	m._process(0.05)
+	if not Helpers.check(self, is_equal_approx(m.updraft_glide_t, 0.0) and not m.updraft_wind_dash_used and m.is_grounded, "E2E Sprint 92 landing must reset updraft_glide_t"): return
+	# Re-launch then KEY_F5 reset cleanup
+	pad92_e2e["cd"] = 0.0
+	m.char_pos = p92_e2e
+	m._update_updraft_pads(0.016, true)
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, is_equal_approx(m.updraft_glide_t, 0.0) and not m.updraft_wind_dash_active and not m.updraft_wind_dash_used, "E2E Sprint 92 KEY_F5 must clear updraft_glide_t"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

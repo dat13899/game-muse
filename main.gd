@@ -41,6 +41,9 @@ var on_water := false
 var dash_timer := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
+var updraft_glide_t := 0.0
+var updraft_wind_dash_active := false
+var updraft_wind_dash_used := false
 var slide_timer := 0.0
 var action_lock := 0.0
 var combo_step := 0
@@ -1545,6 +1548,11 @@ func _soft_lock(max_r: float) -> Dictionary:
 			cam_yaw = lerp_angle(cam_yaw, lock_yaw, 0.22)
 	return tgt
 
+func _reset_updraft_glide() -> void:
+	updraft_glide_t = 0.0
+	updraft_wind_dash_active = false
+	updraft_wind_dash_used = false
+
 func _do_dash() -> void:
 	if dash_cd > 0.0:
 		return
@@ -1552,6 +1560,15 @@ func _do_dash() -> void:
 	dash_cd = 0.50
 	skill_cds["dash"] = 0.50
 	dash_dir = facing_dir
+	if not is_grounded and updraft_glide_t > 0.0 and not updraft_wind_dash_used:
+		updraft_wind_dash_used = true
+		updraft_wind_dash_active = true
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.7, 0.0), Color(0.25, 0.95, 1.0), 2.4, 0.35)
+			var wlbl := "WIND GLIDE!" if lang_code == "en" else "LƯỚT GIÓ!"
+			vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.45, 0.0), wlbl, Color(0.35, 0.95, 1.0), 1.0)
+	else:
+		updraft_wind_dash_active = false
 	if hero: hero.trigger_dash()
 	if sfx: sfx.play("dash", 0.06, -7.0)
 	for cl in clones: cl["node"].trigger_dash()
@@ -1844,6 +1861,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_sync_photo_sun()
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
+			_reset_updraft_glide()
 			for k in skill_cds: skill_cds[k] = 0.0
 			parry_streak = 0; parry_streak_t = 0.0; run_best_streak = 0
 			ramen_buff_t = 0.0; ramen_cd = 0.0
@@ -1939,7 +1957,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, pose_env != "sprint88_wind_updraft", char_vy if pose_env == "sprint88_wind_updraft" else 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, not (pose_env in ["sprint88_wind_updraft", "sprint92_wind_glide"]), char_vy if pose_env in ["sprint88_wind_updraft", "sprint92_wind_glide"] else 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2128,12 +2146,16 @@ func _update_player(dt: float) -> void:
 				if not rasengan_hit_done and sfx:
 					sfx.play("rasengan_burst", 0.05, -7.0)
 
+	if updraft_glide_t > 0.0:
+		updraft_glide_t = maxf(0.0, updraft_glide_t - dt)
 	if dash_cd > 0.0:
 		dash_cd = maxf(0.0, dash_cd - dt)
 	if dash_timer > 0.0:
 		dash_timer = maxf(0.0, dash_timer - dt)
 		world_dir = dash_dir
-		speed = 19.5
+		speed = 19.5 * (1.25 if updraft_wind_dash_active else 1.0)
+		if dash_timer <= 0.0:
+			updraft_wind_dash_active = false
 	elif slide_timer > 0.0:
 		slide_timer = maxf(0.0, slide_timer - dt)
 		world_dir = dash_dir
@@ -2200,7 +2222,8 @@ func _update_player(dt: float) -> void:
 	if not is_climbing:
 		if char_pos.y > floor_y + 0.02 or char_vy > 0.0:
 			is_grounded = false
-			char_vy -= 21.0 * dt
+			var grav_mult := 0.72 if (updraft_glide_t > 0.0 and char_vy < 0.0) else 1.0
+			char_vy -= 21.0 * grav_mult * dt
 			char_pos.y += char_vy * dt
 			floor_y = city.get_floor_height(char_pos.x, char_pos.z, char_pos.y)
 			if char_pos.y <= floor_y:
@@ -2211,11 +2234,13 @@ func _update_player(dt: float) -> void:
 				char_vy = 0.0
 				is_grounded = true
 				air_jumps = 1
+				_reset_updraft_glide()
 		else:
 			char_pos.y = floor_y
 			char_vy = 0.0
 			is_grounded = true
 			air_jumps = 1
+			_reset_updraft_glide()
 
 	if hurt_vel.length_squared() > 0.05:
 		var hx := hurt_vel.x * dt
@@ -2922,6 +2947,51 @@ func _capture() -> void:
 			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f91, v_f91, cos(cam_yaw) * h_f91)
 			cam.look_at(cam_look_pos, Vector3.UP)
 		for _w91 in 4:
+			await get_tree().process_frame
+	elif pose_env == "sprint92_wind_glide":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.46
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_pitch = 0.30
+		lv = 3; exp_cur = 120; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 112.0; score = 4850
+		if not _updraft_pads.is_empty():
+			var pad92: Dictionary = _updraft_pads[mini(2, _updraft_pads.size() - 1)]
+			var pad_pos92: Vector3 = pad92["pos"]
+			for yaw_c in [0.35, -0.35, 1.1, -1.1, 2.0, -2.0, PI]:
+				var h_c92 := cos(cam_pitch) * cam_dist_smooth
+				var v_c92 := sin(cam_pitch) * cam_dist_smooth
+				var c_try := pad_pos92 + Vector3(sin(yaw_c) * h_c92, v_c92, cos(yaw_c) * h_c92)
+				var m1 := pad_pos92.lerp(c_try, 0.5)
+				if not city.is_blocked(c_try.x, c_try.z, 1.6, 0.5) and not city.is_blocked(m1.x, m1.z, 1.4, 0.5):
+					cam_yaw = yaw_c; cam_yaw_smooth = yaw_c
+					break
+			facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw))
+			char_pos = pad_pos92
+			updraft_glide_t = 1.6
+			updraft_wind_dash_active = false
+			updraft_wind_dash_used = false
+			hero.abort_action()
+			char_pos.y = pad_pos92.y + 1.55
+			char_vy = -1.8
+			is_grounded = false
+			dash_cd = 0.0
+			_do_dash()
+			if vfx:
+				vfx._process(0.12)
+			hero.position = char_pos
+			hero.update_hero(0.05, facing_dir, 0.85, false, char_vy, false, false, false)
+			var sh_s92 := clampf(1.0 - maxf(0.0, char_pos.y - pad_pos92.y) * 0.20, 0.45, 1.0)
+			char_shadow.position = Vector3(char_pos.x + 0.12, pad_pos92.y + 0.02, char_pos.z + 0.10)
+			char_shadow.scale = Vector3(sh_s92, 1.0, sh_s92)
+			cam_look_pos = char_pos + Vector3(0.0, 1.35, 0.0)
+			var h_f92 := cos(cam_pitch) * cam_dist_smooth
+			var v_f92 := sin(cam_pitch) * cam_dist_smooth
+			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f92, v_f92, cos(cam_yaw) * h_f92)
+			cam.look_at(cam_look_pos, Vector3.UP)
+		for _w92 in 4:
 			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
@@ -4627,6 +4697,9 @@ func _update_updraft_pads(dt: float, check_trigger: bool = true) -> bool:
 				is_grounded = false
 				is_climbing = false
 				air_jumps = 1
+				updraft_glide_t = 1.6
+				updraft_wind_dash_active = false
+				updraft_wind_dash_used = false
 				if hero:
 					hero.trigger_jump()
 				if vfx:

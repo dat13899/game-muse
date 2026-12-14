@@ -2686,6 +2686,43 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.missions.has_waypoint and m.missions.waypoint_pos == placed_far91, "Sprint 91 >2.5m waypoint_pos must be preserved"): return
 	m.missions.clear_waypoint()
 
+	# Sprint 92: Updraft Mid-Air Wind-Dash Boost (0.72x fall gravity, 1.25x air-dash + WIND GLIDE!, landing reset)
+	m.pause_menu.set_language("en")
+	var pad92: Dictionary = m._updraft_pads[0]
+	var p92: Vector3 = pad92["pos"]
+	pad92["cd"] = 0.0
+	m.char_pos = p92
+	m.char_vy = 0.0
+	if not Helpers.check(self, m._update_updraft_pads(0.016, true) and is_equal_approx(m.updraft_glide_t, 1.6) and not m.updraft_wind_dash_used, "Sprint 92 updraft launch must enable updraft_glide_t = 1.6"): return
+	m.char_pos = Vector3(p92.x, p92.y + 12.0, p92.z)
+	m.char_vy = -2.0
+	m.is_grounded = false
+	m.hitstop_t = 0.0; m.photo_frozen = false; m.hurt_vel = Vector3.ZERO
+	m.dash_timer = 0.0; m.dash_cd = 0.0; m.slide_timer = 0.0; m.rasengan_state = 0; m.action_lock = 0.0; m.is_climbing = false
+	m._process(0.05)
+	if not Helpers.check_near(self, m.char_vy, -2.0 - 21.0 * 0.72 * 0.05, 0.02, "Sprint 92 falling gravity must be 0.72x while updraft_glide_t > 0"): return
+	if not Helpers.check_near(self, m.updraft_glide_t, 1.55, 0.01, "Sprint 92 updraft_glide_t must tick down by dt"): return
+	m.vfx.fx_items.clear()
+	m.dash_cd = 0.0
+	m._do_dash()
+	var has_wg_en: bool = m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text" and is_instance_valid(fx.get("node")) and (fx["node"] as Label3D).text == "WIND GLIDE!")
+	if not Helpers.check(self, m.updraft_wind_dash_active and m.updraft_wind_dash_used and has_wg_en, "Sprint 92 mid-air dash must activate 1.25x boost and WIND GLIDE!"): return
+	var pos_before92 := Vector2(m.char_pos.x, m.char_pos.z)
+	m._process(0.05)
+	var moved92 := Vector2(m.char_pos.x, m.char_pos.z).distance_to(pos_before92)
+	if not Helpers.check_near(self, moved92, 19.5 * 1.25 * 0.05, 0.05, "Sprint 92 air-dash horizontal distance must be 1.25x"): return
+	# Second dash in same jump must NOT re-trigger boost
+	m.dash_timer = 0.0; m.dash_cd = 0.0; m.vfx.fx_items.clear()
+	m._do_dash()
+	if not Helpers.check(self, not m.updraft_wind_dash_active and m.vfx.fx_items.is_empty(), "Sprint 92 second air-dash in same jump must not re-boost"): return
+	# Landing resets updraft_glide_t to 0.0
+	m.char_pos = Vector3(p92.x, m.city.get_floor_height(p92.x, p92.z, p92.y) + 0.01, p92.z)
+	m.char_vy = -1.0
+	m._process(0.05)
+	if not Helpers.check(self, is_equal_approx(m.updraft_glide_t, 0.0) and not m.updraft_wind_dash_used and not m.updraft_wind_dash_active and m.is_grounded, "Sprint 92 landing must reset updraft_glide_t to 0.0"): return
+	m._reset_updraft_glide()
+	m.dash_timer = 0.0; m.dash_cd = 0.0; m.char_vy = 0.0; m.is_grounded = true; pad92["cd"] = 0.0
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
