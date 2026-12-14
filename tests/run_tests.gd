@@ -2427,5 +2427,35 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and not m.photo_grid and not m.missions.photo_overlay.visible, "E2E Sprint 49 KEY_F5 must restore HUD and disable photo_grid"): return
 
+	# 45. Sprint 50: Photo Mode Bokeh Depth-of-Field [O] E2E
+	var attr50 := m.cam.attributes as CameraAttributesPractical
+	if not Helpers.check(self, attr50 != null, "E2E Sprint 50 cam.attributes must be CameraAttributesPractical"): return
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_O, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_dof and not attr50.dof_blur_far_enabled, "E2E Sprint 50 KEY_O while HUD visible must keep photo_dof false"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_O, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_dof and attr50.dof_blur_far_enabled and "DoF" in m.missions.photo_overlay.lens_text, "E2E Sprint 50 KEY_H + KEY_O must enable bokeh DoF and append DoF to lens_text"): return
+	send_key_state.call(KEY_O, true)
+	await process_frame
+	if not Helpers.check(self, not m.photo_dof and not attr50.dof_blur_far_enabled and not ("DoF" in m.missions.photo_overlay.lens_text), "E2E Sprint 50 second KEY_O must disable DoF and remove DoF from lens_text"): return
+	send_key_state.call(KEY_O, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_dof and not attr50.dof_blur_far_enabled, "E2E Sprint 50 KEY_H restoring HUD must disable photo_dof"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_O, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and not m.photo_dof and not attr50.dof_blur_far_enabled, "E2E Sprint 50 KEY_F5 must restore HUD and disable photo_dof"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -1699,6 +1699,24 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, not m.photo_grid and not m.missions.photo_overlay.visible, "Sprint 49 set_hud_visible(true) must turn off photo_grid"): return
 
+	# Sprint 50: Photo Mode Bokeh Depth-of-Field [O]
+	if not Helpers.check(self, m.cam.attributes is CameraAttributesPractical, "Sprint 50 cam.attributes must be CameraAttributesPractical"): return
+	var attr50 := m.cam.attributes as CameraAttributesPractical
+	if not Helpers.check(self, not m.photo_dof and not attr50.dof_blur_far_enabled, "Sprint 50 photo_dof and dof_blur_far_enabled must be false initially"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[O] DoF" in m.rpg_hud.help_label.text, "Sprint 50 [F1] EN help must include [O] DoF"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[O] DoF" in m.rpg_hud.help_label.text, "Sprint 50 [F1] VI help must include [O] DoF"): return
+	m.set_photo_dof(true)
+	if not Helpers.check(self, not m.photo_dof and not attr50.dof_blur_far_enabled, "Sprint 50 set_photo_dof(true) must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.set_photo_dof(true)
+	if not Helpers.check(self, m.photo_dof and attr50.dof_blur_far_enabled and is_equal_approx(attr50.dof_blur_far_transition, 8.0) and is_equal_approx(attr50.dof_blur_amount, 0.16) and attr50.dof_blur_far_distance > 4.5, "Sprint 50 set_photo_dof(true) must enable bokeh DoF params"): return
+	if not Helpers.check(self, "· DoF" in m.missions.photo_overlay.lens_text, "Sprint 50 lens_text must include · DoF when enabled"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, not m.photo_dof and not attr50.dof_blur_far_enabled, "Sprint 50 set_hud_visible(true) must disable photo_dof"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

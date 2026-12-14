@@ -151,6 +151,7 @@ var fps_label: Label
 var hud_visible: bool = true
 var photo_frozen: bool = false
 var photo_grid: bool = false
+var photo_dof: bool = false
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -245,6 +246,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_dof(false)
 		set_photo_grid(false)
 		set_photo_frozen(false, false)
 		cam_roll_deg = 0.0
@@ -266,11 +268,32 @@ func set_photo_grid(on: bool) -> void:
 			_sync_photo_lens()
 		missions.set_photo_grid_visible(on)
 
+func set_photo_dof(on: bool) -> void:
+	if on and hud_visible:
+		return
+	photo_dof = on
+	_sync_photo_dof()
+	if photo_grid:
+		_sync_photo_lens()
+
+func _sync_photo_dof() -> void:
+	if not cam or not (cam.attributes is CameraAttributesPractical):
+		return
+	var attr := cam.attributes as CameraAttributesPractical
+	attr.dof_blur_far_enabled = photo_dof
+	if photo_dof:
+		var hero_focus: Vector3 = hero.global_position if (hero and hero.is_inside_tree()) else char_pos
+		var cam_pos: Vector3 = cam.global_position if cam.is_inside_tree() else cam.position
+		var hero_dist: float = cam_pos.distance_to(hero_focus + Vector3(0.0, 1.0, 0.0))
+		attr.dof_blur_far_distance = hero_dist + 4.5
+		attr.dof_blur_far_transition = 8.0
+		attr.dof_blur_amount = 0.16
+
 func _sync_photo_lens() -> void:
 	if not missions:
 		return
 	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen)
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof)
 
 func set_photo_frozen(frozen: bool, with_toast := true) -> void:
 	if frozen and hud_visible:
@@ -902,6 +925,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_dof(false)
 		set_photo_grid(false)
 		set_photo_frozen(false, false)
 		if sfx:
@@ -1124,6 +1148,11 @@ func _build_environment() -> void:
 	cam.fov = CAM_DEFAULT_FOV
 	cam.near = 1.8
 	cam.far = 3200.0
+	var cam_attr := CameraAttributesPractical.new()
+	cam_attr.dof_blur_far_enabled = false
+	cam_attr.dof_blur_far_transition = 8.0
+	cam_attr.dof_blur_amount = 0.16
+	cam.attributes = cam_attr
 	if is_capture_mode and OS.get_environment("HERO_CLOSEUP") == "":
 		cam.position = Vector3(-240.0, 270.0, 760.0)
 		add_child(cam)
@@ -1364,6 +1393,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_photo_frozen(not photo_frozen)
 		elif event.keycode == KEY_T and not hud_visible and not get_tree().paused:
 			set_photo_grid(not photo_grid)
+		elif event.keycode == KEY_O and not hud_visible and not get_tree().paused:
+			set_photo_dof(not photo_dof)
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
@@ -1853,6 +1884,8 @@ func _update_camera(dt: float) -> void:
 	cam.look_at(cam_look_pos, Vector3.UP)
 	if absf(cam_roll_deg) > 0.01:
 		cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(cam_roll_deg))
+	if photo_dof:
+		_sync_photo_dof()
 	if missions and cam:
 		missions.update_compass(cam)
 
@@ -3390,6 +3423,39 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
+	elif pose_env == "sprint50_photo_dof":
+		if pause_menu:
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_pitch = 0.24
+		cam_zoom = PHOTO_ZOOM_MIN
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.34
+		cam_yaw_smooth = 0.34
+		cam_roll_deg = 0.0
+		cam_fov_deg = 38.0
+		cam.fov = cam_fov_deg
+		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		var h_c50 := cos(cam_pitch) * cam_dist_smooth
+		var v_c50 := sin(cam_pitch) * cam_dist_smooth
+		cam.near = 0.25
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c50, v_c50, cos(cam_yaw) * h_c50)
+		cam_look_pos = char_pos + Vector3(0.0, 1.05, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		if hero:
+			hero.set_rasengan_visible(true)
+			hero.trigger_action("Rasengan")
+			hero.update_hero(0.05, facing_dir, 0.85, true)
+		if vfx:
+			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.8, 0.0), Color(0.28, 0.85, 1.0), 2.8, 0.85)
+		for _w in 8:
+			await get_tree().process_frame
+		set_hud_visible(false)
+		set_photo_frozen(true, false)
+		set_photo_dof(true)
+		set_photo_grid(true)
+		for _w2 in 4:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
@@ -3423,6 +3489,8 @@ func _quit_capture() -> void:
 		if is_instance_valid(kn):
 			(kn as Node).queue_free()
 	kunais.clear()
+	if cam:
+		cam.attributes = null
 	var tree := get_tree()
 	tree.paused = false
 	await tree.create_timer(0.25, true).timeout
@@ -3469,6 +3537,8 @@ func _exit_tree() -> void:
 		if is_instance_valid(kn):
 			(kn as Node).queue_free()
 	kunais.clear()
+	if cam:
+		cam.attributes = null
 
 func _spawn_clones() -> void:
 	_clear_clones()
