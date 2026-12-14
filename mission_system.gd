@@ -1586,6 +1586,17 @@ func clear_waypoint() -> void:
 		cw.queue_redraw()
 	_refresh_tracker()
 
+func clear_waypoint_if_near(target_pos: Vector3, radius: float = 2.5) -> bool:
+	if not has_waypoint:
+		return false
+	if Vector2(waypoint_pos.x - target_pos.x, waypoint_pos.z - target_pos.z).length() > radius:
+		return false
+	clear_waypoint()
+	var fb := "Reached Updraft!" if lang_code == "en" else "Đã tới Luồng Phong Độn!"
+	show_toast(_tr_msg("TOAST_WAYPOINT_UPDRAFT_REACHED", fb), Color(0.24, 0.98, 1.0))
+	waypoint_changed.emit(false, Vector3.ZERO)
+	return true
+
 func _tr_msg(key: String, fb: String) -> String:
 	return loc_menu.tr_loc(key, fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
 

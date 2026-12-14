@@ -3780,5 +3780,27 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_pos == Vector3.ZERO and not mc89_e2e.has_waypoint, "E2E Sprint 90 KEY_F5 must clear updraft waypoint"): return
 
+	# 94. Sprint 91: Auto-Clear Updraft Waypoint on Launch E2E
+	var up_pos91: Vector3 = m._updraft_pads[0]["pos"]
+	m._updraft_pads[0]["cd"] = 0.0
+	m.pause_menu.set_language("en")
+	m.missions.ping_waypoint_at(up_pos91)
+	if not Helpers.check(self, m.missions.has_waypoint and mc89_e2e.has_waypoint, "E2E Sprint 91 waypoint must be active before updraft launch"): return
+	m.char_pos = up_pos91
+	var launched91: bool = m._update_updraft_pads(0.016, true)
+	if not Helpers.check(self, launched91 and not m.missions.has_waypoint and m.missions.waypoint_pos == Vector3.ZERO and not mc89_e2e.has_waypoint, "E2E Sprint 91 updraft launch must auto-clear near waypoint"): return
+	if not Helpers.check(self, m.missions.toast_label.text == "Reached Updraft!", "E2E Sprint 91 EN auto-clear toast mismatch"): return
+	var far_pos91: Vector3 = up_pos91 + Vector3(12.0, 0.0, 0.0)
+	var placed_far91: Vector3 = m.missions.ping_waypoint_at(far_pos91)
+	m._updraft_pads[0]["cd"] = 0.0
+	m.char_pos = up_pos91
+	var launched91_far: bool = m._update_updraft_pads(0.016, true)
+	if not Helpers.check(self, launched91_far and m.missions.has_waypoint and m.missions.waypoint_pos == placed_far91, "E2E Sprint 91 updraft launch must preserve >2.5m waypoint"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_pos == Vector3.ZERO, "E2E Sprint 91 KEY_F5 must clear remaining waypoint"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

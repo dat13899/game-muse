@@ -2881,6 +2881,48 @@ func _capture() -> void:
 			cam.look_at(cam_look_pos, Vector3.UP)
 		for _w90 in 4:
 			await get_tree().process_frame
+	elif pose_env == "sprint91_updraft_autoclear":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.36
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_pitch = 0.30
+		lv = 3; exp_cur = 120; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 112.0; score = 4620
+		if not _updraft_pads.is_empty():
+			var pad91: Dictionary = _updraft_pads[mini(2, _updraft_pads.size() - 1)]
+			var pad_pos91: Vector3 = pad91["pos"]
+			for yaw_c in [0.35, -0.35, 1.1, -1.1, 2.0, -2.0, PI]:
+				var h_c91 := cos(cam_pitch) * cam_dist_smooth
+				var v_c91 := sin(cam_pitch) * cam_dist_smooth
+				var c_try := pad_pos91 + Vector3(sin(yaw_c) * h_c91, v_c91, cos(yaw_c) * h_c91)
+				var m1 := pad_pos91.lerp(c_try, 0.5)
+				if not city.is_blocked(c_try.x, c_try.z, 1.6, 0.5) and not city.is_blocked(m1.x, m1.z, 1.4, 0.5):
+					cam_yaw = yaw_c; cam_yaw_smooth = yaw_c
+					break
+			facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw))
+			if missions:
+				missions.update_missions(0.016, pad_pos91 + Vector3(12.0, 0.0, 0.0), facing_dir, [])
+				missions.ping_waypoint_at(pad_pos91)
+			char_pos = pad_pos91
+			_update_updraft_pads(0.016, true)
+			hero.abort_action()
+			char_pos.y = pad_pos91.y + 1.85
+			hero.position = char_pos
+			hero.update_hero(0.05, facing_dir, 0.35, false, char_vy, false, false, false)
+			var sh_s91 := clampf(1.0 - maxf(0.0, char_pos.y - pad_pos91.y) * 0.20, 0.45, 1.0)
+			char_shadow.position = Vector3(char_pos.x + 0.12, pad_pos91.y + 0.02, char_pos.z + 0.10)
+			char_shadow.scale = Vector3(sh_s91, 1.0, sh_s91)
+			if missions:
+				missions.update_missions(0.016, char_pos, facing_dir, [])
+			cam_look_pos = pad_pos91 + Vector3(0.0, 1.1, 0.0)
+			var h_f91 := cos(cam_pitch) * cam_dist_smooth
+			var v_f91 := sin(cam_pitch) * cam_dist_smooth
+			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f91, v_f91, cos(cam_yaw) * h_f91)
+			cam.look_at(cam_look_pos, Vector3.UP)
+		for _w91 in 4:
+			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom
@@ -4593,6 +4635,8 @@ func _update_updraft_pads(dt: float, check_trigger: bool = true) -> bool:
 					vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.4, 0.0), lbl, Color(0.35, 0.95, 1.0), 1.05)
 				if sfx:
 					sfx.play("jump", 0.06, -5.0, 1.35)
+				if missions:
+					missions.clear_waypoint_if_near(p, 2.5)
 				triggered = true
 	return triggered
 

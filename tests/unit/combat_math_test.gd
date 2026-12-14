@@ -2669,6 +2669,23 @@ func _test_unit(m: Node) -> void:
 	m.missions.clear_waypoint()
 	m._sync_updraft_minimap()
 
+	# Sprint 91: Auto-Clear Updraft Waypoint on Launch (near <= 2.5m clears + EN/VI toast; far > 2.5m stays)
+	m.missions.set_language("en")
+	m.missions.ping_waypoint_at(test_up_near)
+	if not Helpers.check(self, m.missions.has_waypoint, "Sprint 91 pre-launch waypoint must be active"): return
+	if not Helpers.check(self, m.missions.clear_waypoint_if_near(test_up_near, 2.5), "Sprint 91 near updraft waypoint must clear"): return
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_pos == Vector3.ZERO, "Sprint 91 waypoint state must reset after clear"): return
+	if not Helpers.check(self, m.missions.toast_label.text == "Reached Updraft!", "Sprint 91 EN auto-clear toast mismatch"): return
+	m.missions.set_language("vi")
+	m.missions.ping_waypoint_at(test_up_near + Vector3(1.5, 0.0, 0.0))
+	if not Helpers.check(self, m.missions.clear_waypoint_if_near(test_up_near, 2.5), "Sprint 91 <=2.5m updraft waypoint must clear in VI"): return
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.toast_label.text == "Đã tới Luồng Phong Độn!", "Sprint 91 VI auto-clear toast mismatch"): return
+	var far_wp91: Vector3 = test_up_near + Vector3(8.0, 0.0, 0.0)
+	var placed_far91: Vector3 = m.missions.ping_waypoint_at(far_wp91)
+	if not Helpers.check(self, not m.missions.clear_waypoint_if_near(test_up_near, 2.5), "Sprint 91 >2.5m waypoint must NOT clear"): return
+	if not Helpers.check(self, m.missions.has_waypoint and m.missions.waypoint_pos == placed_far91, "Sprint 91 >2.5m waypoint_pos must be preserved"): return
+	m.missions.clear_waypoint()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
