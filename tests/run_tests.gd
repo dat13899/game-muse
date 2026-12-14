@@ -2457,5 +2457,51 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and not m.photo_dof and not attr50.dof_blur_far_enabled, "E2E Sprint 50 KEY_F5 must restore HUD and disable photo_dof"): return
 
+	# 46. Sprint 51: Photo Mode Color Filter Presets [K] E2E
+	var env51: Environment = m.world_env.environment
+	if not Helpers.check(self, env51 != null, "E2E Sprint 51 world_env.environment must exist"): return
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_K, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "E2E Sprint 51 KEY_K while HUD visible must keep photo_filter_idx 0"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	for exp_e2e in [
+		{"id": "vivid", "enabled": true, "tag": "· Vivid"},
+		{"id": "drama", "enabled": true, "tag": "· Drama"},
+		{"id": "noir", "enabled": true, "tag": "· Noir"},
+		{"id": "normal", "enabled": false, "tag": ""},
+	]:
+		send_key_state.call(KEY_K, true)
+		await process_frame
+		var fid: String = str(exp_e2e["id"])
+		if not Helpers.check(self, m.get_photo_filter_name() == fid and env51.adjustment_enabled == bool(exp_e2e["enabled"]), "E2E Sprint 51 KEY_K must cycle to %s" % fid): return
+		if fid == "noir":
+			if not Helpers.check(self, env51.adjustment_saturation <= 0.15, "E2E Sprint 51 noir saturation must be <= 0.15"): return
+		var ftag: String = str(exp_e2e["tag"])
+		if ftag != "":
+			if not Helpers.check(self, ftag in m.missions.photo_overlay.lens_text, "E2E Sprint 51 lens_text must include %s" % ftag): return
+		else:
+			if not Helpers.check(self, not ("· Normal" in m.missions.photo_overlay.lens_text), "E2E Sprint 51 normal must omit filter tag"): return
+	send_key_state.call(KEY_K, true)
+	await process_frame
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled and not ("· Vivid" in m.missions.photo_overlay.lens_text), "E2E Sprint 51 KEY_C in Photo Mode must reset filter to normal"): return
+	send_key_state.call(KEY_K, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_filter_idx == 0 and not env51.adjustment_enabled, "E2E Sprint 51 KEY_H restoring HUD must reset filter to normal"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_K, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_filter_idx == 0 and not env51.adjustment_enabled, "E2E Sprint 51 KEY_F5 must restore HUD and reset filter to normal"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

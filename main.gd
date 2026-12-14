@@ -127,10 +127,17 @@ const CAM_DEFAULT_FOV := 42.0
 const PHOTO_FOV_MIN := 35.0
 const PHOTO_FOV_MAX := 85.0
 const PHOTO_FOV_SPEED := 32.0
+const PHOTO_FILTERS: Array[Dictionary] = [
+	{"id": "normal", "enabled": false, "sat": 1.0, "con": 1.0, "bri": 1.0},
+	{"id": "vivid", "enabled": true, "sat": 1.32, "con": 1.10, "bri": 1.04},
+	{"id": "drama", "enabled": true, "sat": 0.78, "con": 1.24, "bri": 0.96},
+	{"id": "noir", "enabled": true, "sat": 0.08, "con": 1.28, "bri": 1.0},
+]
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
 var sun: DirectionalLight3D
+var world_env: WorldEnvironment
 var cam_mode := 0
 var cam_zoom := 1.0
 var cam_yaw := 0.0
@@ -152,6 +159,7 @@ var hud_visible: bool = true
 var photo_frozen: bool = false
 var photo_grid: bool = false
 var photo_dof: bool = false
+var photo_filter_idx: int = 0
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -246,6 +254,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_filter(0)
 		set_photo_dof(false)
 		set_photo_grid(false)
 		set_photo_frozen(false, false)
@@ -293,7 +302,31 @@ func _sync_photo_lens() -> void:
 	if not missions:
 		return
 	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof)
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name())
+
+func get_photo_filter_name() -> String:
+	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
+
+func set_photo_filter(idx: int) -> void:
+	var n := PHOTO_FILTERS.size()
+	var next_idx := ((idx % n) + n) % n
+	if next_idx > 0 and hud_visible:
+		return
+	photo_filter_idx = next_idx
+	var p: Dictionary = PHOTO_FILTERS[photo_filter_idx]
+	if world_env and world_env.environment:
+		var env := world_env.environment
+		env.adjustment_enabled = bool(p["enabled"])
+		env.adjustment_saturation = float(p["sat"])
+		env.adjustment_contrast = float(p["con"])
+		env.adjustment_brightness = float(p["bri"])
+	if photo_grid:
+		_sync_photo_lens()
+
+func cycle_photo_filter() -> void:
+	if hud_visible:
+		return
+	set_photo_filter(photo_filter_idx + 1)
 
 func set_photo_frozen(frozen: bool, with_toast := true) -> void:
 	if frozen and hud_visible:
@@ -925,6 +958,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_filter(0)
 		set_photo_dof(false)
 		set_photo_grid(false)
 		set_photo_frozen(false, false)
@@ -1115,16 +1149,17 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color(0.74, 0.80, 0.88)
 	env.ambient_light_energy = 0.52
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.02
-	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = 1.06
+	env.adjustment_enabled = false
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.0
+	env.adjustment_saturation = 1.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.92, 0.94, 0.95)
 	env.fog_depth_begin = 1150.0
 	env.fog_depth_end = 2800.0
 	we.environment = env
+	world_env = we
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
@@ -1395,11 +1430,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_photo_grid(not photo_grid)
 		elif event.keycode == KEY_O and not hud_visible and not get_tree().paused:
 			set_photo_dof(not photo_dof)
+		elif event.keycode == KEY_K and not hud_visible and not get_tree().paused:
+			cycle_photo_filter()
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
+			set_photo_filter(0)
 			if photo_grid:
 				_sync_photo_lens()
 		elif event.keycode == KEY_F12:
@@ -3423,7 +3461,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3453,6 +3491,8 @@ func _capture() -> void:
 		set_hud_visible(false)
 		set_photo_frozen(true, false)
 		set_photo_dof(true)
+		if pose_env == "sprint51_photo_filter":
+			set_photo_filter(3)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

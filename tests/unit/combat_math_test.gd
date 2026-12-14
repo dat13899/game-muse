@@ -1717,6 +1717,36 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, not m.photo_dof and not attr50.dof_blur_far_enabled, "Sprint 50 set_hud_visible(true) must disable photo_dof"): return
 
+	# Sprint 51: Photo Mode Color Filter Presets [K]
+	if not Helpers.check(self, m.world_env != null and m.world_env.environment != null, "Sprint 51 world_env and environment must exist"): return
+	var env51: Environment = m.world_env.environment
+	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 photo_filter_idx must start at 0 with adjustment_enabled false"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[K] Filter" in m.rpg_hud.help_label.text, "Sprint 51 [F1] EN help must include [K] Filter"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[K] Màu" in m.rpg_hud.help_label.text, "Sprint 51 [F1] VI help must include [K] Màu"): return
+	m.cycle_photo_filter()
+	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 cycle_photo_filter must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	for exp_filter in [
+		{"id": "vivid", "enabled": true, "sat": 1.32, "tag": "· Vivid"},
+		{"id": "drama", "enabled": true, "sat": 0.78, "tag": "· Drama"},
+		{"id": "noir", "enabled": true, "sat": 0.08, "tag": "· Noir"},
+		{"id": "normal", "enabled": false, "sat": 1.0, "tag": ""},
+	]:
+		m.cycle_photo_filter()
+		var eid: String = str(exp_filter["id"])
+		if not Helpers.check(self, m.get_photo_filter_name() == eid and env51.adjustment_enabled == bool(exp_filter["enabled"]) and is_equal_approx(env51.adjustment_saturation, float(exp_filter["sat"])), "Sprint 51 filter %s mismatch" % eid): return
+		var etag: String = str(exp_filter["tag"])
+		if etag != "":
+			if not Helpers.check(self, etag in m.missions.photo_overlay.lens_text, "Sprint 51 lens_text must include %s" % etag): return
+		else:
+			if not Helpers.check(self, not ("· Normal" in m.missions.photo_overlay.lens_text), "Sprint 51 lens_text must omit Normal"): return
+	m.set_photo_filter(2)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 set_hud_visible(true) must reset photo_filter_idx to 0"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
