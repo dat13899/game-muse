@@ -7,6 +7,7 @@ var fx_items: Array = []   # { "node": Node3D, "mat": StandardMaterial3D, "life"
 var damage_numbers_enabled: bool = true
 var _mesh_pool: Array[MeshInstance3D] = []
 var _label_pool: Array[Label3D] = []
+var _burst_pool: Array[GPUParticles3D] = []
 var _slash_mesh: TorusMesh
 var _ring_mesh: TorusMesh
 var _base_fx_mat: StandardMaterial3D
@@ -28,6 +29,10 @@ func cleanup() -> void:
 		if is_instance_valid(lbl):
 			lbl.queue_free()
 	_label_pool.clear()
+	for b in _burst_pool:
+		if is_instance_valid(b):
+			b.queue_free()
+	_burst_pool.clear()
 	_slash_mesh = null
 	_ring_mesh = null
 	_base_fx_mat = null
@@ -76,6 +81,10 @@ func _recycle_node(n: Node3D, fx_type: String) -> void:
 	if fx_type == "text" and _label_pool.size() < MAX_POOL:
 		n.visible = false
 		_label_pool.append(n as Label3D)
+	elif fx_type == "burst" and _burst_pool.size() < MAX_POOL:
+		(n as GPUParticles3D).emitting = false
+		n.visible = false
+		_burst_pool.append(n as GPUParticles3D)
 	elif fx_type != "text" and _mesh_pool.size() < MAX_POOL:
 		n.visible = false
 		_mesh_pool.append(n as MeshInstance3D)
@@ -90,7 +99,7 @@ func spawn_slash(origin: Vector3, facing: Vector2, step_idx: int) -> void:
 	var mat := m.material_override as StandardMaterial3D
 	var col := Color(1.0, 0.72, 0.22, 0.85) if step_idx != 2 else Color(1.0, 0.38, 0.16, 0.92)
 	mat.albedo_color = col
-	mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 2.0
+	mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 3.0
 	var yaw := atan2(-facing.x, -facing.y)
 	m.position = origin + Vector3(facing.x * 0.65, 1.05, facing.y * 0.65)
 	var tilt := -0.35 if step_idx == 0 else (0.35 if step_idx == 1 else 0.0)
@@ -126,6 +135,51 @@ func spawn_hiraishin_flash(from_pos: Vector3, to_pos: Vector3) -> void:
 	spawn_shockwave(to_pos, Color(1.0, 0.88, 0.28), 3.2, 0.38)
 	spawn_shockwave(to_pos + Vector3(0.0, 0.85, 0.0), Color(1.0, 0.98, 0.70), 2.1, 0.26)
 	spawn_damage_num(to_pos + Vector3(0.0, 0.25, 0.0), "HIRAISHIN!", Color(1.0, 0.92, 0.36), 1.05)
+
+func spawn_burst(pos: Vector3, col: Color, count: int = 18, speed: float = 4.0, life: float = 0.45, size: float = 0.06, gravity: float = -6.0, dir: Vector3 = Vector3.UP, spread: float = 180.0) -> void:
+	if not get_parent():
+		return
+	var p: GPUParticles3D = null
+	while not _burst_pool.is_empty():
+		var pooled: GPUParticles3D = _burst_pool.pop_back()
+		if is_instance_valid(pooled):
+			p = pooled
+			break
+	if p == null:
+		p = GPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 0.92
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.process_material = ParticleProcessMaterial.new()
+		var sm := SphereMesh.new()
+		sm.radial_segments = 6; sm.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.emission_enabled = true
+		sm.material = mat
+		p.draw_pass_1 = sm
+		get_parent().add_child(p)
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.direction = dir
+	pm.spread = spread
+	pm.initial_velocity_min = speed * 0.45
+	pm.initial_velocity_max = speed
+	pm.gravity = Vector3(0.0, gravity, 0.0)
+	pm.scale_min = 0.6; pm.scale_max = 1.3
+	pm.color = col
+	var sm2 := p.draw_pass_1 as SphereMesh
+	sm2.radius = size; sm2.height = size * 1.7
+	var mat2 := sm2.material as StandardMaterial3D
+	mat2.albedo_color = col
+	mat2.emission = Color(col.r, col.g, col.b)
+	mat2.emission_energy_multiplier = 2.4
+	p.amount = count
+	p.lifetime = life
+	p.position = pos
+	p.visible = true
+	p.restart()
+	fx_items.append({"node": p, "mat": null, "life": life + 0.05, "max_life": life + 0.05, "type": "burst", "vel": Vector3.ZERO, "end_scale": 1.0, "spin": 0.0})
 
 func set_damage_numbers_enabled(on: bool) -> void:
 	damage_numbers_enabled = on

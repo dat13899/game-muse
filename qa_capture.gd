@@ -67,7 +67,15 @@ func capture() -> void:
 		m.pause_menu.show_screen("pause", m.format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	if pose_env in ["rasengan", "slide", "attack3"]:
+	if pose_env == "vfx96":
+		for _w in 14:
+			await get_tree().process_frame
+		m.lv = 3; m.ck = 130.0
+		m._do_chidori()
+		m.vfx.spawn_burst(m.char_pos + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.72, 0.22, 0.95), 30, 5.0, 0.6, 0.07)
+		for i in 2:
+			await get_tree().process_frame
+	elif pose_env in ["rasengan", "slide", "attack3"]:
 		for _w in 14:
 			await get_tree().process_frame
 		if pose_env == "rasengan":
@@ -91,7 +99,7 @@ func capture() -> void:
 			m.vfx.spawn_damage_num(m.char_pos, "PARRY! +15 CK", Color(1.0, 0.9, 0.3), 1.15)
 		if m.missions:
 			m.missions.show_toast("Chakra Orb: +12 HP / +20 CK", Color(0.38, 1.0, 0.75))
-		for i in 5:
+		for i in 2:
 			await get_tree().process_frame
 	elif pose_env == "sprint5_streak":
 		m.cam_zoom = 0.62
@@ -550,7 +558,7 @@ func capture() -> void:
 				var pn: MeshInstance3D = pr["node"]
 				var pd: Vector2 = pr["dir"]
 				pn.position += Vector3(pd.x, 0.0, pd.y) * 1.1
-		for i in 5:
+		for i in 2:
 			await get_tree().process_frame
 	elif pose_env == "sprint65_kunai_telegraph":
 		m.cam_zoom = 0.66

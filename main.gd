@@ -43,6 +43,7 @@ var parry_streak_t := 0.0
 var on_water := false
 
 var dash_timer := 0.0
+var _glide_fx_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -581,6 +582,7 @@ func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
 		sfx.play("hit", 0.08, -5.0)
 	if vfx:
 		var col := Color(1.0, 0.42, 0.16) if heavy else Color(1.0, 0.92, 0.38)
+		vfx.spawn_burst(pos + Vector3(0.0, 1.0, 0.0), col, 26 if heavy else 14, 5.5 if heavy else 4.0, 0.4, 0.055)
 		vfx.spawn_damage_num(pos, "%d%s" % [int(roundf(dmg)), "!" if heavy else ""], col, 1.25 if heavy else 1.0)
 	if combo_hits >= 10 and combo_hits % 10 == 0:
 		ck = minf(max_ck, ck + 8.0)
@@ -1074,6 +1076,7 @@ func _do_dash() -> void:
 			vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.45, 0.0), wlbl, Color(0.14, 1.0, 1.0), 1.12)
 	else:
 		updraft_wind_dash_active = false
+	if vfx: vfx.spawn_burst(char_pos + Vector3(0.0, 0.55, 0.0), Color(0.35, 0.95, 1.0, 0.85) if updraft_wind_dash_active else Color(0.92, 0.97, 1.0, 0.8), 20, 3.2, 0.38, 0.07, 0.5, Vector3(-dash_dir.x, 0.25, -dash_dir.y), 42.0)
 	if hero: hero.trigger_dash()
 	if sfx: sfx.play("dash", 0.06, -7.0)
 	for cl in clones: cl["node"].trigger_dash()
@@ -1135,6 +1138,7 @@ func _do_rasengan() -> void:
 	if hero:
 		hero.set_rasengan_visible(true)
 		hero.trigger_action("Rasengan_Charge")
+	if vfx: vfx.spawn_burst(char_pos + Vector3(facing_dir.x * 0.55, 1.05, facing_dir.y * 0.55), Color(0.35, 0.80, 1.0, 0.95), 30, 2.6, 0.5, 0.06, 2.5)
 	if sfx: sfx.play("rasengan_charge", 0.03, -6.0)
 
 func _do_kunai() -> void:
@@ -1192,6 +1196,8 @@ func _do_chidori() -> void:
 	var impact := char_pos + Vector3(facing_dir.x, 0.0, facing_dir.y) * 0.8
 	if vfx:
 		vfx.spawn_shockwave(impact, Color(0.50, 0.94, 1.0), 3.8, 0.40)
+		vfx.spawn_burst(impact + Vector3(0.0, 0.9, 0.0), Color(0.55, 0.95, 1.0, 0.95), 36, 6.5, 0.42, 0.05, -2.0)
+		vfx.spawn_burst(char_pos + Vector3(0.0, 0.7, 0.0), Color(0.75, 0.97, 1.0, 0.85), 18, 3.0, 0.35, 0.05, 0.0, Vector3(-facing_dir.x, 0.2, -facing_dir.y), 35.0)
 	if sfx:
 		sfx.play("rasengan_burst", 0.16, -4.0)
 	if enemies:
@@ -1653,6 +1659,10 @@ func _update_player(dt: float) -> void:
 
 	if updraft_glide_t > 0.0:
 		updraft_glide_t = maxf(0.0, updraft_glide_t - dt)
+		_glide_fx_t -= dt
+		if not is_grounded and _glide_fx_t <= 0.0 and vfx:
+			_glide_fx_t = 0.14
+			vfx.spawn_burst(char_pos + Vector3(0.0, 0.45, 0.0), Color(0.45, 0.96, 1.0, 0.8), 8, 2.2, 0.4, 0.06, -1.0, Vector3(-facing_dir.x, -0.35, -facing_dir.y), 30.0)
 	if dash_cd > 0.0:
 		dash_cd = maxf(0.0, dash_cd - dt)
 	if dash_timer > 0.0:
@@ -1735,6 +1745,7 @@ func _update_player(dt: float) -> void:
 				char_pos.y = floor_y
 				if prev_vy < -6.0 and hero:
 					hero.trigger_action("Land")
+					if vfx: vfx.spawn_burst(char_pos + Vector3(0.0, 0.12, 0.0), Color(0.90, 0.86, 0.76, 0.7), 24, 3.4, 0.5, 0.09, 0.8, Vector3.UP, 75.0)
 					action_lock = 0.16
 				char_vy = 0.0
 				is_grounded = true
@@ -2063,6 +2074,7 @@ func _spawn_clones() -> void:
 		cl.trigger_action("KageBunshin")
 		if vfx:
 			vfx.spawn_shockwave(cl.position, Color(1.0, 0.96, 0.80), 1.5, 0.25)
+			vfx.spawn_burst(cl.position + Vector3(0.0, 0.8, 0.0), Color(0.94, 0.95, 0.98, 0.75), 22, 2.8, 0.55, 0.13, 1.2)
 		clones.append({"node": cl, "lat": lat, "life": 14.0, "atk_cd": 0.4, "atk_step": 0})
 
 func _update_clones(dt: float) -> void:

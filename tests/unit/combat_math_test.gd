@@ -1518,6 +1518,12 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.show_dmg_nums and m.vfx.damage_numbers_enabled, "Sprint 41 dmg_btn should re-enable vfx.damage_numbers_enabled"): return
 	m.vfx.spawn_damage_num(Vector3.ZERO, "42", Color.WHITE)
 	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s41 + 1, "Sprint 41 show_dmg_nums=true must spawn damage number"): return
+	# Sprint 96: particle burst spawns and recycles
+	var fx_before_s96: int = m.vfx.fx_items.size()
+	m.vfx.spawn_burst(Vector3.ZERO, Color.CYAN, 12, 3.0, 0.2, 0.05)
+	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s96 + 1 and str(m.vfx.fx_items.back()["type"]) == "burst", "Sprint 96 spawn_burst must add burst fx"): return
+	m.vfx._process(0.3)
+	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s96, "Sprint 96 burst must recycle after life"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false
@@ -2714,7 +2720,7 @@ func _test_unit(m: Node) -> void:
 	# Second dash in same jump must NOT re-trigger boost
 	m.dash_timer = 0.0; m.dash_cd = 0.0; m.vfx.fx_items.clear()
 	m._do_dash()
-	if not Helpers.check(self, not m.updraft_wind_dash_active and m.vfx.fx_items.is_empty(), "Sprint 92 second air-dash in same jump must not re-boost"): return
+	if not Helpers.check(self, not m.updraft_wind_dash_active and not m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text"), "Sprint 92 second air-dash in same jump must not re-boost"): return
 	# Landing resets updraft_glide_t to 0.0
 	m.char_pos = Vector3(p92.x, m.city.get_floor_height(p92.x, p92.z, p92.y) + 0.01, p92.z)
 	m.char_vy = -1.0
