@@ -135,6 +135,7 @@ const PHOTO_FILTERS: Array[Dictionary] = [
 ]
 const PHOTO_EV_MAX := 2
 const PHOTO_EV_STEP := 0.25
+const PHOTO_LETTERBOXES: Array[String] = ["off", "2.39:1", "1:1"]
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -163,6 +164,7 @@ var photo_grid: bool = false
 var photo_dof: bool = false
 var photo_filter_idx: int = 0
 var photo_ev_stops: int = 0
+var photo_letterbox_idx: int = 0
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -257,6 +259,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_letterbox(0)
 		set_photo_ev(0)
 		set_photo_filter(0)
 		set_photo_dof(false)
@@ -306,7 +309,26 @@ func _sync_photo_lens() -> void:
 	if not missions:
 		return
 	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops)
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops, get_photo_letterbox_name())
+
+func get_photo_letterbox_name() -> String:
+	return PHOTO_LETTERBOXES[photo_letterbox_idx]
+
+func set_photo_letterbox(idx: int) -> void:
+	var n := PHOTO_LETTERBOXES.size()
+	var next_idx := ((idx % n) + n) % n
+	if next_idx > 0 and hud_visible:
+		return
+	photo_letterbox_idx = next_idx
+	if missions:
+		missions.set_letterbox_mode(get_photo_letterbox_name())
+	if photo_grid:
+		_sync_photo_lens()
+
+func cycle_photo_letterbox() -> void:
+	if hud_visible:
+		return
+	set_photo_letterbox(photo_letterbox_idx + 1)
 
 func get_photo_filter_name() -> String:
 	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
@@ -975,6 +997,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_letterbox(0)
 		set_photo_ev(0)
 		set_photo_filter(0)
 		set_photo_dof(false)
@@ -1454,11 +1477,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_photo_ev(photo_ev_stops - 1)
 		elif event.keycode == KEY_EQUAL and not hud_visible and not get_tree().paused:
 			set_photo_ev(photo_ev_stops + 1)
+		elif event.keycode == KEY_L and not hud_visible and not get_tree().paused:
+			cycle_photo_letterbox()
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
+			set_photo_letterbox(0)
 			set_photo_ev(0)
 			set_photo_filter(0)
 			if photo_grid:
@@ -3484,7 +3510,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3519,6 +3545,9 @@ func _capture() -> void:
 		elif pose_env == "sprint52_photo_ev":
 			set_photo_filter(1)
 			set_photo_ev(2)
+		elif pose_env == "sprint53_photo_letterbox":
+			set_photo_filter(1)
+			set_photo_letterbox(1)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

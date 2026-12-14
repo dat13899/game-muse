@@ -1771,6 +1771,33 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 set_hud_visible(true) must reset photo_ev_stops to 0"): return
 
+	# Sprint 53: Photo Mode Cinema Letterbox [L]
+	var lb_off: Array[Rect2] = m.missions.compute_letterbox_bars(Vector2(1280, 720), "off")
+	if not Helpers.check(self, lb_off.is_empty(), "Sprint 53 compute_letterbox_bars off must be empty"): return
+	var lb_cine: Array[Rect2] = m.missions.compute_letterbox_bars(Vector2(1280, 720), "2.39:1")
+	var exp_cine_h := (720.0 - 1280.0 / 2.39) * 0.5
+	if not Helpers.check(self, lb_cine.size() == 2 and is_equal_approx(lb_cine[0].size.y, exp_cine_h) and is_equal_approx(lb_cine[1].position.y, 720.0 - exp_cine_h), "Sprint 53 2.39:1 bars geometry mismatch"): return
+	var lb_sq: Array[Rect2] = m.missions.compute_letterbox_bars(Vector2(1280, 720), "1:1")
+	if not Helpers.check(self, lb_sq.size() == 2 and is_equal_approx(lb_sq[0].size.x, 280.0) and is_equal_approx(lb_sq[1].position.x, 1000.0), "Sprint 53 1:1 bars geometry mismatch"): return
+	if not Helpers.check(self, m.photo_letterbox_idx == 0 and m.missions.letterbox_overlay != null and not m.missions.letterbox_overlay.visible, "Sprint 53 letterbox must start off and hidden"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[L] Bars" in m.rpg_hud.help_label.text, "Sprint 53 [F1] EN help must include [L] Bars"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[L] Khung" in m.rpg_hud.help_label.text, "Sprint 53 [F1] VI help must include [L] Khung"): return
+	m.cycle_photo_letterbox()
+	if not Helpers.check(self, m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "Sprint 53 cycle_photo_letterbox must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.cycle_photo_letterbox()
+	if not Helpers.check(self, m.get_photo_letterbox_name() == "2.39:1" and m.missions.letterbox_overlay.visible and "· 2.39:1" in m.missions.photo_overlay.lens_text, "Sprint 53 2.39:1 must show letterbox and append lens tag"): return
+	m.cycle_photo_letterbox()
+	if not Helpers.check(self, m.get_photo_letterbox_name() == "1:1" and m.missions.letterbox_overlay.visible and "· 1:1" in m.missions.photo_overlay.lens_text, "Sprint 53 1:1 must show letterbox and append lens tag"): return
+	m.cycle_photo_letterbox()
+	if not Helpers.check(self, m.get_photo_letterbox_name() == "off" and not m.missions.letterbox_overlay.visible and not ("2.39:1" in m.missions.photo_overlay.lens_text) and not ("1:1" in m.missions.photo_overlay.lens_text), "Sprint 53 third cycle must return to off"): return
+	m.set_photo_letterbox(1)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "Sprint 53 set_hud_visible(true) must reset letterbox to off"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

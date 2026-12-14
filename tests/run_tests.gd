@@ -2541,5 +2541,45 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.photo_ev_stops == 0 and not env51.adjustment_enabled, "E2E Sprint 52 KEY_F5 must restore HUD and reset EV to 0"): return
 
+	# 48. Sprint 53: Photo Mode Cinema Letterbox [L] E2E
+	m.set_hud_visible(true)
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "E2E Sprint 53 KEY_L while HUD visible must keep letterbox off"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_T, true)
+	await process_frame
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	if not Helpers.check(self, m.get_photo_letterbox_name() == "2.39:1" and m.missions.letterbox_overlay.visible and "· 2.39:1" in m.missions.photo_overlay.lens_text, "E2E Sprint 53 KEY_L #1 must enable 2.39:1 letterbox"): return
+	var s53_shot := "user://screenshots/test_s53_letterbox.png"
+	m.take_user_screenshot(s53_shot)
+	if not Helpers.check(self, m.missions.letterbox_overlay.visible and m.missions.photo_overlay.visible, "E2E Sprint 53 letterbox_overlay must stay visible with take_user_screenshot"): return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(s53_shot))
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	if not Helpers.check(self, m.get_photo_letterbox_name() == "1:1" and m.missions.letterbox_overlay.visible and "· 1:1" in m.missions.photo_overlay.lens_text, "E2E Sprint 53 KEY_L #2 must switch to 1:1 letterbox"): return
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	if not Helpers.check(self, m.get_photo_letterbox_name() == "off" and not m.missions.letterbox_overlay.visible, "E2E Sprint 53 KEY_L #3 must turn letterbox off"): return
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "E2E Sprint 53 KEY_C in Photo Mode must reset letterbox to off"): return
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "E2E Sprint 53 KEY_H restoring HUD must reset letterbox to off"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_L, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_letterbox_idx == 0 and not m.missions.letterbox_overlay.visible, "E2E Sprint 53 KEY_F5 must restore HUD and reset letterbox to off"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

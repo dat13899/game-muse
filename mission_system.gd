@@ -35,6 +35,7 @@ var toast_label: Label
 var toast_timer := 0.0
 var shutter_flash: ColorRect = null
 var _shutter_flash_t := 0.0
+var letterbox_overlay: LetterboxOverlay = null
 var photo_overlay: PhotoOverlay = null
 var tracker_cd := 0.0
 var loc_menu: Node = null
@@ -1036,6 +1037,12 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	toast_label.visible = false
 	hud.add_child(toast_label)
 
+	letterbox_overlay = LetterboxOverlay.new()
+	letterbox_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	letterbox_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	letterbox_overlay.visible = false
+	hud.add_child(letterbox_overlay)
+
 	photo_overlay = PhotoOverlay.new()
 	photo_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	photo_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1109,7 +1116,23 @@ func set_photo_grid_visible(on: bool) -> void:
 		if on:
 			photo_overlay.queue_redraw()
 
-func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0) -> void:
+static func compute_letterbox_bars(view_size: Vector2, mode: String) -> Array[Rect2]:
+	return LetterboxOverlay.compute_bars(view_size, mode)
+
+func set_letterbox_mode(mode: String) -> void:
+	var lb := mode if (mode == "2.39:1" or mode == "1:1") else "off"
+	if is_instance_valid(letterbox_overlay):
+		letterbox_overlay.mode = lb
+		letterbox_overlay.visible = (lb != "off")
+		if letterbox_overlay.visible:
+			letterbox_overlay.queue_redraw()
+	if is_instance_valid(photo_overlay):
+		if photo_overlay.letterbox_mode != lb:
+			photo_overlay.letterbox_mode = lb
+			if photo_overlay.visible:
+				photo_overlay.queue_redraw()
+
+func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0, letterbox_mode: String = "off") -> void:
 	if not is_instance_valid(photo_overlay):
 		return
 	var roll_i := int(roundf(roll_deg))
@@ -1124,8 +1147,12 @@ func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: b
 	if ev_stops != 0:
 		var ev_abs := absf(float(ev_stops) * 0.25)
 		txt += " · %s%s EV" % ["+" if ev_stops > 0 else "-", String.num(ev_abs, 2)]
-	if photo_overlay.lens_text != txt:
+	var lb := letterbox_mode if (letterbox_mode == "2.39:1" or letterbox_mode == "1:1") else "off"
+	if lb != "off":
+		txt += " · " + lb
+	if photo_overlay.lens_text != txt or photo_overlay.letterbox_mode != lb:
 		photo_overlay.lens_text = txt
+		photo_overlay.letterbox_mode = lb
 		if photo_overlay.visible:
 			photo_overlay.queue_redraw()
 
@@ -1748,6 +1775,7 @@ func _exit_tree() -> void:
 	_card_style = null
 	shutter_flash = null
 	_shutter_flash_t = 0.0
+	letterbox_overlay = null
 	photo_overlay = null
 	card_hovered = false
 	legend_hovered = false
@@ -1946,8 +1974,36 @@ func _refresh_tracker() -> void:
 				lg_txt += "\n[color=#5ee6ff]%s[/color]" % near_hint
 		minimap_legend.text = lg_txt
 
+class LetterboxOverlay extends Control:
+	var mode: String = "off"
+
+	static func compute_bars(view_size: Vector2, p_mode: String) -> Array[Rect2]:
+		var bars: Array[Rect2] = []
+		if view_size.x <= 1.0 or view_size.y <= 1.0:
+			return bars
+		if p_mode == "2.39:1":
+			var target_h := view_size.x / 2.39
+			if target_h >= view_size.y - 1.0:
+				return bars
+			var bar_h := (view_size.y - target_h) * 0.5
+			bars.append(Rect2(0.0, 0.0, view_size.x, bar_h))
+			bars.append(Rect2(0.0, view_size.y - bar_h, view_size.x, bar_h))
+		elif p_mode == "1:1":
+			var target_w := minf(view_size.x, view_size.y)
+			if target_w >= view_size.x - 1.0:
+				return bars
+			var bar_w := (view_size.x - target_w) * 0.5
+			bars.append(Rect2(0.0, 0.0, bar_w, view_size.y))
+			bars.append(Rect2(view_size.x - bar_w, 0.0, bar_w, view_size.y))
+		return bars
+
+	func _draw() -> void:
+		for r in compute_bars(size, mode):
+			draw_rect(r, Color(0.02, 0.02, 0.03, 1.0), true)
+
 class PhotoOverlay extends Control:
 	var lens_text: String = ""
+	var letterbox_mode: String = "off"
 
 	func _draw() -> void:
 		var s := size
@@ -1969,6 +2025,11 @@ class PhotoOverlay extends Control:
 		var rx := 18.0
 		var pill_h := 26.0
 		var ry := s.y - 18.0 - pill_h
+		var bars: Array[Rect2] = LetterboxOverlay.compute_bars(s, letterbox_mode)
+		if letterbox_mode == "2.39:1" and bars.size() == 2:
+			ry = maxf(18.0, s.y - bars[1].size.y - 14.0 - pill_h)
+		elif letterbox_mode == "1:1" and bars.size() == 2:
+			rx = bars[0].size.x + 18.0
 		var rect := Rect2(rx, ry, ts.x + 24.0, pill_h)
 		draw_rect(rect, Color(0.05, 0.07, 0.11, 0.72), true)
 		draw_rect(rect, Color(0.75, 0.90, 1.0, 0.36), false, 1.0)
