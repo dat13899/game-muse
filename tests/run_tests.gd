@@ -3817,6 +3817,13 @@ func _run_suite(m: Node) -> void:
 	m.is_grounded = false
 	m._process(0.05)
 	if not Helpers.check_near(self, m.char_vy, -2.0 - 21.0 * 0.72 * 0.05, 0.02, "E2E Sprint 92 falling gravity must be 0.72x"): return
+	# Sprint 93 E2E: glide HUD badge + dash slot cyan tint (EN/VI)
+	var dash_sb93 := (m.rpg_hud.skill_slots["dash"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	if not Helpers.check(self, m.rpg_hud.glide_badge.visible and m.rpg_hud.glide_label.text.begins_with("WIND GLIDE ("), "E2E Sprint 93 glide_badge must show EN WIND GLIDE timer"): return
+	if not Helpers.check(self, dash_sb93.bg_color.is_equal_approx(m.rpg_hud.SLOT_SURGE_BG), "E2E Sprint 93 dash slot must tint cyan while wind_dash_ready"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.rpg_hud.glide_label.text.begins_with("LƯỚT GIÓ ("), "E2E Sprint 93 glide_badge must localize to LƯỚT GIÓ"): return
+	m.pause_menu.set_language("en")
 	m.vfx.fx_items.clear()
 	m.facing_dir = Vector2(1.0, 0.0)
 	send_key_state.call(KEY_SHIFT, true)
@@ -3827,19 +3834,23 @@ func _run_suite(m: Node) -> void:
 	var p92_before := Vector2(m.char_pos.x, m.char_pos.z)
 	m._process(0.05)
 	if not Helpers.check_near(self, Vector2(m.char_pos.x, m.char_pos.z).distance_to(p92_before), 19.5 * 1.25 * 0.05, 0.06, "E2E Sprint 92 air-dash must move at 1.25x speed"): return
+	if not Helpers.check(self, dash_sb93.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "E2E Sprint 93 dash slot cyan tint must clear after air-dash used"): return
 	m.char_pos = Vector3(p92_e2e.x, m.city.get_floor_height(p92_e2e.x, p92_e2e.z, p92_e2e.y) + 0.01, p92_e2e.z)
 	m.char_vy = -1.0
 	m._process(0.05)
 	if not Helpers.check(self, is_equal_approx(m.updraft_glide_t, 0.0) and not m.updraft_wind_dash_used and m.is_grounded, "E2E Sprint 92 landing must reset updraft_glide_t"): return
+	if not Helpers.check(self, not m.rpg_hud.glide_badge.visible and dash_sb93.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "E2E Sprint 93 landing must hide glide_badge and reset dash slot"): return
 	# Re-launch then KEY_F5 reset cleanup
 	pad92_e2e["cd"] = 0.0
 	m.char_pos = p92_e2e
 	m._update_updraft_pads(0.016, true)
+	m._process(0.016)
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	send_key_state.call(KEY_F5, false)
 	await process_frame
 	if not Helpers.check(self, is_equal_approx(m.updraft_glide_t, 0.0) and not m.updraft_wind_dash_active and not m.updraft_wind_dash_used, "E2E Sprint 92 KEY_F5 must clear updraft_glide_t"): return
+	if not Helpers.check(self, not m.rpg_hud.glide_badge.visible and dash_sb93.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "E2E Sprint 93 KEY_F5 must clear glide_badge and dash cyan tint"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

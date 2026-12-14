@@ -22,6 +22,8 @@ var parry_badge: PanelContainer
 var parry_label: Label
 var ramen_badge: PanelContainer
 var ramen_label: Label
+var glide_badge: PanelContainer
+var glide_label: Label
 var loc_menu: Node = null
 var visible: bool = true
 var fps_visible: bool = true
@@ -43,6 +45,7 @@ var _last_stats: Array = []
 var _ck_flash_t: float = 0.0
 var _ck_flash_dur: float = 0.4
 var _shaved_slots: Array = []
+var _wind_dash_cue: bool = false
 
 func setup(hud: CanvasLayer, place_init: String) -> void:
 	_place_init = place_init
@@ -123,6 +126,10 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	var r_pill := _make_pill_badge(Color(0.30, 0.14, 0.03, 0.94), Color(1.0, 0.60, 0.18, 0.94), Color(1.0, 0.84, 0.32))
 	ramen_badge = r_pill["panel"]; ramen_label = r_pill["lbl"]
 	badge_row.add_child(ramen_badge)
+
+	var g_pill := _make_pill_badge(Color(0.06, 0.24, 0.34, 0.94), Color(0.28, 0.92, 1.0, 0.94), Color(0.56, 0.98, 1.0))
+	glide_badge = g_pill["panel"]; glide_label = g_pill["lbl"]
+	badge_row.add_child(glide_badge)
 
 	var hp_row := _make_stat_bar("HP", Color(0.92, 0.26, 0.28), Color(0.24, 0.08, 0.10))
 	hp_bar = hp_row["bar"]; hp_label = hp_row["lbl"]
@@ -216,8 +223,8 @@ func toggle_help() -> void:
 	if help_panel:
 		help_panel.visible = help_visible
 
-func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0, combo_ratio: float = 1.0, combo_sec_left: float = 0.0) -> void:
-	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_ratio, combo_sec_left]
+func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0, combo_ratio: float = 1.0, combo_sec_left: float = 0.0, updraft_glide_t: float = 0.0, wind_dash_ready: bool = false) -> void:
+	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_ratio, combo_sec_left, updraft_glide_t, wind_dash_ready]
 	var en := lang_code == "en"
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
@@ -249,8 +256,12 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			var r_fb := "Ramen Stamina · %.1fs" if en else "Thể lực Ramen · %.1fs"
 			var r_fmt: String = loc_menu.tr_loc("HUD_RAMEN_BUFF", r_fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else r_fb
 			ramen_label.text = r_fmt % maxf(0.0, ramen_buff_t)
+	if glide_badge and glide_label:
+		glide_badge.visible = updraft_glide_t > 0.0
+		if glide_badge.visible:
+			glide_label.text = ("WIND GLIDE (%.1fs)" if en else "LƯỚT GIÓ (%.1fs)") % maxf(0.0, updraft_glide_t)
 	if badge_row:
-		badge_row.visible = (parry_badge != null and parry_badge.visible) or (ramen_badge != null and ramen_badge.visible)
+		badge_row.visible = (parry_badge != null and parry_badge.visible) or (ramen_badge != null and ramen_badge.visible) or (glide_badge != null and glide_badge.visible)
 	if boss_panel:
 		if boss_info.is_empty() or not visible:
 			boss_panel.visible = false
@@ -354,6 +365,8 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		else:
 			cd_lbl.text = ("%dCK" % cost) if cost > 0 else ("Ready" if en else "Sẵn")
 			pan.modulate = Color(1, 1, 1, 1)
+	_wind_dash_cue = updraft_glide_t > 0.0 and wind_dash_ready
+	_sync_ck_flash()
 
 func flash_chakra_surge(dur: float = 0.4, shaved_keys: Array = []) -> void:
 	_ck_flash_dur = maxf(dur, 0.01)
@@ -379,7 +392,7 @@ func _sync_ck_flash() -> void:
 			continue
 		var sb := pan.get_theme_stylebox("panel") as StyleBoxFlat
 		if sb:
-			var sw := w if (k in _shaved_slots) else 0.0
+			var sw := w if (k in _shaved_slots) else (1.0 if (k == "dash" and _wind_dash_cue) else 0.0)
 			sb.bg_color = SLOT_BASE_BG.lerp(SLOT_SURGE_BG, sw)
 			sb.border_color = (sl["base_border"] as Color).lerp(CK_SURGE_COLOR, sw)
 
@@ -393,6 +406,7 @@ func _process(dt: float) -> void:
 func _exit_tree() -> void:
 	_ck_flash_t = 0.0
 	_shaved_slots.clear()
+	_wind_dash_cue = false
 	_last_stats.clear()
 
 func set_visible_all(vis: bool) -> void:

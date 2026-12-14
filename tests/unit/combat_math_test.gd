@@ -2723,6 +2723,19 @@ func _test_unit(m: Node) -> void:
 	m._reset_updraft_glide()
 	m.dash_timer = 0.0; m.dash_cd = 0.0; m.char_vy = 0.0; m.is_grounded = true; pad92["cd"] = 0.0
 
+	# Sprint 93: Wind Glide HUD Timer Pill & Dash Slot Cyan Cue
+	var dash_sb := (m.rpg_hud.skill_slots["dash"]["panel"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	m.rpg_hud.set_language("en")
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 0, 0, 0, "-", 0, 0.0, 0.0, 1.0, 0.0, 1.4, true)
+	if not Helpers.check(self, m.rpg_hud.glide_badge.visible and m.rpg_hud.glide_label.text == "WIND GLIDE (1.4s)", "Sprint 93 EN glide_badge must show WIND GLIDE (1.4s)"): return
+	if not Helpers.check(self, dash_sb.bg_color.is_equal_approx(m.rpg_hud.SLOT_SURGE_BG), "Sprint 93 dash slot must tint SLOT_SURGE_BG when wind_dash_ready == true"): return
+	m.rpg_hud.set_language("vi")
+	if not Helpers.check(self, m.rpg_hud.glide_label.text == "LƯỚT GIÓ (1.4s)", "Sprint 93 VI glide_badge must show LƯỚT GIÓ (1.4s)"): return
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 0, 0, 0, "-", 0, 0.0, 0.0, 1.0, 0.0, 1.1, false)
+	if not Helpers.check(self, m.rpg_hud.glide_badge.visible and dash_sb.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "Sprint 93 dash slot must return to SLOT_BASE_BG when wind_dash_ready == false"): return
+	m.rpg_hud.update_stats("Leaf", 0, 2.0, false, 100.0, 100.0, 100.0, 100.0, {}, 1, 0, 100, {}, 0, 0, 0, "-", 0, 0.0, 0.0, 1.0, 0.0, 0.0, false)
+	if not Helpers.check(self, not m.rpg_hud.glide_badge.visible and dash_sb.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "Sprint 93 glide_badge and dash cyan tint must clear when updraft_glide_t <= 0"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

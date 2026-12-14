@@ -1566,7 +1566,7 @@ func _do_dash() -> void:
 		if vfx:
 			vfx.spawn_shockwave(char_pos + Vector3(0.0, 0.7, 0.0), Color(0.25, 0.95, 1.0), 2.4, 0.35)
 			var wlbl := "WIND GLIDE!" if lang_code == "en" else "LƯỚT GIÓ!"
-			vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.45, 0.0), wlbl, Color(0.35, 0.95, 1.0), 1.0)
+			vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.45, 0.0), wlbl, Color(0.14, 1.0, 1.0), 1.12)
 	else:
 		updraft_wind_dash_active = false
 	if hero: hero.trigger_dash()
@@ -1957,7 +1957,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, not (pose_env in ["sprint88_wind_updraft", "sprint92_wind_glide"]), char_vy if pose_env in ["sprint88_wind_updraft", "sprint92_wind_glide"] else 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, not (pose_env in ["sprint88_wind_updraft", "sprint92_wind_glide", "sprint93_glide_hud"]), char_vy if pose_env in ["sprint88_wind_updraft", "sprint92_wind_glide", "sprint93_glide_hud"] else 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint72_3d_grace", "sprint73_grace_end_pulse", "sprint74_vuln_cue", "sprint75_p2_grace_pulse", "sprint76_p2_stance_regen", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2393,7 +2393,7 @@ func _update_hud() -> void:
 		var pos_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
 		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
 		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
-		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_decay_t / COMBO_DECAY_WINDOW, combo_decay_t)
+		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_decay_t / COMBO_DECAY_WINDOW, combo_decay_t, updraft_glide_t, not updraft_wind_dash_used)
 		if missions:
 			missions.set_low_hp_aid(hp < max_hp * 0.45 and ramen_cd <= 0.0)
 			if cam:
@@ -2948,7 +2948,7 @@ func _capture() -> void:
 			cam.look_at(cam_look_pos, Vector3.UP)
 		for _w91 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint92_wind_glide":
+	elif pose_env in ["sprint92_wind_glide", "sprint93_glide_hud"]:
 		if pause_menu and lang_env == "":
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -2970,7 +2970,7 @@ func _capture() -> void:
 					break
 			facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw))
 			char_pos = pad_pos92
-			updraft_glide_t = 1.6
+			updraft_glide_t = 1.6 if pose_env == "sprint92_wind_glide" else 1.3
 			updraft_wind_dash_active = false
 			updraft_wind_dash_used = false
 			hero.abort_action()
@@ -2978,11 +2978,12 @@ func _capture() -> void:
 			char_vy = -1.8
 			is_grounded = false
 			dash_cd = 0.0
-			_do_dash()
-			if vfx:
-				vfx._process(0.12)
+			if pose_env == "sprint92_wind_glide":
+				_do_dash()
+				if vfx:
+					vfx._process(0.12)
 			hero.position = char_pos
-			hero.update_hero(0.05, facing_dir, 0.85, false, char_vy, false, false, false)
+			hero.update_hero(0.05, facing_dir, 0.85 if pose_env == "sprint92_wind_glide" else 0.0, false, char_vy, false, false, false)
 			var sh_s92 := clampf(1.0 - maxf(0.0, char_pos.y - pad_pos92.y) * 0.20, 0.45, 1.0)
 			char_shadow.position = Vector3(char_pos.x + 0.12, pad_pos92.y + 0.02, char_pos.z + 0.10)
 			char_shadow.scale = Vector3(sh_s92, 1.0, sh_s92)
