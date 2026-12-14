@@ -167,3 +167,43 @@ python3 tools/prep_v10_textures.py
 ```
 Ảnh: `~/workspace/millbrook-hero-v10.png`,
 so sánh: `~/workspace/millbrook-hero-compare-v10.png`.
+
+## v11 — thảm cỏ chiều sâu + thác trắng churn
+- `tools/prep_v11_textures.py`: từ textures_v10 tạo `textures_v11/`; cỏ/ground
+  olive vàng loang nắng bóng mạnh + 9.000 nét sợi cỏ tileable; thác trắng
+  sáng vệt dọc đa lớp + sợi nước tối + foam churn nặng nửa dưới; vẽ sprite
+  cụm lá cỏ `tuft_blades.png`. Không asset ngoài.
+- `tools/build_v11_blender.py`: thác rộng hơn + lớp thác trong thứ hai,
+  emission nhẹ, foam/churn dày gấp ~2,5 lần ở chân 2 thác/mép lip/bờ hồ.
+  Xuất `models/hero11.glb` ~13,0MB. Bản v10 giữ ở `main_v10.gd.bak` +
+  `models/hero10.glb` + `textures_v10/`.
+- `main.gd`: nạp hero11; cỏ MultiMesh 15.000 cụm lá chéo (cross-quad),
+  tiền cảnh lớn hơn, màu loang nắng bóng theo patch noise, mọc theo cụm;
+  mist billboard mờ ở chân 2 thác.
+```bash
+python3 tools/prep_v11_textures.py
+~/workspace/tools/blender/blender-4.3.2-linux-x64/blender -b --python tools/build_v11_blender.py
+./run_screenshot.sh ~/workspace/millbrook-hero-v11.png
+```
+Ảnh: `~/workspace/millbrook-hero-v11.png`,
+so sánh: `~/workspace/millbrook-hero-compare-v11.png`.
+Chưa đẩy v11 lên GitHub (chờ Đạt duyệt).
+
+## v12 — cỏ mềm loang bóng + thác chảy shader
+- `tools/prep_v12_textures.py`: từ v11, cỏ nền sáng vàng nhạt loang nắng
+  ấm/bóng xanh dương, nét sợi mịn; thác trắng xanh xám vệt mờ, bọt hạt
+  mịn; sprite cụm cỏ sợi cong mỏng alpha taper. `textures_v12/`.
+- `tools/build_v12_blender.py`: như v11, mặt thác cong mịn hơn (22x18),
+  đĩa bọt nhỏ/mịn hơn. Xuất `models/hero12.glb` ~13,1MB.
+- `main.gd`: 17.000 cụm cỏ shader `grass_tuft.gdshader` (gốc olive ->
+  ngọn vàng nhạt, sway nhẹ), phân bố noise bất quy tắc, mép lip thưa;
+  bóng cây loang xanh trên cỏ; 4 lớp thác cong shader
+  `waterfall_flow.gdshader` (2 lớp vệt cuộn + hạt churn chân thác, alpha
+  mép mềm); mist mềm hơn. Bản v11 giữ ở `main_v11.gd.bak` + hero11.glb.
+```bash
+python3 tools/prep_v12_textures.py
+~/workspace/tools/blender/blender-4.3.2-linux-x64/blender -b --python tools/build_v12_blender.py
+./run_screenshot.sh ~/workspace/millbrook-hero-v12.png
+```
+Ảnh: `~/workspace/millbrook-hero-v12.png`,
+so sánh: `~/workspace/millbrook-hero-compare-v12.png`.
