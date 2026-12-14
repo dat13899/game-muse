@@ -3755,5 +3755,30 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not mc89_e2e.hover_active and m.missions.updraft_positions.size() == m._updraft_pads.size(), "E2E Sprint 89 KEY_F5 must clear minimap hover and keep updrafts synced"): return
 
+	# 93. Sprint 90: Updraft Minimap Quick-Waypoint Click Snap, EN/VI Toast, Legend & KEY_F5 Cleanup E2E
+	var up_pos90: Vector3 = m._updraft_pads[0]["pos"]
+	m.missions.set_minimap_zoom(210.0, false)
+	var up_proj90: Dictionary = mc89_e2e.world_to_minimap(Vector2(up_pos90.x, up_pos90.z))
+	var click90_e2e: Vector2 = (up_proj90["pos"] if bool(up_proj90["inside"]) else up_proj90["clamped"]) + Vector2(2.0, -1.5)
+	var rmb90 := InputEventMouseButton.new()
+	rmb90.button_index = MOUSE_BUTTON_RIGHT
+	rmb90.pressed = true
+	rmb90.position = click90_e2e
+	m.pause_menu.set_language("en")
+	mc89_e2e._gui_input(rmb90)
+	if not Helpers.check(self, m.missions.has_waypoint and Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(up_pos90.x, up_pos90.z)) < 0.05, "E2E Sprint 90 RMB near updraft must snap waypoint to pad"): return
+	if not Helpers.check(self, m.missions.toast_label.text == "Waypoint -> Updraft Pad", "E2E Sprint 90 EN updraft waypoint toast mismatch"): return
+	if not Helpers.check(self, "Updraft" in m.missions.minimap_legend.get_parsed_text(), "E2E Sprint 90 EN legend must contain Updraft"): return
+	m.missions.clear_waypoint()
+	m.pause_menu.set_language("vi")
+	mc89_e2e._gui_input(rmb90)
+	if not Helpers.check(self, m.missions.has_waypoint and m.missions.toast_label.text == "Định vị -> Luồng Phong Độn", "E2E Sprint 90 VI updraft waypoint toast mismatch"): return
+	if not Helpers.check(self, "Luồng gió" in m.missions.minimap_legend.get_parsed_text(), "E2E Sprint 90 VI legend must contain Luồng gió"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, not m.missions.has_waypoint and m.missions.waypoint_pos == Vector3.ZERO and not mc89_e2e.has_waypoint, "E2E Sprint 90 KEY_F5 must clear updraft waypoint"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

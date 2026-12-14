@@ -1589,8 +1589,8 @@ func clear_waypoint() -> void:
 func _tr_msg(key: String, fb: String) -> String:
 	return loc_menu.tr_loc(key, fb, lang_code) if (loc_menu and loc_menu.has_method("tr_loc")) else fb
 
-func ping_waypoint_at(wpos: Vector3) -> Vector3:
-	toggle_or_set_waypoint(wpos, false)
+func ping_waypoint_at(wpos: Vector3, custom_set_toast: String = "") -> Vector3:
+	toggle_or_set_waypoint(wpos, false, custom_set_toast)
 	return waypoint_pos
 
 func ping_nearest_objective() -> bool:
@@ -1700,10 +1700,14 @@ func _on_minimap_ping(local_pos: Vector2) -> void:
 		return
 	var mc := minimap_widget as MinimapCanvas
 	var snap := mc.get_hover_snap(local_pos)
-	var target_w: Vector3 = snap["world"] if bool(snap.get("snap_active", false)) else mc.minimap_to_world(local_pos)
-	ping_waypoint_at(target_w)
+	var snapped := bool(snap.get("snap_active", false))
+	var target_w: Vector3 = snap["world"] if snapped else mc.minimap_to_world(local_pos)
+	var set_toast := ""
+	if snapped and str(snap.get("kind", "")) == "updraft":
+		set_toast = _tr_msg("TOAST_WAYPOINT_UPDRAFT", "Waypoint -> Updraft Pad" if lang_code == "en" else "Định vị -> Luồng Phong Độn")
+	ping_waypoint_at(target_w, set_toast)
 
-func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> bool:
+func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false, custom_set_toast: String = "") -> bool:
 	var en := lang_code == "en"
 	var clr_fb := "Waypoint cleared" if en else "Đã xóa Điểm hẹn"
 	var set_fb := "Cyan Waypoint set" if en else "Đã đặt Điểm hẹn Cyan"
@@ -1726,7 +1730,8 @@ func toggle_or_set_waypoint(target_pos: Vector3, force_clear: bool = false) -> b
 		waypoint_changed.emit(false, Vector3.ZERO)
 		return false
 	set_waypoint(Vector3(px, target_pos.y, pz))
-	show_toast(_tr_msg("TOAST_WAYPOINT_SET", set_fb), Color(0.18, 0.96, 1.0))
+	var toast_txt := custom_set_toast if custom_set_toast != "" else _tr_msg("TOAST_WAYPOINT_SET", set_fb)
+	show_toast(toast_txt, Color(0.18, 0.96, 1.0))
 	waypoint_changed.emit(true, waypoint_pos)
 	return true
 
@@ -2020,7 +2025,7 @@ func _refresh_tracker() -> void:
 		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["[lb]R[rb] Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]
 	mission_label.text = lines
 	if minimap_legend:
-		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]"
+		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]  [color=#38f5ff]▲ Updraft[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]  [color=#38f5ff]▲ Luồng gió[/color]"
 		var lg_txt: String = str(loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code)) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
 		lg_txt = lg_txt.replace("\\n", "\n")
 		var flt_fmt := _tr_msg("HUD_RADAR_FILTER", "[lb]V[rb] Focus: %s" if en else "[lb]V[rb] Lọc: %s")

@@ -2650,6 +2650,25 @@ func _test_unit(m: Node) -> void:
 	mc89.clear_hover()
 	m._sync_updraft_minimap()
 
+	# Sprint 90: Updraft Minimap Quick-Waypoint Snap & Legend Cue
+	m.missions.set_updraft_positions([test_up_near])
+	m.missions.set_minimap_zoom(210.0, false)
+	var p90_in: Dictionary = mc89.world_to_minimap(Vector2(test_up_near.x, test_up_near.z))
+	var click90: Vector2 = (p90_in["pos"] as Vector2) + Vector2(2.0, -1.5)
+	m.missions.clear_waypoint()
+	m.missions.set_language("en")
+	m.missions._on_minimap_ping(click90)
+	if not Helpers.check(self, m.missions.has_waypoint and Vector2(m.missions.waypoint_pos.x, m.missions.waypoint_pos.z).distance_to(Vector2(test_up_near.x, test_up_near.z)) < 0.05, "Sprint 90 click near updraft must snap waypoint_pos to pad"): return
+	if not Helpers.check(self, m.missions.toast_label.text == "Waypoint -> Updraft Pad", "Sprint 90 EN updraft waypoint toast mismatch"): return
+	if not Helpers.check(self, "Updraft" in m.missions.minimap_legend.get_parsed_text(), "Sprint 90 EN legend must contain Updraft"): return
+	m.missions.clear_waypoint()
+	m.missions.set_language("vi")
+	m.missions._on_minimap_ping(click90)
+	if not Helpers.check(self, m.missions.has_waypoint and m.missions.toast_label.text == "Định vị -> Luồng Phong Độn", "Sprint 90 VI updraft waypoint toast mismatch"): return
+	if not Helpers.check(self, "Luồng gió" in m.missions.minimap_legend.get_parsed_text(), "Sprint 90 VI legend must contain Luồng gió"): return
+	m.missions.clear_waypoint()
+	m._sync_updraft_minimap()
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

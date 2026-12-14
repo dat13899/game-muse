@@ -2835,6 +2835,52 @@ func _capture() -> void:
 			cam.look_at(cam_look_pos, Vector3.UP)
 		for _w89 in 4:
 			await get_tree().process_frame
+	elif pose_env == "sprint90_updraft_waypoint":
+		if pause_menu and lang_env == "":
+			pause_menu.set_language("en")
+		cam_mode = 0
+		cam_zoom = 0.40
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_pitch = 0.34
+		lv = 3; exp_cur = 120; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 124.0; ck = 112.0; score = 4480
+		if not _updraft_pads.is_empty():
+			var pad90: Dictionary = _updraft_pads[0]
+			var pad_pos90: Vector3 = pad90["pos"]
+			pad90["phase"] = 0.52
+			for yaw_c in [0.45, -0.45, 1.15, -1.15, 2.0, -2.0, PI]:
+				var h_c90 := cos(cam_pitch) * cam_dist_smooth
+				var v_c90 := sin(cam_pitch) * cam_dist_smooth
+				var c_try := pad_pos90 + Vector3(sin(yaw_c) * h_c90, v_c90, cos(yaw_c) * h_c90)
+				var m1 := pad_pos90.lerp(c_try, 0.5)
+				if not city.is_blocked(c_try.x, c_try.z, 1.6, 0.5) and not city.is_blocked(m1.x, m1.z, 1.4, 0.5):
+					cam_yaw = yaw_c; cam_yaw_smooth = yaw_c
+					break
+			facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw))
+			char_pos = pad_pos90 + Vector3(2.2, 0.0, 0.6)
+			char_pos.y = city.get_floor_height(char_pos.x, char_pos.z, 0.3)
+			_update_updraft_pads(0.016, false)
+			hero.abort_action()
+			hero.position = char_pos
+			hero.update_hero(0.05, facing_dir, 0.0, true, 0.0, false, false, false)
+			char_shadow.position = Vector3(char_pos.x + 0.12, char_pos.y + 0.02, char_pos.z + 0.10)
+			char_shadow.scale = Vector3.ONE
+			if missions and missions.minimap_widget:
+				missions.update_missions(0.016, char_pos, facing_dir, [])
+				var mc90 := missions.minimap_widget as MissionSystem.MinimapCanvas
+				var proj90 := mc90.world_to_minimap(Vector2(pad_pos90.x, pad_pos90.z))
+				var click_pos90: Vector2 = proj90["pos"] if bool(proj90["inside"]) else proj90["clamped"]
+				mc90.hover_local = click_pos90
+				mc90.hover_active = true
+				missions._on_minimap_ping(click_pos90)
+				missions.update_missions(0.016, char_pos, facing_dir, [])
+			cam_look_pos = pad_pos90 + Vector3(0.0, 0.9, 0.0)
+			var h_f90 := cos(cam_pitch) * cam_dist_smooth
+			var v_f90 := sin(cam_pitch) * cam_dist_smooth
+			cam.position = cam_look_pos + Vector3(sin(cam_yaw) * h_f90, v_f90, cos(cam_yaw) * h_f90)
+			cam.look_at(cam_look_pos, Vector3.UP)
+		for _w90 in 4:
+			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom
