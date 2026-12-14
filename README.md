@@ -2,7 +2,7 @@
 
 Game hành động parkour 3D cel-shaded, lấy bối cảnh phố thật từ OpenStreetMap
 (mặc định Văn Miếu – Quốc Tử Giám, Hà Nội). Engine Godot 4.3, GDScript.
-Bản hiện tại: **v1.92.0 (sprint 93)**.
+Bản hiện tại: **v1.93.0 (sprint 95)**.
 
 ## Chơi
 

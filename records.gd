@@ -88,7 +88,7 @@ static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true, inclu
 			if include_dmg_nums:
 				payload += "|%d" % (1 if bool(rec.get("show_dmg_nums", true)) else 0)
 				if include_fps:
-					payload += "|%d" % (1 if bool(rec.get("show_fps", true)) else 0)
+					payload += "|%d" % (1 if bool(rec.get("show_fps", false)) else 0)
 	return payload.sha256_text()
 static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
 	if not (v is int or v is float):
@@ -134,7 +134,7 @@ func _handle_save_tamper(warn_msg: String) -> void:
 	m.bgm_enabled = true
 	m.combat_shake = true
 	m.show_dmg_nums = true
-	m.show_fps = true
+	m.show_fps = false
 	_reset_records()
 	_sync_settings_ui()
 	if not m.is_capture_mode:
@@ -169,7 +169,7 @@ func _load_records() -> void:
 	var raw_dmg_nums: Variant = d.get("show_dmg_nums", true)
 	var dmg_nums_ok = raw_dmg_nums is bool
 	var has_fps = d.has("show_fps")
-	var raw_fps: Variant = d.get("show_fps", true)
+	var raw_fps: Variant = d.get("show_fps", false)
 	var fps_ok = raw_fps is bool
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []

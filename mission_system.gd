@@ -326,7 +326,7 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	mission_label.bbcode_enabled = true
 	mission_label.fit_content = true
 	mission_label.scroll_active = false
-	mission_label.add_theme_font_size_override("normal_font_size", 12)
+	mission_label.add_theme_font_size_override("normal_font_size", 13)
 	mission_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_vb.add_child(mission_label)
 
@@ -334,7 +334,7 @@ func _build_hud_widgets(hud: CanvasLayer) -> void:
 	minimap_legend.bbcode_enabled = true
 	minimap_legend.fit_content = true
 	minimap_legend.scroll_active = false
-	minimap_legend.add_theme_font_size_override("normal_font_size", 10)
+	minimap_legend.add_theme_font_size_override("normal_font_size", 11)
 	minimap_legend.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap_legend.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	minimap_legend.gui_input.connect(_on_minimap_legend_gui_input)
@@ -736,9 +736,8 @@ func update_compass(cam: Camera3D) -> void:
 		return
 	var cw := compass_widget as WaypointCompassCanvas
 	var wrap := minimap_widget.get_parent() as Control if minimap_widget != null else null
-	var hud_hidden := wrap != null and not wrap.visible
 	var next_markers: Array[Dictionary] = []
-	if cam != null and not hud_hidden:
+	if cam != null:
 		var vp := compass_widget.get_viewport_rect().size
 		if vp.x < 1.0 or vp.y < 1.0:
 			vp = Vector2(1280.0, 720.0)
@@ -762,7 +761,7 @@ func update_compass(cam: Camera3D) -> void:
 				"kind": "ramen",
 				"world": city.ramen_pos + Vector3(0.0, 2.0, 0.0),
 				"dist_m": r_d,
-				"label": ("[R] %dm" % r_d) + get_elevation_suffix(city.ramen_pos.y, player_y),
+				"label": ("● %dm" % r_d) + get_elevation_suffix(city.ramen_pos.y, player_y),
 				"outer_col": Color(0.16, 0.07, 0.02, 0.94),
 				"fill_col": Color(1.0, 0.62, 0.18, 0.98),
 				"pill_bg": Color(0.14, 0.07, 0.03, 0.90),
@@ -1316,10 +1315,10 @@ func _refresh_tracker() -> void:
 		lines += "\n[color=#2ef2ff][b]%s%s[/b][/color]" % [_tr_msg("HUD_WAYPOINT_DIST", wp_fb) % wp_dist, wp_elev]
 	if low_hp_aid and city and city.ramen_pos != Vector3.ZERO:
 		var r_dist := int(player_xz.distance_to(Vector2(city.ramen_pos.x, city.ramen_pos.z)))
-		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["[lb]R[rb] Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]
+		lines += "\n[color=#ff9e38][b]• %s ~%dm[/b][/color]" % ["● Ichiraku" if en else "Ichiraku Hồi Máu", r_dist]
 	mission_label.text = lines
 	if minimap_legend:
-		var lg_fb := "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]  [color=#38f5ff]▲ Updraft[/color]" if en else "[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]  [color=#38f5ff]▲ Luồng gió[/color]"
+		var lg_fb := "[color=#ff9e38][b]●[/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]  [color=#38f5ff]▲ Updraft[/color]" if en else "[color=#ff9e38][b]●[/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]  [color=#38f5ff]▲ Luồng gió[/color]"
 		var lg_txt: String = str(loc_menu.tr_loc("HUD_MINIMAP_LEGEND", lg_fb, lang_code)) if (loc_menu and loc_menu.has_method("tr_loc")) else lg_fb
 		lg_txt = lg_txt.replace("\\n", "\n")
 		var flt_fmt := _tr_msg("HUD_RADAR_FILTER", "[lb]V[rb] Focus: %s" if en else "[lb]V[rb] Lọc: %s")

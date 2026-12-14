@@ -56,7 +56,7 @@ var invert_y := false
 var compass_obj := true
 var combat_shake := true
 var show_dmg_nums := true
-var show_fps := true
+var show_fps := false
 
 func _ready() -> void:
 	layer = 20

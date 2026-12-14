@@ -72,7 +72,7 @@ var compass_obj: bool = true
 var bgm_enabled: bool = true
 var combat_shake: bool = true
 var show_dmg_nums: bool = true
-var show_fps: bool = true
+var show_fps: bool = false
 const RAMEN_COOLDOWN := 30.0
 const RAMEN_BUFF_DURATION := 20.0
 const RAMEN_SPEED_MULT := 1.15
@@ -678,6 +678,8 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		if rpg_hud: rpg_hud.set_visible_all(false)
+		if missions: missions.set_hud_visible(false)
 		photo_look_idx = -1
 		set_photo_pose(0, false)
 		set_photo_vignette(false)
@@ -696,6 +698,8 @@ func _connect_gameplay_signals() -> void:
 			sfx.set_menu_ducked(true)
 	)
 	pause_menu.resumed.connect(func():
+		if rpg_hud: rpg_hud.set_visible_all(hud_visible)
+		if missions: missions.set_hud_visible(hud_visible)
 		save_tamper_detected = false
 		_held_keys.clear()
 		if sfx:

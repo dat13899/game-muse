@@ -53,7 +53,7 @@ MENU_INVERT_Y_OFF,Đảo trục Y: TẮT,Invert Y: OFF
 MENU_INVERT_Y_ON,Đảo trục Y: BẬT,Invert Y: ON
 HUD_RAMEN_BUFF,Thể lực Ramen · %.1fs,Ramen Stamina · %.1fs
 TOAST_RAMEN_BUFF,Ichiraku Ramen: Hồi đầy HP/CK + Thể lực Ramen (%ds)!,Ichiraku Ramen: Full HP/CK + Ramen Stamina (%ds)!
-HUD_MINIMAP_LEGEND,[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]  [color=#38f5ff]▲ Luồng gió[/color],[color=#ff9e38][b][lb]R[rb][/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]  [color=#38f5ff]▲ Updraft[/color]
+HUD_MINIMAP_LEGEND,[color=#ff9e38][b]●[/b] Ichiraku[/color]  [color=#ffd65c]● Bí Kíp[/color]  [color=#5ee6ff]● Mốc[/color]\n[color=#ff6e6e]● Địch[/color]  [color=#ffaa3b]◎ Thủ Lĩnh[/color]  [color=#38f5ff]▲ Luồng gió[/color],[color=#ff9e38][b]●[/b] Ichiraku[/color]  [color=#ffd65c]● Scroll[/color]  [color=#5ee6ff]● Spot[/color]\n[color=#ff6e6e]● Enemy[/color]  [color=#ffaa3b]◎ Boss[/color]  [color=#38f5ff]▲ Updraft[/color]
 TOAST_WAYPOINT_UPDRAFT,Định vị -> Luồng Phong Độn,Waypoint -> Updraft Pad
 TOAST_MINIMAP_ZOOM,Radar Minimap: %s (%dm),Minimap Radar: %s (%dm)
 HUD_WAYPOINT_DIST,• Điểm Hẹn ~%dm,• WP ~%dm

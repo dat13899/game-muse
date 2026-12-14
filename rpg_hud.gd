@@ -66,6 +66,8 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	help_panel.visible = false
 	help_label = Label.new()
 	help_label.add_theme_font_size_override("font_size", 13)
+	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_label.custom_minimum_size = Vector2(880, 0)
 	help_panel.add_child(help_label)
 	top_box.add_child(help_panel)
 
@@ -198,14 +200,14 @@ func _apply_static_texts() -> void:
 			help_label.text = (
 				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
 				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Block)\n" +
-				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)  |  P (Freeze)  |  [T] Grid · [O] DoF · [K] Filter · [-/=] EV · [L] Bars · [V] Vignette · [J] Look · [1-3] Angle · [Y] Pose · [Q/E] Turn · [Arrows] Pan · [,/.] Sun · [;/'] Elev · [U] Mood  |  [Z/X] Tilt · [C] Level · [/] FOV  |  F12 (Screenshot)\n" +
+				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)  |  P (Freeze)\nPHOTO: [T] Grid · [O] DoF · [K] Filter · [-/=] EV · [L] Bars · [V] Vignette · [J] Look · [1-3] Angle · [Y] Pose · [Q/E] Turn · [Arrows] Pan · [,/.] Sun · [;/'] Elev · [U] Mood  |  [Z/X] Tilt · [C] Level · [/] FOV  |  F12 (Screenshot)\n" +
 				"MAP: N (Minimap 210/420m)  |  V (Radar Focus)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone)"
 			)
 		else:
 			help_label.text = (
 				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
 				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Đỡ)\n" +
-				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)  |  P (Đóng băng)  |  [T] Lưới · [O] DoF · [K] Màu · [-/=] EV · [L] Khung · [V] Tối góc · [J] Mẫu · [1-3] Góc · [Y] Dáng · [Q/E] Xoay · [Mũi tên] Dịch · [,/.] Nắng · [;/'] Cao nắng · [U] Ánh sáng  |  [Z/X] Nghiêng · [C] Cân · [/] FOV  |  F12 (Chụp ảnh)\n" +
+				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)  |  P (Đóng băng)\nẢNH: [T] Lưới · [O] DoF · [K] Màu · [-/=] EV · [L] Khung · [V] Tối góc · [J] Mẫu · [1-3] Góc · [Y] Dáng · [Q/E] Xoay · [Mũi tên] Dịch · [,/.] Nắng · [;/'] Cao nắng · [U] Ánh sáng  |  [Z/X] Nghiêng · [C] Cân · [/] FOV  |  F12 (Chụp ảnh)\n" +
 				"BẢN ĐỒ: N (Minimap 210/420m)  |  V (Lọc Radar)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới)"
 			)
 	if score_label and _last_stats.is_empty():
@@ -229,7 +231,7 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
 		var mode_tag := "Hokage" if cam_mode == 0 else (("F4Map Fly %.1f km²" if en else "Bay F4Map %.1f km²") % area_km2)
-		help_hint.text = ("%s (%s)  •  [Mid Mouse] Mouse Look  |  [F1] Controls  |  [M] Audio: %s" if en else "%s (%s)  •  [Chuột giữa] Xoay chuột  |  [F1] Phím tắt  |  [M] Tiếng: %s") % [place, mode_tag, m_str]
+		help_hint.text = ("%s (%s)  •  [F1] Controls  |  [M] Audio: %s" if en else "%s (%s)  •  [F1] Phím tắt  |  [M] Tiếng: %s") % [place, mode_tag, m_str]
 	if lv_label:
 		var seal_tag := (" [Hokage Seal]" if en else " [Ấn Ký Hokage]") if lv >= 3 else ""
 		lv_label.text = "HOKAGE LV.%d%s  |  EXP: %d / %d" % [lv, seal_tag, exp_cur, exp_next]
@@ -354,8 +356,8 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		var cd_lbl: Label = sl["cd"]
 		var pan: PanelContainer = sl["panel"]
 		if k == "chidori" and lv < 2:
-			cd_lbl.text = "Lv.2"
-			pan.modulate = Color(0.42, 0.45, 0.52, 0.72)
+			cd_lbl.text = "Lock Lv.2" if en else "Khóa Lv.2"
+			pan.modulate = Color(0.78, 0.82, 0.92, 0.95)
 		elif cd_val > 0.01:
 			cd_lbl.text = ("%.2fs" if cd_val < 1.0 else "%.1fs") % cd_val
 			pan.modulate = Color(0.58, 0.58, 0.65, 0.85)

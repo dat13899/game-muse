@@ -389,7 +389,7 @@ func _test_unit(m: Node) -> void:
 	m.ramen_cd = 0.0; m.hp = m.max_hp * 0.40
 	m.pause_menu.set_language("en")
 	m._update_hud()
-	if not Helpers.check(self, m.missions.low_hp_aid and "[R] Ichiraku ~" in m.missions.mission_label.get_parsed_text(), "Low-HP Ichiraku Aid EN line missing when HP < 45%"): return
+	if not Helpers.check(self, m.missions.low_hp_aid and "● Ichiraku ~" in m.missions.mission_label.get_parsed_text(), "Low-HP Ichiraku Aid EN line missing when HP < 45%"): return
 	m.pause_menu.set_language("vi")
 	m._update_hud()
 	if not Helpers.check(self, "Ichiraku Hồi Máu ~" in m.missions.mission_label.get_parsed_text(), "Low-HP Ichiraku Aid VI line missing when HP < 45%"): return
@@ -501,7 +501,7 @@ func _test_unit(m: Node) -> void:
 	m.missions.update_compass(m.cam)
 	var cw18 = m.missions.compass_widget
 	var has_wp18: bool = cw18.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp" and str(mk.get("label", "")).begins_with("WP "))
-	var has_ramen18: bool = cw18.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "ramen" and str(mk.get("label", "")).begins_with("[R] "))
+	var has_ramen18: bool = cw18.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "ramen" and str(mk.get("label", "")).begins_with("● "))
 	if not Helpers.check(self, cw18.active and cw18.markers.size() == 2 and has_wp18 and has_ramen18, "Dual offscreen compass must include both Cyan WP and Orange [R] markers"): return
 	if not Helpers.check(self, cw18.markers[0]["pos"].distance_to(cw18.markers[1]["pos"]) >= 50.0, "Dual offscreen compass markers must separate without overlapping"): return
 	m.missions.set_low_hp_aid(false)
@@ -1541,22 +1541,22 @@ func _test_unit(m: Node) -> void:
 	lf_s41.store_string(JSON.stringify(legacy_s41))
 	lf_s41.close()
 	m._load_records()
-	if not Helpers.check(self, not m.save_tamper_detected and m.show_fps and m.fps_label.visible, "Sprint 42 legacy save without show_fps must migrate cleanly to true"): return
+	if not Helpers.check(self, not m.save_tamper_detected and not m.show_fps and not m.fps_label.visible, "Sprint 95 legacy save without show_fps must migrate cleanly to false"): return
 	m.pause_menu.fps_btn.pressed.emit()
 	var raw_s42: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
-	raw_s42["show_fps"] = true
+	raw_s42["show_fps"] = false
 	var tf_s42 := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
 	tf_s42.store_string(JSON.stringify(raw_s42))
 	tf_s42.close()
 	m._load_records()
-	if not Helpers.check(self, m.save_tamper_detected and m.show_fps and m.fps_label.visible, "Sprint 42 tampered show_fps must trigger reset to true"): return
+	if not Helpers.check(self, m.save_tamper_detected and not m.show_fps and not m.fps_label.visible, "Sprint 95 tampered show_fps must trigger reset to false"): return
 
 	# Sprint 43: Clean HUD / Photo Mode Toggle [H]
 	m.missions.card_hovered = true
 	m.set_hud_visible(false)
 	if not Helpers.check(self, not m.hud_visible and not m.rpg_hud.visible and not m.missions.mission_card.visible and not m.missions.compass_widget.visible and not m.missions.minimap_widget.visible and not m.fps_label.visible and not m.missions.card_hovered, "Sprint 43 set_hud_visible(false) must hide all HUD widgets and clear hover"): return
 	m.set_hud_visible(true)
-	if not Helpers.check(self, m.hud_visible and m.rpg_hud.visible and m.missions.mission_card.visible and m.missions.compass_widget.visible and m.missions.minimap_widget.visible and m.fps_label.visible, "Sprint 43 set_hud_visible(true) must restore all HUD widgets"): return
+	if not Helpers.check(self, m.hud_visible and m.rpg_hud.visible and m.missions.mission_card.visible and m.missions.compass_widget.visible and m.missions.minimap_widget.visible , "Sprint 43 set_hud_visible(true) must restore all HUD widgets"): return
 	m.pause_menu.set_language("en")
 	if not Helpers.check(self, "H (Hide HUD)" in m.rpg_hud.help_label.text, "Sprint 43 [F1] EN help must include H (Hide HUD)"): return
 	m.pause_menu.set_language("vi")

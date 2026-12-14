@@ -810,7 +810,7 @@ func _run_suite(m: Node) -> void:
 	m.hp = m.max_hp * 0.40; m.ramen_cd = 0.0
 	m.pause_menu.set_language("en")
 	m._update_hud()
-	if not Helpers.check(self, m.missions.low_hp_aid and "[R] Ichiraku ~" in m.missions.mission_label.get_parsed_text(), "E2E Low-HP Ichiraku EN tracker hint missing"): return
+	if not Helpers.check(self, m.missions.low_hp_aid and "● Ichiraku ~" in m.missions.mission_label.get_parsed_text(), "E2E Low-HP Ichiraku EN tracker hint missing"): return
 	m.pause_menu.set_language("vi")
 	m._update_hud()
 	if not Helpers.check(self, "Ichiraku Hồi Máu ~" in m.missions.mission_label.get_parsed_text(), "E2E Low-HP Ichiraku VI tracker hint missing"): return
@@ -931,7 +931,7 @@ func _run_suite(m: Node) -> void:
 	m.hp = m.max_hp * 0.35; m.ramen_cd = 0.0
 	m._update_hud()
 	if not Helpers.check(self, m.missions.low_hp_aid and m.missions.compass_widget.markers.size() == 2, "E2E Low-HP + offscreen WP must render 2 compass markers"): return
-	var has_r_e2e: bool = m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "ramen" and "[R] " in str(mk.get("label", "")))
+	var has_r_e2e: bool = m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "ramen" and "● " in str(mk.get("label", "")))
 	if not Helpers.check(self, has_r_e2e, "E2E Low-HP compass must show [R] XXm marker"): return
 	m.hp = m.max_hp
 	m._update_hud()
@@ -2138,15 +2138,15 @@ func _run_suite(m: Node) -> void:
 	# 37. Sprint 42: FPS/Perf Telemetry Toggle E2E
 	m.pause_menu.toggle_open(true)
 	m.pause_menu.set_language("en")
-	if not Helpers.check(self, m.show_fps and m.rpg_hud.fps_visible and m.fps_label.visible and m.pause_menu.fps_btn.text == "Show FPS: ON", "E2E Sprint 42 initial fps_btn EN ON mismatch"): return
+	if not Helpers.check(self, not m.show_fps and not m.rpg_hud.fps_visible and not m.fps_label.visible and m.pause_menu.fps_btn.text == "Show FPS: OFF", "E2E Sprint 95 initial fps_btn EN OFF mismatch"): return
 	m.pause_menu.fps_btn.pressed.emit()
-	if not Helpers.check(self, not m.show_fps and not m.rpg_hud.fps_visible and not m.fps_label.visible and not m.fps_label.get_parent().visible and m.pause_menu.fps_btn.text == "Show FPS: OFF", "E2E Sprint 42 fps_btn OFF EN mismatch"): return
-	if not Helpers.check(self, m.missions.minimap_widget.visible, "E2E Sprint 42 hiding FPS must not affect Minimap"): return
+	if not Helpers.check(self, m.show_fps and m.rpg_hud.fps_visible and m.pause_menu.fps_btn.text == "Show FPS: ON", "E2E Sprint 95 fps_btn ON EN mismatch"): return
+	if not Helpers.check(self, not m.missions.minimap_widget.visible, "E2E Sprint 95 menu open hides gameplay HUD"): return
 	m.pause_menu.set_language("vi")
-	if not Helpers.check(self, m.pause_menu.fps_btn.text == "Hiện FPS: TẮT", "E2E Sprint 42 fps_btn OFF VI live sync mismatch"): return
+	if not Helpers.check(self, m.pause_menu.fps_btn.text == "Hiện FPS: BẬT", "E2E Sprint 95 fps_btn ON VI live sync mismatch"): return
 	m.pause_menu.toggle_open(false)
-	m.pause_menu.fps_btn.pressed.emit()
-	if not Helpers.check(self, m.show_fps and m.rpg_hud.fps_visible and m.fps_label.visible and m.fps_label.get_parent().visible, "E2E Sprint 42 fps_btn should re-enable FPS HUD"): return
+	if not Helpers.check(self, m.missions.minimap_widget.visible, "E2E Sprint 95 menu close restores gameplay HUD"): return
+	if not Helpers.check(self, m.show_fps and m.rpg_hud.fps_visible and m.fps_label.visible and m.fps_label.get_parent().visible, "E2E Sprint 95 fps HUD visible after menu close"): return
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
