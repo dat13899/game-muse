@@ -146,6 +146,12 @@ const PHOTO_ANGLES: Array[Dictionary] = [
 	{"id": "heroic_dutch", "zoom_m": 5.2, "fov": 46.0, "roll": 12.0, "key": "PHOTO_ANGLE_HEROIC_DUTCH", "en": "Heroic Dutch", "vi": "Nghiêng anh hùng"},
 	{"id": "city_wide", "zoom_m": 14.0, "fov": 68.0, "roll": 0.0, "key": "PHOTO_ANGLE_CITY_WIDE", "en": "City Wide", "vi": "Toàn cảnh làng"},
 ]
+const PHOTO_POSES: Array[Dictionary] = [
+	{"id": "live", "key": "PHOTO_POSE_LIVE", "en": "Live", "vi": "Tự nhiên"},
+	{"id": "rasengan", "key": "PHOTO_POSE_RASENGAN", "en": "Rasengan", "vi": "Rasengan"},
+	{"id": "wave", "key": "PHOTO_POSE_WAVE", "en": "Wave", "vi": "Vẫy tay"},
+	{"id": "taijutsu", "key": "PHOTO_POSE_TAIJUTSU", "en": "Taijutsu", "vi": "Thể thuật"},
+]
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -177,6 +183,7 @@ var photo_ev_stops: int = 0
 var photo_letterbox_idx: int = 0
 var photo_vignette: bool = false
 var photo_look_idx: int = -1
+var photo_pose_idx: int = 0
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -272,6 +279,7 @@ func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
 		photo_look_idx = -1
+		set_photo_pose(0, false)
 		set_photo_vignette(false)
 		set_photo_letterbox(0)
 		set_photo_ev(0)
@@ -405,6 +413,26 @@ func apply_photo_angle(idx: int, with_toast := true) -> void:
 	_sync_photo_lens()
 	if with_toast:
 		_show_photo_toast("TOAST_PHOTO_ANGLE", "Photo Angle: %s", "Góc máy: %s", p)
+
+func get_photo_pose_name() -> String:
+	return str(PHOTO_POSES[photo_pose_idx]["id"])
+
+func set_photo_pose(idx: int, with_toast := true) -> void:
+	var n := PHOTO_POSES.size()
+	var next_idx := ((idx % n) + n) % n
+	if next_idx > 0 and hud_visible:
+		return
+	photo_pose_idx = next_idx
+	var p: Dictionary = PHOTO_POSES[next_idx]
+	if hero:
+		hero.set_photo_pose(str(p["id"]))
+	if with_toast:
+		_show_photo_toast("TOAST_PHOTO_POSE", "Photo Pose: %s", "Tạo dáng: %s", p)
+
+func cycle_photo_pose() -> void:
+	if hud_visible:
+		return
+	set_photo_pose(photo_pose_idx + 1, true)
 
 func get_photo_filter_name() -> String:
 	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
@@ -1074,6 +1102,7 @@ func _connect_gameplay_signals() -> void:
 	)
 	pause_menu.opened.connect(func():
 		photo_look_idx = -1
+		set_photo_pose(0, false)
 		set_photo_vignette(false)
 		set_photo_letterbox(0)
 		set_photo_ev(0)
@@ -1564,12 +1593,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_photo_look()
 		elif (event.keycode == KEY_1 or event.keycode == KEY_2 or event.keycode == KEY_3) and not hud_visible and not get_tree().paused:
 			apply_photo_angle(event.keycode - KEY_1)
+		elif event.keycode == KEY_Y and not hud_visible and not get_tree().paused:
+			cycle_photo_pose()
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
 			photo_look_idx = -1
+			set_photo_pose(0, false)
 			set_photo_vignette(false)
 			set_photo_letterbox(0)
 			set_photo_ev(0)
@@ -3387,7 +3419,7 @@ func _capture() -> void:
 		best_score = 8120; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
 		cam_yaw = -0.35
 		cam_yaw_smooth = -0.35
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c38 := cos(cam_pitch) * cam_dist_smooth
 		var v_c38 := sin(cam_pitch) * cam_dist_smooth
 		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c38, v_c38, cos(cam_yaw) * h_c38)
@@ -3412,7 +3444,7 @@ func _capture() -> void:
 		best_score = 8120; best_rank = "S"; best_streak = 4; best_combo = 18; best_wave = 3
 		cam_yaw = -0.35
 		cam_yaw_smooth = -0.35
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c39 := cos(cam_pitch) * cam_dist_smooth
 		var v_c39 := sin(cam_pitch) * cam_dist_smooth
 		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c39, v_c39, cos(cam_yaw) * h_c39)
@@ -3432,7 +3464,7 @@ func _capture() -> void:
 		cam_dist_smooth = 24.0 * cam_zoom
 		cam_yaw = 0.35
 		cam_yaw_smooth = 0.35
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		for _w in 12:
 			await get_tree().process_frame
 		toggle_hud()
@@ -3447,7 +3479,7 @@ func _capture() -> void:
 		cam_dist_smooth = 24.0 * cam_zoom
 		cam_yaw = 0.35
 		cam_yaw_smooth = 0.35
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		for _w in 12:
 			await get_tree().process_frame
 		set_hud_visible(false)
@@ -3467,7 +3499,7 @@ func _capture() -> void:
 		cam_dist_smooth = 24.0 * cam_zoom
 		cam_yaw = 0.32
 		cam_yaw_smooth = 0.32
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		for _w in 12:
 			await get_tree().process_frame
 		var tmp_shot := take_user_screenshot()
@@ -3485,7 +3517,7 @@ func _capture() -> void:
 		cam_dist_smooth = 24.0 * cam_zoom
 		cam_yaw = 0.36
 		cam_yaw_smooth = 0.36
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c46 := cos(cam_pitch) * cam_dist_smooth
 		var v_c46 := sin(cam_pitch) * cam_dist_smooth
 		cam.near = 0.25
@@ -3514,7 +3546,7 @@ func _capture() -> void:
 		cam_yaw = 0.36
 		cam_yaw_smooth = 0.36
 		cam_roll_deg = 16.0
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c47 := cos(cam_pitch) * cam_dist_smooth
 		var v_c47 := sin(cam_pitch) * cam_dist_smooth
 		cam.near = 0.25
@@ -3546,7 +3578,7 @@ func _capture() -> void:
 		cam_roll_deg = 0.0
 		cam_fov_deg = 38.0
 		cam.fov = cam_fov_deg
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c48 := cos(cam_pitch) * cam_dist_smooth
 		var v_c48 := sin(cam_pitch) * cam_dist_smooth
 		cam.near = 0.25
@@ -3577,7 +3609,7 @@ func _capture() -> void:
 		cam_roll_deg = 14.0
 		cam_fov_deg = 38.0
 		cam.fov = cam_fov_deg
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c49 := cos(cam_pitch) * cam_dist_smooth
 		var v_c49 := sin(cam_pitch) * cam_dist_smooth
 		cam.near = 0.25
@@ -3598,7 +3630,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3610,7 +3642,7 @@ func _capture() -> void:
 		cam_roll_deg = 0.0
 		cam_fov_deg = 38.0
 		cam.fov = cam_fov_deg
-		facing_dir = Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+		facing_dir = Vector2(sin(cam_yaw), cos(cam_yaw)).normalized() if pose_env == "sprint57_photo_pose" else Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
 		var h_c50 := cos(cam_pitch) * cam_dist_smooth
 		var v_c50 := sin(cam_pitch) * cam_dist_smooth
 		cam.near = 0.25
@@ -3646,6 +3678,11 @@ func _capture() -> void:
 			set_photo_look(0, false)
 			apply_photo_angle(1, true)
 			_update_camera(0.016)
+		elif pose_env == "sprint57_photo_pose":
+			set_photo_look(0, false)
+			apply_photo_angle(1, false)
+			_update_camera(0.016)
+			set_photo_pose(2, true)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

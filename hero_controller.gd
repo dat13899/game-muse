@@ -19,6 +19,7 @@ var rasengan_shell: MeshInstance3D
 var rasengan_light: OmniLight3D
 var rasengan_scale := 0.0
 var rasengan_active := false
+var photo_pose_id: String = "live"
 
 var idle_timer := 0.0
 var cur_mode := "loco"
@@ -515,6 +516,30 @@ func abort_action() -> void:
 
 func set_rasengan_visible(active: bool) -> void:
 	rasengan_active = active
+
+func set_photo_pose(pose_id: String) -> void:
+	photo_pose_id = pose_id
+	if not anim_tree:
+		return
+	var anim_map := {"rasengan": "Rasengan_Charge", "wave": "Wave", "taijutsu": "Attack_2"}
+	if pose_id == "live" or not anim_map.has(pose_id):
+		photo_pose_id = "live"
+		abort_action()
+		set_rasengan_visible(false)
+		rasengan_scale = 0.0
+		if rasengan_root:
+			rasengan_root.visible = false
+		if anim_tree.process_mode == Node.PROCESS_MODE_DISABLED:
+			anim_tree.advance(0.15)
+		return
+	var is_ras := pose_id == "rasengan"
+	set_rasengan_visible(is_ras)
+	if rasengan_root:
+		rasengan_scale = 1.0 if is_ras else 0.0
+		rasengan_root.visible = is_ras
+		rasengan_root.scale = Vector3.ONE if is_ras else Vector3.ZERO
+	trigger_action(anim_map[pose_id])
+	anim_tree.advance(0.15)
 
 func trigger_smoke_burst() -> void:
 	if smoke_fx:

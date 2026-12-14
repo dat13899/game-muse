@@ -1860,6 +1860,29 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, is_equal_approx(m.cam_roll_deg, 0.0) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and m.cam_zoom >= m.PLAY_ZOOM_MIN, "Sprint 56 set_hud_visible(true) must reset roll, FOV, and clamp cam_zoom"): return
 
+	# Sprint 57: Photo Mode Pose Selector [Y]
+	if not Helpers.check(self, m.PHOTO_POSES.size() == 4 and m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live", "Sprint 57 PHOTO_POSES must have 4 poses starting at live"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[Y] Pose" in m.rpg_hud.help_label.text, "Sprint 57 [F1] EN help must include [Y] Pose"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Y] Dáng" in m.rpg_hud.help_label.text, "Sprint 57 [F1] VI help must include [Y] Dáng"): return
+	m.set_photo_pose(1)
+	if not Helpers.check(self, m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "Sprint 57 set_photo_pose must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_frozen(true, false)
+	m.cycle_photo_pose()
+	if not Helpers.check(self, m.photo_pose_idx == 1 and m.get_photo_pose_name() == "rasengan" and m.hero.photo_pose_id == "rasengan" and m.hero.rasengan_active and m.photo_frozen and m.missions.toast_label.text == "Tạo dáng: Rasengan", "Sprint 57 pose 1 (rasengan) while frozen mismatch"): return
+	m.pause_menu.set_language("en")
+	m.cycle_photo_pose()
+	if not Helpers.check(self, m.photo_pose_idx == 2 and m.get_photo_pose_name() == "wave" and m.hero.photo_pose_id == "wave" and not m.hero.rasengan_active and m.photo_frozen and m.missions.toast_label.text == "Photo Pose: Wave", "Sprint 57 pose 2 (wave) while frozen mismatch"): return
+	m.cycle_photo_pose()
+	if not Helpers.check(self, m.photo_pose_idx == 3 and m.get_photo_pose_name() == "taijutsu" and m.hero.photo_pose_id == "taijutsu" and m.photo_frozen and m.missions.toast_label.text == "Photo Pose: Taijutsu", "Sprint 57 pose 3 (taijutsu) while frozen mismatch"): return
+	m.cycle_photo_pose()
+	if not Helpers.check(self, m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live" and m.photo_frozen and m.missions.toast_label.text == "Photo Pose: Live", "Sprint 57 pose 4 wrap to live while frozen mismatch"): return
+	m.set_photo_pose(2, false)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "Sprint 57 set_hud_visible(true) must reset photo_pose_idx to live"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

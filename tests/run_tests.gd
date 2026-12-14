@@ -2703,5 +2703,45 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.cam_roll_deg, 0.0) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam_zoom, 1.0), "E2E Sprint 56 KEY_F5 must restore HUD and reset roll, FOV, and cam_zoom"): return
 
+	# E2E Sprint 57: Photo Mode Pose Selector [Y]
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live", "E2E Sprint 57 KEY_Y while HUD visible must keep photo_pose_idx at 0 (live)"): return
+	m.pause_menu.set_language("vi")
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and not m.vfx.is_processing() and m.photo_pose_idx == 1 and m.get_photo_pose_name() == "rasengan" and m.hero.photo_pose_id == "rasengan" and m.hero.rasengan_active and m.missions.toast_label.text == "Tạo dáng: Rasengan", "E2E Sprint 57 KEY_Y #1 while frozen must apply rasengan and VI toast without unfreezing"): return
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and not m.vfx.is_processing() and m.photo_pose_idx == 2 and m.get_photo_pose_name() == "wave" and m.hero.photo_pose_id == "wave" and not m.hero.rasengan_active and m.missions.toast_label.text == "Photo Pose: Wave", "E2E Sprint 57 KEY_Y #2 while frozen must apply wave and EN toast"): return
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and m.photo_pose_idx == 3 and m.get_photo_pose_name() == "taijutsu" and m.hero.photo_pose_id == "taijutsu" and m.missions.toast_label.text == "Photo Pose: Taijutsu", "E2E Sprint 57 KEY_Y #3 while frozen must apply taijutsu and EN toast"): return
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live" and m.missions.toast_label.text == "Photo Pose: Live", "E2E Sprint 57 KEY_Y #4 while frozen must wrap to live"): return
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	if not Helpers.check(self, m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "E2E Sprint 57 KEY_C in Photo Mode must reset photo_pose_idx to live"): return
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "E2E Sprint 57 KEY_H restoring HUD must reset photo_pose_idx to live"): return
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_Y, true)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.photo_pose_idx == 0 and m.get_photo_pose_name() == "live" and m.hero.photo_pose_id == "live", "E2E Sprint 57 KEY_F5 must restore HUD and reset photo_pose_idx to live"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
