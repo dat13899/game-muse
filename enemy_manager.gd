@@ -9,7 +9,7 @@ signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: 
 signal boss_stance_broken(pos: Vector3, boss_title: String)
 signal boss_stance_recovered(pos: Vector3)
 signal boss_stance_vulnerable(pos: Vector3)
-signal stance_finisher_landed(pos: Vector3, dmg: float)
+signal stance_finisher_landed(pos: Vector3, dmg: float, is_deep: bool)
 signal boss_phase2_entered(pos: Vector3, boss_title: String)
 signal boss_regen_interrupted(pos: Vector3)
 signal boss_stance_locked(pos: Vector3)
@@ -37,6 +37,7 @@ const BOSS_STANCE_GRACE_P2_DUR := 1.0
 const BOSS_STANCE_GRACE_CUE_WIN := 0.4
 const BOSS_STANCE_VULN_FLASH_DUR := 0.35
 const STANCE_FINISHER_MULT := 1.5
+const DEEP_BREAK_FINISHER_MULT := 1.75
 const WAVE_MODIFIERS := [
 	{"id": "patrol", "name_vi": "Tuần tra chuẩn", "name_en": "Standard Patrol", "desc_vi": "Nhịp độ cân bằng", "desc_en": "Balanced pace", "ck_regen_mult": 1.0, "orb_ck_bonus": 0.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#b8c2d8"},
 	{"id": "chakra_surge", "name_vi": "Bùng nổ Chakra", "name_en": "Chakra Surge", "desc_vi": "Hồi CK nhanh & Ngọc +5 CK", "desc_en": "Faster CK regen & Orb +5 CK", "ck_regen_mult": 1.4, "orb_ck_bonus": 5.0, "score_mult": 1.0, "speed_mult": 1.0, "hex": "#45e6ff"},
@@ -84,6 +85,9 @@ func respawn_wave(next_wave: int = -1) -> void:
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
 		e["stance_regen_delay"] = 0.0
+		e["broken_t"] = 0.0
+		e["finisher_ready"] = false
+		e["deep_broken"] = false
 		var sbar: Variant = e.get("stance_bar")
 		if sbar is MeshInstance3D and is_instance_valid(sbar):
 			(sbar as MeshInstance3D).scale.y = 1.0
@@ -120,6 +124,9 @@ func cleanup() -> void:
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
 		e["stance_regen_delay"] = 0.0
+		e["broken_t"] = 0.0
+		e["finisher_ready"] = false
+		e["deep_broken"] = false
 		var sbar: Variant = e.get("stance_bar")
 		if sbar is MeshInstance3D and is_instance_valid(sbar):
 			(sbar as MeshInstance3D).scale.y = 1.0
@@ -325,6 +332,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false)
 		"max_stance": BOSS_MAX_STANCE if is_boss else 0.0,
 		"broken_t": 0.0,
 		"finisher_ready": false,
+		"deep_broken": false,
 		"stance_grace_t": 0.0,
 		"stance_flash_t": 0.0,
 		"stance_regen_delay": 0.0,
@@ -471,6 +479,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 				_refresh_boss_tag(e)
 				if float(e["broken_t"]) <= 0.0:
 					e["finisher_ready"] = false
+					e["deep_broken"] = false
 					e["state"] = "chase"
 					e["stance_grace_t"] = BOSS_STANCE_GRACE_P2_DUR if bool(e.get("phase2", false)) else BOSS_STANCE_GRACE_DUR
 					_refresh_boss_tag(e)
@@ -1015,7 +1024,9 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 	var smat: Variant = e.get("stance_mat")
 	if smat is StandardMaterial3D:
 		var bar_col := Color(1.0, 0.82, 0.18)
-		if bool(e["is_boss"]) and bt <= 0.0:
+		if bool(e["is_boss"]) and bt > 0.0 and bool(e.get("deep_broken", false)):
+			bar_col = BOSS_STANCE_MAX_LOCK_COLOR
+		elif bool(e["is_boss"]) and bt <= 0.0:
 			if gt > 0.0 or ft > 0.0:
 				bar_col = compute_grace_bar_color(gt, ft)
 			elif max_locked:
@@ -1029,9 +1040,10 @@ func _refresh_boss_tag(e: Dictionary) -> void:
 		var pulse_y := (1.0 + 0.55 * clampf(ft / BOSS_STANCE_VULN_FLASH_DUR, 0.0, 1.0)) if (bool(e["is_boss"]) and bt <= 0.0 and ft > 0.0) else 1.0
 		(sbar as MeshInstance3D).scale.y = pulse_y
 	if e["is_boss"] and bt > 0.0:
-		var lbl := ("STANCE BROKEN %.1fs" if lang_code == "en" else "PHÁ THẾ %.1fs") % bt
+		var is_deep := bool(e.get("deep_broken", false))
+		var lbl := (("DEEP BREAK %.1fs" if is_deep else "STANCE BROKEN %.1fs") if lang_code == "en" else ("PHÁ SÂU %.1fs" if is_deep else "PHÁ THẾ %.1fs")) % bt
 		tag.text = "%s [%s]" % [e["boss_title"], lbl]
-		tag.modulate = Color(1.0, 0.88, 0.24)
+		tag.modulate = BOSS_STANCE_MAX_LOCK_COLOR if is_deep else Color(1.0, 0.88, 0.24)
 	elif in_grace:
 		var grace_lbl := "GRACE" if lang_code == "en" else "MIỄN NHIỄM"
 		if bool(e.get("phase2", false)):
@@ -1084,6 +1096,7 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 					"hp": e["hp"], "max_hp": e["max_hp"],
 					"stance": e.get("stance", 0.0), "max_stance": e.get("max_stance", BOSS_MAX_STANCE),
 					"broken_t": e.get("broken_t", 0.0),
+					"deep_broken": bool(e.get("deep_broken", false)),
 					"stance_grace_t": float(e.get("stance_grace_t", 0.0)),
 					"stance_flash_t": float(e.get("stance_flash_t", 0.0)),
 					"stance_regen_delay": float(e.get("stance_regen_delay", 0.0)),
@@ -1150,7 +1163,9 @@ func _extend_p2_parry_stance_delay(e: Dictionary) -> bool:
 func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy: bool, stance_dmg: float = -1.0, parry_ext: bool = false) -> void:
 	var was_broken := bool(e["is_boss"]) and float(e.get("broken_t", 0.0)) > 0.0
 	var is_finisher := was_broken and heavy and bool(e.get("finisher_ready", false))
-	var final_dmg := dmg * STANCE_FINISHER_MULT if is_finisher else dmg
+	var is_deep_finisher := is_finisher and bool(e.get("deep_broken", false))
+	var fin_mult := DEEP_BREAK_FINISHER_MULT if is_deep_finisher else STANCE_FINISHER_MULT
+	var final_dmg := dmg * fin_mult if is_finisher else dmg
 	e["hp"] = maxf(0.0, e["hp"] - final_dmg)
 	_set_quad_bar(e["hp_bar"], e["hp"] / e["max_hp"])
 	e["vel"] = Vector3.ZERO if was_broken else Vector3(dir2.x * knock, 0.0, dir2.y * knock)
@@ -1165,7 +1180,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	hc.trigger_smoke_burst()
 	if is_finisher:
 		e["finisher_ready"] = false
-		stance_finisher_landed.emit(e["pos"], final_dmg)
+		stance_finisher_landed.emit(e["pos"], final_dmg, is_deep_finisher)
 	enemy_damaged.emit(e["pos"], final_dmg, heavy or is_finisher)
 
 	if e["hp"] <= 0.0:
@@ -1175,9 +1190,13 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["state_t"] = 0.0
 		e["broken_t"] = 0.0
 		e["finisher_ready"] = false
+		e["deep_broken"] = false
 		e["stance_grace_t"] = 0.0
 		e["stance_flash_t"] = 0.0
 		e["stance_regen_delay"] = 0.0
+		e["broken_t"] = 0.0
+		e["finisher_ready"] = false
+		e["deep_broken"] = false
 		e["hp_root"].visible = false
 		if e["is_boss"]:
 			_sync_boss_aura(false)
@@ -1210,6 +1229,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 			e["broken_t"] = break_dur
 			e["stance_regen_delay"] = 0.0
 			e["finisher_ready"] = true
+			e["deep_broken"] = was_max_locked
 			e["state"] = "stance_broken"
 			e["state_t"] = break_dur
 			e["vel"] = Vector3.ZERO

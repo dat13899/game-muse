@@ -268,12 +268,13 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			var bs_fill := boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
 			var bp_style := boss_panel.get_theme_stylebox("panel") as StyleBoxFlat
 			if broken_t > 0.0:
+				var is_deep := bool(boss_info.get("deep_broken", false))
 				if bs_fill:
-					bs_fill.bg_color = Color(1.0, 0.82, 0.18)
+					bs_fill.bg_color = EnemyManager.BOSS_STANCE_MAX_LOCK_COLOR if is_deep else Color(1.0, 0.82, 0.18)
 				if bp_style:
-					bp_style.border_color = Color(1.0, 0.86, 0.22, 0.95)
-				boss_stance_label.text = ("STAGGERED · PUNISH! (%.1fs)" if en else "CHOÁNG · KẾT LIỄU! (%.1fs)") % broken_t
-				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
+					bp_style.border_color = Color(0.55, 0.90, 1.0, 0.98) if is_deep else Color(1.0, 0.86, 0.22, 0.95)
+				boss_stance_label.text = (("DEEP BREAK · PUNISH! (%.1fs)" if is_deep else "STAGGERED · PUNISH! (%.1fs)") if en else ("PHÁ SÂU · KẾT LIỄU! (%.1fs)" if is_deep else "CHOÁNG · KẾT LIỄU! (%.1fs)")) % broken_t
+				boss_stance_label.add_theme_color_override("font_color", Color(0.62, 0.96, 1.0) if is_deep else Color(1.0, 0.90, 0.28))
 			elif grace_t > 0.0:
 				var g_col := EnemyManager.compute_grace_bar_color(grace_t, 0.0)
 				if bs_fill:

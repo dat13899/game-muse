@@ -2507,6 +2507,34 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(float(b82_norm.get("broken_t", 0.0)), 2.8) and db82.size() == 1, "Sprint 82 normal stance break must keep broken_t=2.8s without boss_deep_break"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 83: Deep-Break Finisher Bonus (1.75x on 1st heavy, 1.0x on 2nd), 3D/HUD DEEP BREAK / PHÁ SÂU, & reset on broken_t expiry
+	var fin83: Array = []
+	var cb83 := func(_pos: Vector3, dmg: float, is_deep: bool): fin83.append([dmg, is_deep])
+	m.enemies.stance_finisher_landed.connect(cb83)
+	var b83: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b83["hp"] = 400.0; b83["max_hp"] = 500.0; b83["phase2"] = true
+	b83["stance"] = 25.0; b83["broken_t"] = 0.0; b83["stance_grace_t"] = 0.0; b83["stance_flash_t"] = 0.0; b83["stance_regen_delay"] = 1.9; b83["state"] = "chase"
+	m.enemies._damage_enemy(b83, 20.0, b83["facing"], 0.0, true, 30.0)
+	if not Helpers.check(self, bool(b83.get("deep_broken", false)) and bool(b83.get("finisher_ready", false)), "Sprint 83 MAX LOCK break must set deep_broken=true and finisher_ready=true"): return
+	var tag83 := b83.get("tag") as Label3D
+	m.pause_menu.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b83["pos"]))
+	if not Helpers.check(self, tag83 != null and "[DEEP BREAK " in tag83.text and "DEEP BREAK · PUNISH!" in m.rpg_hud.boss_stance_label.text, "Sprint 83 EN 3D tag & Boss HUD must show DEEP BREAK"): return
+	m.pause_menu.set_language("vi")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b83["pos"]))
+	if not Helpers.check(self, tag83 != null and "[PHÁ SÂU " in tag83.text and "PHÁ SÂU · KẾT LIỄU!" in m.rpg_hud.boss_stance_label.text, "Sprint 83 VI 3D tag & Boss HUD must show PHÁ SÂU"): return
+	var hp83_1 := float(b83["hp"])
+	m.enemies._damage_enemy(b83, 40.0, b83["facing"], 0.0, true, 10.0)
+	if not Helpers.check(self, absf((hp83_1 - float(b83["hp"])) - 70.0) < 0.05 and fin83.size() == 1 and is_equal_approx(float(fin83[0][0]), 70.0) and bool(fin83[0][1]) and not bool(b83.get("finisher_ready", false)) and bool(b83.get("deep_broken", false)), "Sprint 83 1st heavy hit during deep_broken must deal 1.75x (70), emit is_deep=true, consume finisher_ready, and keep deep_broken"): return
+	var hp83_2 := float(b83["hp"])
+	m.enemies._damage_enemy(b83, 40.0, b83["facing"], 0.0, true, 10.0)
+	m.enemies.stance_finisher_landed.disconnect(cb83)
+	if not Helpers.check(self, absf((hp83_2 - float(b83["hp"])) - 40.0) < 0.05 and fin83.size() == 1, "Sprint 83 2nd heavy hit must return to 1.0x (40)"): return
+	b83["broken_t"] = 0.001
+	m.enemies.update_enemies(0.02, b83["pos"])
+	if not Helpers.check(self, not bool(b83.get("deep_broken", false)) and float(b83.get("broken_t", 0.0)) == 0.0, "Sprint 83 broken_t expiry must reset deep_broken=false"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

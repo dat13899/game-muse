@@ -3237,7 +3237,7 @@ func _run_suite(m: Node) -> void:
 	m.pause_menu.set_language("en")
 	m.hitstop_t = 0.0
 	var fin_e2e69 := []
-	var cb69_e2e := func(_pos: Vector3, dmg: float): fin_e2e69.append(dmg)
+	var cb69_e2e := func(_pos: Vector3, dmg: float, _is_deep: bool = false): fin_e2e69.append(dmg)
 	m.enemies.stance_finisher_landed.connect(cb69_e2e)
 	m.enemies.apply_melee_hit(m.char_pos, Vector2(0.0, -1.0), 3.0, 20.0, 4.0, true, 32.0)
 	if not Helpers.check(self, float(b69_e2e["broken_t"]) > 2.5 and bool(b69_e2e.get("finisher_ready", false)) and m.hitstop_t > 0.0, "E2E Sprint 69 stance break must set broken_t, finisher_ready, and hitstop"): return
@@ -3574,6 +3574,27 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	var b82_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b82_after_f5.get("broken_t", 0.0)) == 0.0 and float(b82_after_f5.get("stance_regen_delay", 0.0)) == 0.0 and not bool(b82_after_f5.get("phase2", false)), "E2E Sprint 82 KEY_F5 must reset broken_t, stance_regen_delay, and phase2"): return
+
+	# 86. Sprint 83: Deep-Break Finisher Bonus (1.75x), HUD Cue & KEY_F5 cleanup
+	var b83_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b83_e2e["hp"] = 400.0; b83_e2e["max_hp"] = 500.0; b83_e2e["phase2"] = true
+	b83_e2e["stance"] = 25.0; b83_e2e["broken_t"] = 0.0; b83_e2e["stance_grace_t"] = 0.0; b83_e2e["stance_flash_t"] = 0.0; b83_e2e["stance_regen_delay"] = 1.9; b83_e2e["state"] = "chase"
+	m.char_pos = (b83_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 2.0)
+	m.pause_menu.set_language("en")
+	m.enemies._damage_enemy(b83_e2e, 20.0, b83_e2e["facing"], 0.0, true, 30.0)
+	m._update_hud()
+	if not Helpers.check(self, bool(b83_e2e.get("deep_broken", false)) and "DEEP BREAK · PUNISH!" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 83 EN Boss HUD must show DEEP BREAK · PUNISH!"): return
+	var hp83_e2e_1 := float(b83_e2e["hp"])
+	m.enemies._damage_enemy(b83_e2e, 40.0, b83_e2e["facing"], 0.0, true, 10.0)
+	await process_frame
+	var has_deep_fin_lbl: bool = m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text" and is_instance_valid(fx.get("node")) and (fx["node"] as Label3D).text == "DEEP FINISHER! -70")
+	if not Helpers.check(self, absf((hp83_e2e_1 - float(b83_e2e["hp"])) - 70.0) < 0.05 and has_deep_fin_lbl and not bool(b83_e2e.get("finisher_ready", false)), "E2E Sprint 83 Deep-Break Finisher must deal 1.75x (70) and show DEEP FINISHER! -70"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b83_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, not bool(b83_after_f5.get("deep_broken", false)) and float(b83_after_f5.get("broken_t", 0.0)) == 0.0 and not bool(b83_after_f5.get("phase2", false)), "E2E Sprint 83 KEY_F5 must reset deep_broken, broken_t, and phase2"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
