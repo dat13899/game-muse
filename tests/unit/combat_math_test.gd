@@ -242,5 +242,61 @@ func _test_unit(m: Node) -> void:
 	m._load_records()
 	if not Helpers.check_near(self, m.cam_sens, 1.4, 0.01, "Capture mode must not overwrite cam_sens on disk"): return
 
+	# Sprint 12: audio_vol (0.0..1.0), Master bus + [M] mute sync, invert_y, PauseMenu VI/EN & SHA-256 tamper
+	m.is_capture_mode = false
+	m.sfx.set_muted(false)
+	m.audio_vol = 0.85; m.invert_y = false
+	m._sync_settings_ui()
+	if not Helpers.check_near(self, m.audio_vol, 0.85, 0.001, "Default audio_vol should be 0.85"): return
+	if not Helpers.check(self, m.pause_menu.vol_val_lbl.text == "85%", "PauseMenu vol_val_lbl should show 85%"): return
+
+	m.pause_menu.vol_slider.value = 0.45
+	if not Helpers.check_near(self, m.audio_vol, 0.45, 0.01, "PauseMenu volume slider should update audio_vol"): return
+	if not Helpers.check(self, m.pause_menu.vol_val_lbl.text == "45%", "PauseMenu vol_val_lbl should show 45%"): return
+	if AudioServer.get_bus_count() > 0:
+		if not Helpers.check_near(self, AudioServer.get_bus_volume_db(0), linear_to_db(0.45), 0.15, "Master bus dB should match audio_vol=0.45"): return
+		if not Helpers.check(self, not AudioServer.is_bus_mute(0), "Master bus should not be muted when audio_vol=0.45 and unmuted"): return
+	m.sfx.set_muted(true)
+	if AudioServer.get_bus_count() > 0:
+		if not Helpers.check(self, AudioServer.is_bus_mute(0), "Master bus must mute when sfx.muted is true"): return
+	m.sfx.set_muted(false)
+	m.pause_menu.vol_slider.value = 0.0
+	if AudioServer.get_bus_count() > 0:
+		if not Helpers.check(self, AudioServer.is_bus_mute(0), "Master bus must mute when audio_vol <= 0.01"): return
+	m.pause_menu.vol_slider.value = 0.85
+
+	# Clamp 0.0..1.0 & invert_y toggle + VI/EN live sync
+	m.audio_vol = 2.5
+	m._save_records()
+	if not Helpers.check_near(self, m.audio_vol, 1.0, 0.001, "audio_vol should clamp upper bound to 1.0"): return
+	m.audio_vol = -0.5
+	m._save_records()
+	if not Helpers.check_near(self, m.audio_vol, 0.0, 0.001, "audio_vol should clamp lower bound to 0.0"): return
+
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, m.pause_menu.vol_lbl.text == "Audio Volume" and m.pause_menu.invert_btn.text == "Invert Y: OFF", "PauseMenu EN vol/invert labels mismatch"): return
+	m.pause_menu.invert_btn.pressed.emit()
+	if not Helpers.check(self, m.invert_y and m.pause_menu.invert_btn.text == "Invert Y: ON", "Invert Y toggle ON EN mismatch"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, m.pause_menu.vol_lbl.text == "Âm lượng" and m.pause_menu.invert_btn.text == "Đảo trục Y: BẬT", "PauseMenu VI vol/invert labels mismatch"): return
+
+	# SHA-256 roundtrip & tamper rejection for audio_vol and invert_y
+	m.audio_vol = 0.65; m.invert_y = true
+	m._save_records()
+	m.audio_vol = 0.2; m.invert_y = false
+	m._sync_settings_ui()
+	m._load_records()
+	if not Helpers.check(self, not m.save_tamper_detected and absf(m.audio_vol - 0.65) < 0.01 and m.invert_y, "audio_vol & invert_y SHA-256 roundtrip failed"): return
+	if not Helpers.check(self, m.pause_menu.vol_val_lbl.text == "65%" and m.pause_menu.invert_btn.text == "Đảo trục Y: BẬT", "PauseMenu UI sync after _load_records failed"): return
+
+	var tam_v: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.SAVE_PATH))
+	tam_v["audio_vol"] = 0.15
+	tam_v["invert_y"] = false
+	var fw_v := FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	fw_v.store_string(JSON.stringify(tam_v))
+	fw_v.close()
+	m._load_records()
+	if not Helpers.check(self, m.save_tamper_detected and absf(m.audio_vol - 0.85) < 0.001 and not m.invert_y, "Tampering audio_vol/invert_y must fail SHA-256 and reset defaults"): return
+
 	print("UNIT_TESTS_PASSED")
 	await Helpers.quit_clean(self, m, 0)

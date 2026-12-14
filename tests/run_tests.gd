@@ -581,5 +581,53 @@ func _run_suite(m: Node) -> void:
 	m._update_clones(0.05)
 	if not Helpers.check(self, m.clones.is_empty(), "Expired clones should be removed cleanly"): return
 
+	# 19. Sprint 12: Modal ESC, Drone TAB, Invert Y MouseMotion & Audio Volume E2E
+	if m.pause_menu.is_open:
+		m.pause_menu.toggle_open(false)
+	paused = false
+	m.mouse_look = false
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, m.pause_menu.is_open and paused, "E2E KEY_ESCAPE #1 should open PauseMenu and pause"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not m.pause_menu.is_open and not paused, "E2E KEY_ESCAPE #2 should close PauseMenu and resume"): return
+
+	# KEY_TAB Drone camera toggle + rpg_hud.help_hint sync
+	m.cam_mode = 0
+	m.pause_menu.set_language("en")
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 1 and "F4Map Fly" in m.rpg_hud.help_hint.text, "E2E KEY_TAB #1 should enter Drone mode and update help_hint"): return
+	send_key_state.call(KEY_TAB, true)
+	await process_frame
+	if not Helpers.check(self, m.cam_mode == 0 and "(Hokage)" in m.rpg_hud.help_hint.text, "E2E KEY_TAB #2 should exit Drone mode and restore help_hint"): return
+
+	# Invert Y MouseMotion pitch direction
+	m.rmb_held = true; m.cam_sens = 1.0
+	m.cam_pitch = 0.60; m.invert_y = false
+	var mm_y := InputEventMouseMotion.new()
+	mm_y.relative = Vector2(0.0, 40.0)
+	root.push_input(mm_y)
+	await process_frame
+	var pitch_norm: float = m.cam_pitch
+	m.cam_pitch = 0.60; m.invert_y = true
+	root.push_input(mm_y)
+	await process_frame
+	var pitch_inv: float = m.cam_pitch
+	m.rmb_held = false; m.invert_y = false
+	if not Helpers.check(self, pitch_norm > 0.60 and pitch_inv < 0.60, "E2E MouseMotion should invert cam_pitch direction when invert_y=true"): return
+
+	# Audio Volume + [M] mute sync
+	m.sfx.set_muted(false)
+	m.sfx.set_volume(0.55)
+	send_key_state.call(KEY_M, true)
+	await process_frame
+	if not Helpers.check(self, m.sfx.muted and (AudioServer.get_bus_count() == 0 or AudioServer.is_bus_mute(0)), "E2E KEY_M should mute sfx and Master bus"): return
+	send_key_state.call(KEY_M, true)
+	await process_frame
+	if not Helpers.check(self, not m.sfx.muted and (AudioServer.get_bus_count() == 0 or not AudioServer.is_bus_mute(0)), "E2E KEY_M should unmute sfx and Master bus"): return
+	m.sfx.set_volume(0.85)
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

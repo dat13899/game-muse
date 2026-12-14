@@ -48,3 +48,6 @@ MENU_RESET_RECORDS,Xóa Kỷ Lục,Reset Records
 MENU_RESET_CONFIRM,Xác nhận Xóa?,Confirm Reset?
 TOAST_RECORDS_RESET,Đã xóa toàn bộ kỷ lục!,All records cleared!
 SAVE_TAMPER_RESET,Phát hiện file kỷ lục bị sửa — đã đặt lại về 0!,Save file tampered — records reset to 0!
+MENU_VOL,Âm lượng,Audio Volume
+MENU_INVERT_Y_OFF,Đảo trục Y: TẮT,Invert Y: OFF
+MENU_INVERT_Y_ON,Đảo trục Y: BẬT,Invert Y: ON

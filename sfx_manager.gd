@@ -7,6 +7,7 @@ var players: Array[AudioStreamPlayer] = []
 var bgm_player: AudioStreamPlayer
 var voice_idx := 0
 var muted := false
+var audio_vol: float = 0.85
 var step_cd := 0.0
 
 func _ready() -> void:
@@ -20,6 +21,7 @@ func _ready() -> void:
 	add_child(bgm_player)
 	_build_all_sounds()
 	_build_bgm_loop()
+	_apply_master_bus()
 	if not muted:
 		bgm_player.play()
 
@@ -46,19 +48,27 @@ func cleanup() -> void:
 	bgm_player = null
 	sounds.clear()
 
+func _apply_master_bus() -> void:
+	if AudioServer.get_bus_count() > 0:
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(audio_vol, 0.0001)))
+		AudioServer.set_bus_mute(0, muted or audio_vol <= 0.01)
+
 func toggle_mute() -> bool:
-	muted = not muted
-	if bgm_player:
-		bgm_player.stream_paused = muted
+	set_muted(not muted)
 	return muted
 
 func set_muted(val: bool) -> void:
 	muted = val
 	if bgm_player:
 		bgm_player.stream_paused = muted
+	_apply_master_bus()
+
+func set_volume(val: float) -> void:
+	audio_vol = clampf(val, 0.0, 1.0)
+	_apply_master_bus()
 
 func play(sname: String, pitch_jitter: float = 0.06, vol_db: float = -7.0, base_pitch: float = 1.0) -> void:
-	if muted or not sounds.has(sname):
+	if muted or audio_vol <= 0.01 or not sounds.has(sname):
 		return
 	var p: AudioStreamPlayer = players[voice_idx]
 	voice_idx = (voice_idx + 1) % players.size()

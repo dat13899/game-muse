@@ -59,6 +59,8 @@ var lv := 1
 var exp_cur := 0
 var exp_next := 100
 var cam_sens: float = 1.0
+var audio_vol: float = 0.85
+var invert_y: bool = false
 var ripple_cd := 0.0
 var ramen_cd := 0.0
 var score := 0
@@ -176,7 +178,7 @@ func _ready() -> void:
 	wave_start_ms = Time.get_ticks_msec()
 	_load_records()
 	pause_menu.set_language(lang_code)
-	pause_menu.sync_sensitivity(cam_sens)
+	_sync_settings_ui()
 	_apply_language(lang_code)
 	_connect_gameplay_signals()
 
@@ -251,7 +253,7 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 				int(item.get("streak", 0)),
 				str(item.get("rank", "-")),
 			])
-	var payload := "%s|%d|%s|%d|%d|%d|%s|%.2f|%s" % [
+	var payload := "%s|%d|%s|%d|%d|%d|%s|%.2f|%.2f|%d|%s" % [
 		SAVE_SALT,
 		int(rec.get("best_score", 0)),
 		str(rec.get("best_rank", "-")),
@@ -260,6 +262,8 @@ static func _compute_record_sig(rec: Dictionary) -> String:
 		int(rec.get("best_wave", 0)),
 		str(rec.get("lang", "vi")),
 		float(rec.get("cam_sens", 1.0)),
+		float(rec.get("audio_vol", 0.85)),
+		1 if bool(rec.get("invert_y", false)) else 0,
 		",".join(run_parts),
 	]
 	return payload.sha256_text()
@@ -278,6 +282,25 @@ func _show_tamper_notice() -> void:
 	if pause_menu:
 		pause_menu._set_map_status("SAVE_TAMPER_RESET", fb, "", Color(1.0, 0.52, 0.42))
 
+func _sync_settings_ui() -> void:
+	if sfx:
+		sfx.set_volume(audio_vol)
+	if pause_menu:
+		pause_menu.sync_sensitivity(cam_sens)
+		pause_menu.sync_volume(audio_vol)
+		pause_menu.sync_invert_y(invert_y)
+
+func _handle_save_tamper(warn_msg: String) -> void:
+	push_warning(warn_msg)
+	save_tamper_detected = true
+	cam_sens = 1.0
+	audio_vol = 0.85
+	invert_y = false
+	_reset_records()
+	_sync_settings_ui()
+	if not is_capture_mode:
+		_show_tamper_notice()
+
 func _load_records() -> void:
 	save_tamper_detected = false
 	if not FileAccess.file_exists(SAVE_PATH):
@@ -285,20 +308,17 @@ func _load_records() -> void:
 	var txt := FileAccess.get_file_as_string(SAVE_PATH)
 	var parsed: Variant = JSON.parse_string(txt)
 	if not (parsed is Dictionary):
-		push_warning("Save integrity: invalid hokage_records.json format, resetting records to 0.")
-		save_tamper_detected = true
-		cam_sens = 1.0
-		_reset_records()
-		if pause_menu:
-			pause_menu.sync_sensitivity(cam_sens)
-		if not is_capture_mode:
-			_show_tamper_notice()
+		_handle_save_tamper("Save integrity: invalid hokage_records.json format, resetting records to 0.")
 		return
 	var d: Dictionary = parsed
 	var r := str(d.get("best_rank", "-"))
 	var lc := str(d.get("lang", "vi"))
 	var raw_sens: Variant = d.get("cam_sens", 1.0)
 	var sens_ok := (raw_sens is int or raw_sens is float) and not is_nan(float(raw_sens)) and not is_inf(float(raw_sens))
+	var raw_vol: Variant = d.get("audio_vol", 0.85)
+	var vol_ok := (raw_vol is int or raw_vol is float) and not is_nan(float(raw_vol)) and not is_inf(float(raw_vol)) and float(raw_vol) >= 0.0 and float(raw_vol) <= 1.0
+	var raw_inv: Variant = d.get("invert_y", false)
+	var inv_ok := raw_inv is bool
 	var raw_runs: Variant = d.get("top_runs", [])
 	var clean_runs: Array = []
 	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
@@ -312,6 +332,8 @@ func _load_records() -> void:
 	var bounds_ok := (
 		runs_ok
 		and sens_ok
+		and vol_ok
+		and inv_ok
 		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
 		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
 		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
@@ -320,14 +342,7 @@ func _load_records() -> void:
 		and lc in ["vi", "en"]
 	)
 	if not bounds_ok:
-		push_warning("Save integrity: out-of-bounds or invalid values in hokage_records.json, resetting records to 0.")
-		save_tamper_detected = true
-		cam_sens = 1.0
-		_reset_records()
-		if pause_menu:
-			pause_menu.sync_sensitivity(cam_sens)
-		if not is_capture_mode:
-			_show_tamper_notice()
+		_handle_save_tamper("Save integrity: out-of-bounds or invalid values in hokage_records.json, resetting records to 0.")
 		return
 	var canonical := {
 		"best_score": int(d.get("best_score", 0)),
@@ -337,18 +352,13 @@ func _load_records() -> void:
 		"best_wave": int(d.get("best_wave", 0)),
 		"lang": lc,
 		"cam_sens": float(raw_sens),
+		"audio_vol": float(raw_vol),
+		"invert_y": bool(raw_inv),
 		"top_runs": clean_runs,
 	}
 	var legacy_no_sig := not d.has("sig")
 	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical):
-		push_warning("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
-		save_tamper_detected = true
-		cam_sens = 1.0
-		_reset_records()
-		if pause_menu:
-			pause_menu.sync_sensitivity(cam_sens)
-		if not is_capture_mode:
-			_show_tamper_notice()
+		_handle_save_tamper("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
 		return
 	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
 	best_rank = canonical["best_rank"]
@@ -357,8 +367,9 @@ func _load_records() -> void:
 	best_wave = clampi(int(canonical["best_wave"]), 0, MAX_BEST_WAVE)
 	lang_code = canonical["lang"]
 	cam_sens = snappedf(clampf(float(canonical["cam_sens"]), 0.5, 2.0), 0.01)
-	if pause_menu:
-		pause_menu.sync_sensitivity(cam_sens)
+	audio_vol = snappedf(clampf(float(canonical["audio_vol"]), 0.0, 1.0), 0.01)
+	invert_y = bool(canonical["invert_y"])
+	_sync_settings_ui()
 	top_runs = clean_runs
 	_sort_and_cap_top_runs()
 	if legacy_no_sig:
@@ -374,6 +385,7 @@ func _save_records() -> void:
 	best_rank = best_rank if best_rank in ["S", "A", "B", "C", "-"] else "-"
 	lang_code = "en" if lang_code == "en" else "vi"
 	cam_sens = snappedf(clampf(cam_sens, 0.5, 2.0), 0.01)
+	audio_vol = snappedf(clampf(audio_vol, 0.0, 1.0), 0.01)
 	var clean_runs: Array = []
 	for item in top_runs:
 		var clean := _sanitize_run_entry(item)
@@ -389,6 +401,8 @@ func _save_records() -> void:
 		"best_wave": best_wave,
 		"lang": lang_code,
 		"cam_sens": cam_sens,
+		"audio_vol": audio_vol,
+		"invert_y": invert_y,
 		"top_runs": top_runs,
 	}
 	rec["sig"] = _compute_record_sig(rec)
@@ -534,6 +548,16 @@ func _connect_gameplay_signals() -> void:
 	)
 	pause_menu.sensitivity_changed.connect(func(v: float):
 		cam_sens = snappedf(clampf(v, 0.5, 2.0), 0.01)
+		_save_records()
+	)
+	pause_menu.volume_changed.connect(func(v: float):
+		audio_vol = snappedf(clampf(v, 0.0, 1.0), 0.01)
+		if sfx:
+			sfx.set_volume(audio_vol)
+		_save_records()
+	)
+	pause_menu.invert_y_toggled.connect(func(enabled: bool):
+		invert_y = enabled
 		_save_records()
 	)
 	pause_menu.language_changed.connect(func(code: String):
@@ -949,7 +973,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and (rmb_held or mouse_look):
 		var mm := event as InputEventMouseMotion
 		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * cam_sens, -PI, PI)
-		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens, 0.22, 1.22)
+		var y_sign: float = -1.0 if invert_y else 1.0
+		cam_pitch = clampf(cam_pitch + mm.relative.y * 0.0035 * cam_sens * y_sign, 0.22, 1.22)
 	elif event is InputEventKey and not event.echo:
 		if event.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_CTRL, KEY_SHIFT]:
 			if event.pressed:
@@ -976,7 +1001,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if rpg_hud.help_visible and mouse_look:
 				_set_mouse_look(false)
 		elif event.keycode == KEY_M and sfx:
-			sfx.toggle_mute()
+			var now_muted := sfx.toggle_mute()
+			if pause_menu:
+				pause_menu.sync_mute(now_muted)
 		elif event.keycode == KEY_TAB:
 			cam_mode = 1 - cam_mode
 			if cam_mode == 1:
@@ -1501,10 +1528,13 @@ func _capture() -> void:
 	if lang_env != "" and pause_menu:
 		pause_menu.set_language(lang_env)
 	var pose_env := OS.get_environment("HERO_POSE")
-	if pose_env in ["sprint9_hof", "sprint10_skills_reset"]:
+	if pose_env in ["sprint9_hof", "sprint10_skills_reset", "sprint12_settings"]:
 		lv = 3; exp_cur = 60; exp_next = 182; max_hp = 130.0; max_ck = 130.0
 		hp = 124.0; ck = 110.0; score = 2640; combo_hits = 12; max_combo = 14
 		best_score = 2640; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		if pose_env == "sprint12_settings":
+			audio_vol = 0.85; cam_sens = 1.0; invert_y = false
+			_sync_settings_ui()
 		if enemies:
 			enemies.wave_level = 3
 			if missions:

@@ -5,6 +5,8 @@ signal resumed
 signal new_wave_requested
 signal mute_toggled(muted: bool)
 signal sensitivity_changed(val: float)
+signal volume_changed(val: float)
+signal invert_y_toggled(enabled: bool)
 signal language_changed(code: String)
 signal reset_records_requested
 
@@ -21,9 +23,13 @@ var cur_mode_str := "pause"
 var status_key := ""
 var status_fallback := ""
 var status_arg := ""
+var vol_lbl: Label
+var vol_slider: HSlider
+var vol_val_lbl: Label
 var sens_lbl: Label
 var sens_slider: HSlider
 var sens_val_lbl: Label
+var invert_btn: Button
 var map_hdr: Label
 var quit_btn: Button
 var reset_btn: Button
@@ -32,7 +38,9 @@ var status_lbl: Label
 var status_col := Color(0.85, 0.88, 0.94)
 var is_open := false
 var is_muted := false
+var audio_vol: float = 0.85
 var sens_val := 1.0
+var invert_y := false
 
 func _ready() -> void:
 	layer = 20
@@ -51,18 +59,18 @@ func _build_ui() -> void:
 	add_child(center)
 
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(410, 0)
+	panel.custom_minimum_size = Vector2(420, 0)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.08, 0.10, 0.15, 0.94)
 	st.border_color = Color(0.96, 0.62, 0.22, 0.85)
 	st.set_border_width_all(2); st.set_corner_radius_all(10)
 	st.content_margin_left = 20; st.content_margin_right = 20
-	st.content_margin_top = 16; st.content_margin_bottom = 16
+	st.content_margin_top = 14; st.content_margin_bottom = 14
 	panel.add_theme_stylebox_override("panel", st)
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 8)
 	panel.add_child(vb)
 
 	title_lbl = Label.new()
@@ -75,7 +83,7 @@ func _build_ui() -> void:
 	sub_lbl = Label.new()
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub_lbl.custom_minimum_size = Vector2(368, 0)
+	sub_lbl.custom_minimum_size = Vector2(380, 0)
 	sub_lbl.add_theme_font_size_override("font_size", 13)
 	sub_lbl.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
 	sub_lbl.visible = false
@@ -92,49 +100,46 @@ func _build_ui() -> void:
 	)
 	vb.add_child(wave_btn)
 
-	mute_btn = _btn("Âm thanh (BGM + SFX): BẬT")
+	_load_strings()
+
+	var vol_ui := _make_slider_row(vb, "Âm lượng", 0.0, 1.0, 0.05, audio_vol, "85%", func(v: float):
+		sync_volume(v)
+		volume_changed.emit(audio_vol)
+	)
+	vol_lbl = vol_ui["lbl"]; vol_slider = vol_ui["slider"]; vol_val_lbl = vol_ui["val"]
+
+	var sens_ui := _make_slider_row(vb, "Độ nhạy Chuột", 0.5, 2.0, 0.1, sens_val, "1.0x", func(v: float):
+		sync_sensitivity(v)
+		sensitivity_changed.emit(sens_val)
+	)
+	sens_lbl = sens_ui["lbl"]; sens_slider = sens_ui["slider"]; sens_val_lbl = sens_ui["val"]
+
+	var toggle_row := HBoxContainer.new()
+	toggle_row.add_theme_constant_override("separation", 8)
+	vb.add_child(toggle_row)
+
+	mute_btn = _btn("Âm thanh: BẬT")
+	mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mute_btn.pressed.connect(func():
-		var now_muted := not ("TẮT" in mute_btn.text or "OFF" in mute_btn.text)
+		var now_muted := not is_muted
 		sync_mute(now_muted)
 		mute_toggled.emit(now_muted)
 	)
-	vb.add_child(mute_btn)
+	toggle_row.add_child(mute_btn)
 
-	_load_strings()
+	invert_btn = _btn("Đảo trục Y: TẮT")
+	invert_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	invert_btn.pressed.connect(func():
+		sync_invert_y(not invert_y)
+		invert_y_toggled.emit(invert_y)
+	)
+	toggle_row.add_child(invert_btn)
+
 	lang_btn = _btn("Ngôn ngữ / Language: VI")
 	lang_btn.pressed.connect(func():
 		set_language("en" if lang_code == "vi" else "vi")
 	)
 	vb.add_child(lang_btn)
-
-	var sens_row := HBoxContainer.new()
-	sens_row.add_theme_constant_override("separation", 8)
-	vb.add_child(sens_row)
-
-	sens_lbl = Label.new()
-	sens_lbl.text = "Độ nhạy Chuột"
-	sens_lbl.add_theme_font_size_override("font_size", 13)
-	sens_row.add_child(sens_lbl)
-
-	sens_slider = HSlider.new()
-	sens_slider.min_value = 0.5; sens_slider.max_value = 2.0; sens_slider.step = 0.1; sens_slider.value = 1.0
-	sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sens_slider.custom_minimum_size = Vector2(110, 20)
-	sens_slider.value_changed.connect(func(v: float):
-		sens_val = clampf(v, 0.5, 2.0)
-		if sens_val_lbl:
-			sens_val_lbl.text = "%.1fx" % sens_val
-		sensitivity_changed.emit(sens_val)
-	)
-	sens_row.add_child(sens_slider)
-
-	sens_val_lbl = Label.new()
-	sens_val_lbl.text = "1.0x"
-	sens_val_lbl.custom_minimum_size = Vector2(38, 0)
-	sens_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sens_val_lbl.add_theme_font_size_override("font_size", 13)
-	sens_val_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
-	sens_row.add_child(sens_val_lbl)
 
 	map_hdr = Label.new()
 	map_hdr.text = "Đổi khu vực bản đồ OSM:"
@@ -160,7 +165,7 @@ func _build_ui() -> void:
 	status_lbl.add_theme_color_override("font_color", status_col)
 	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_lbl.custom_minimum_size = Vector2(368, 0)
+	status_lbl.custom_minimum_size = Vector2(380, 0)
 	status_lbl.visible = false
 	vb.add_child(status_lbl)
 
@@ -182,8 +187,31 @@ func _build_ui() -> void:
 func _btn(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(0, 34)
+	b.custom_minimum_size = Vector2(0, 32)
 	return b
+
+func _make_slider_row(parent: VBoxContainer, txt: String, min_v: float, max_v: float, step_v: float, init_v: float, init_readout: String, on_change: Callable) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var lbl := Label.new()
+	lbl.text = txt
+	lbl.add_theme_font_size_override("font_size", 13)
+	row.add_child(lbl)
+	var slider := HSlider.new()
+	slider.min_value = min_v; slider.max_value = max_v; slider.step = step_v; slider.value = init_v
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size = Vector2(110, 20)
+	slider.value_changed.connect(on_change)
+	row.add_child(slider)
+	var val_lbl := Label.new()
+	val_lbl.text = init_readout
+	val_lbl.custom_minimum_size = Vector2(40, 0)
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.add_theme_font_size_override("font_size", 13)
+	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	row.add_child(val_lbl)
+	return {"lbl": lbl, "slider": slider, "val": val_lbl}
 
 func _load_strings() -> void:
 	if FileAccess.file_exists("res://data/strings.csv"):
@@ -213,13 +241,26 @@ func sync_sensitivity(val: float) -> void:
 	if sens_val_lbl:
 		sens_val_lbl.text = "%.1fx" % sens_val
 
+func sync_volume(val: float) -> void:
+	audio_vol = clampf(val, 0.0, 1.0)
+	if vol_slider:
+		vol_slider.set_value_no_signal(audio_vol)
+	if vol_val_lbl:
+		vol_val_lbl.text = "%d%%" % int(roundf(audio_vol * 100.0))
+
+func sync_invert_y(enabled: bool) -> void:
+	invert_y = enabled
+	if invert_btn:
+		var fb := ("Invert Y: ON" if lang_code == "en" else "Đảo trục Y: BẬT") if invert_y else ("Invert Y: OFF" if lang_code == "en" else "Đảo trục Y: TẮT")
+		invert_btn.text = tr_loc("MENU_INVERT_Y_ON" if invert_y else "MENU_INVERT_Y_OFF", fb)
+
 func sync_mute(muted: bool) -> void:
 	is_muted = muted
 	if mute_btn:
 		if lang_code == "en":
-			mute_btn.text = "Audio (BGM + SFX): %s" % ("OFF" if muted else "ON")
+			mute_btn.text = "Audio: %s" % ("OFF" if muted else "ON")
 		else:
-			mute_btn.text = "Âm thanh (BGM + SFX): %s" % ("TẮT" if muted else "BẬT")
+			mute_btn.text = "Âm thanh: %s" % ("TẮT" if muted else "BẬT")
 
 func _process(delta: float) -> void:
 	if reset_confirm_t > 0.0:
@@ -251,6 +292,11 @@ func set_language(code: String) -> void:
 	if lang_btn:
 		lang_btn.text = ("Language / Ngôn ngữ: %s" if lang_code == "en" else "Ngôn ngữ / Language: %s") % lang_code.to_upper()
 	sync_mute(is_muted)
+	sync_invert_y(invert_y)
+	if vol_lbl:
+		vol_lbl.text = tr_loc("MENU_VOL", "Audio Volume" if lang_code == "en" else "Âm lượng")
+	if vol_val_lbl:
+		vol_val_lbl.text = "%d%%" % int(roundf(audio_vol * 100.0))
 	if sens_lbl:
 		sens_lbl.text = tr_loc("MENU_SENS", "Mouse Sensitivity" if lang_code == "en" else "Độ nhạy Chuột")
 	if sens_val_lbl:
@@ -264,6 +310,11 @@ func set_language(code: String) -> void:
 		_set_map_status(status_key, status_fallback, status_arg, status_col)
 	_apply_mode_texts(cur_mode_str, sub_lbl.text if sub_lbl else "")
 	language_changed.emit(lang_code)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_open and event is InputEventKey and not event.echo and event.pressed and event.keycode == KEY_ESCAPE:
+		toggle_open(false)
+		get_viewport().set_input_as_handled()
 
 func toggle_open(open: bool) -> void:
 	is_open = open
