@@ -182,14 +182,14 @@ func _apply_static_texts() -> void:
 			help_label.text = (
 				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
 				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Block)\n" +
-				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)  |  P (Freeze)  |  [T] Grid · [O] DoF · [K] Filter · [-/=] EV · [L] Bars · [V] Vignette · [J] Look · [1-3] Angle · [Y] Pose · [Q/E] Turn  |  [Z/X] Tilt · [C] Level · [/] FOV  |  F12 (Screenshot)\n" +
+				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)  |  P (Freeze)  |  [T] Grid · [O] DoF · [K] Filter · [-/=] EV · [L] Bars · [V] Vignette · [J] Look · [1-3] Angle · [Y] Pose · [Q/E] Turn · [Arrows] Pan  |  [Z/X] Tilt · [C] Level · [/] FOV  |  F12 (Screenshot)\n" +
 				"MAP: N (Minimap 210/420m)  |  V (Radar Focus)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone)"
 			)
 		else:
 			help_label.text = (
 				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
 				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Đỡ)\n" +
-				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)  |  P (Đóng băng)  |  [T] Lưới · [O] DoF · [K] Màu · [-/=] EV · [L] Khung · [V] Tối góc · [J] Mẫu · [1-3] Góc · [Y] Dáng · [Q/E] Xoay  |  [Z/X] Nghiêng · [C] Cân · [/] FOV  |  F12 (Chụp ảnh)\n" +
+				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)  |  P (Đóng băng)  |  [T] Lưới · [O] DoF · [K] Màu · [-/=] EV · [L] Khung · [V] Tối góc · [J] Mẫu · [1-3] Góc · [Y] Dáng · [Q/E] Xoay · [Mũi tên] Dịch  |  [Z/X] Nghiêng · [C] Cân · [/] FOV  |  F12 (Chụp ảnh)\n" +
 				"BẢN ĐỒ: N (Minimap 210/420m)  |  V (Lọc Radar)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới)"
 			)
 	if score_label and _last_stats.is_empty():

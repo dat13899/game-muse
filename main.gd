@@ -128,6 +128,10 @@ const PHOTO_FOV_MIN := 35.0
 const PHOTO_FOV_MAX := 85.0
 const PHOTO_FOV_SPEED := 32.0
 const PHOTO_HERO_TURN_SPEED := 2.4
+const PHOTO_PAN_MAX_X := 1.5
+const PHOTO_PAN_MIN_Y := -0.8
+const PHOTO_PAN_MAX_Y := 1.2
+const PHOTO_PAN_SPEED := 2.2
 const PHOTO_FILTERS: Array[Dictionary] = [
 	{"id": "normal", "enabled": false, "sat": 1.0, "con": 1.0, "bri": 1.0},
 	{"id": "vivid", "enabled": true, "sat": 1.32, "con": 1.10, "bri": 1.04},
@@ -166,6 +170,7 @@ var cam_dist_smooth := 24.0
 var cam_pitch := 0.56
 var cam_roll_deg: float = 0.0
 var cam_fov_deg: float = CAM_DEFAULT_FOV
+var cam_pan_offset: Vector2 = Vector2.ZERO
 var drone_target := Vector3(32.0, 0.0, 32.0)
 var drone_dist := 76.8
 var cam_look_pos := Vector3(12.0, 0.8, 108.0)
@@ -288,8 +293,10 @@ func set_hud_visible(on: bool) -> void:
 		set_photo_dof(false)
 		set_photo_grid(false)
 		set_photo_frozen(false, false)
+		cam_pan_offset = Vector2.ZERO
 		cam_roll_deg = 0.0
 		cam_fov_deg = CAM_DEFAULT_FOV
+		cam_pan_offset = Vector2.ZERO
 		if cam:
 			cam.fov = cam_fov_deg
 		cam_zoom = maxf(cam_zoom, PLAY_ZOOM_MIN)
@@ -1111,6 +1118,7 @@ func _connect_gameplay_signals() -> void:
 		set_photo_dof(false)
 		set_photo_grid(false)
 		set_photo_frozen(false, false)
+		cam_pan_offset = Vector2.ZERO
 		if sfx:
 			sfx.set_menu_ducked(true)
 	)
@@ -1599,6 +1607,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
+			cam_pan_offset = Vector2.ZERO
 			if cam:
 				cam.fov = cam_fov_deg
 			photo_look_idx = -1
@@ -1636,6 +1645,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_record_run()
 			_held_keys.clear()
 			cam_mode = 0; cam_zoom = 1.0; cam_yaw = 0.0; cam_yaw_smooth = 0.0; cam_dist_smooth = 24.0; cam_pitch = 0.56; drone_dist = 76.8
+			cam_pan_offset = Vector2.ZERO
 			char_vy = 0.0; is_grounded = true; is_climbing = false
 			dash_timer = 0.0; slide_timer = 0.0; rasengan_state = 0
 			parry_streak = 0; parry_streak_t = 0.0; run_best_streak = 0
@@ -1814,16 +1824,30 @@ func _update_photo_camera_adjust(dt: float) -> void:
 		hero.current_yaw = new_yaw
 		hero.prev_yaw = new_yaw
 		facing_dir = Vector2(-sin(new_yaw), -cos(new_yaw))
+	var pan_x := 0.0
+	if _is_key_held(KEY_LEFT):
+		pan_x -= 1.0
+	if _is_key_held(KEY_RIGHT):
+		pan_x += 1.0
+	if pan_x != 0.0:
+		cam_pan_offset.x = clampf(cam_pan_offset.x + pan_x * PHOTO_PAN_SPEED * dt, -PHOTO_PAN_MAX_X, PHOTO_PAN_MAX_X)
+	var pan_y := 0.0
+	if _is_key_held(KEY_UP):
+		pan_y += 1.0
+	if _is_key_held(KEY_DOWN):
+		pan_y -= 1.0
+	if pan_y != 0.0:
+		cam_pan_offset.y = clampf(cam_pan_offset.y + pan_y * PHOTO_PAN_SPEED * dt, PHOTO_PAN_MIN_Y, PHOTO_PAN_MAX_Y)
 
 func _is_key_held(kc: Key) -> bool:
 	return Input.is_key_pressed(kc) or bool(_held_keys.get(kc, false))
 
 func _read_move_input(dt: float) -> Vector2:
 	var ix := 0.0; var iz := 0.0
-	if _is_key_held(KEY_A) or _is_key_held(KEY_LEFT): ix -= 1.0
-	if _is_key_held(KEY_D) or _is_key_held(KEY_RIGHT): ix += 1.0
-	if _is_key_held(KEY_W) or _is_key_held(KEY_UP): iz -= 1.0
-	if _is_key_held(KEY_S) or _is_key_held(KEY_DOWN): iz += 1.0
+	if _is_key_held(KEY_A) or (hud_visible and _is_key_held(KEY_LEFT)): ix -= 1.0
+	if _is_key_held(KEY_D) or (hud_visible and _is_key_held(KEY_RIGHT)): ix += 1.0
+	if _is_key_held(KEY_W) or (hud_visible and _is_key_held(KEY_UP)): iz -= 1.0
+	if _is_key_held(KEY_S) or (hud_visible and _is_key_held(KEY_DOWN)): iz += 1.0
 	# Gentle auto-follow camera when turning laterally without dragging mouse
 	if cam_mode == 0 and not rmb_held and not mouse_look and absf(ix) > 0.1:
 		cam_yaw = wrapf(cam_yaw - ix * 0.72 * dt, -PI, PI)
@@ -2068,10 +2092,13 @@ func _update_camera(dt: float) -> void:
 	var target: Vector3 = char_pos if cam_mode == 0 else drone_target
 	var target_dist: float = (24.0 * cam_zoom) if cam_mode == 0 else drone_dist
 	cam_yaw_smooth = lerp_angle(cam_yaw_smooth, cam_yaw, 1.0 - exp(-10.0 * dt))
-	var desired_look := target + Vector3(0.0, 1.0, 0.0)
+	var pan_world := Vector3.ZERO
+	if cam_mode == 0 and cam_pan_offset != Vector2.ZERO:
+		pan_world = Vector3(cos(cam_yaw_smooth), 0.0, -sin(cam_yaw_smooth)) * cam_pan_offset.x + Vector3(0.0, cam_pan_offset.y, 0.0)
+	var desired_look := target + Vector3(0.0, 1.0, 0.0) + pan_world
 	var probe_h := cos(cam_pitch) * target_dist
 	var probe_v := sin(cam_pitch) * target_dist
-	var probe_cam := target + Vector3(sin(cam_yaw_smooth) * probe_h, probe_v, cos(cam_yaw_smooth) * probe_h)
+	var probe_cam := target + Vector3(sin(cam_yaw_smooth) * probe_h, probe_v, cos(cam_yaw_smooth) * probe_h) + pan_world
 	if cam_mode == 0:
 		var safe_dist := compute_safe_camera_dist(desired_look, probe_cam, target_dist)
 		var dist_rate := 14.0 if safe_dist < cam_dist_smooth else 6.5
@@ -2080,7 +2107,7 @@ func _update_camera(dt: float) -> void:
 		cam_dist_smooth = lerpf(cam_dist_smooth, target_dist, 1.0 - exp(-8.0 * dt))
 	var horiz := cos(cam_pitch) * cam_dist_smooth
 	var vert := sin(cam_pitch) * cam_dist_smooth
-	var desired_cam := target + Vector3(sin(cam_yaw_smooth) * horiz, vert, cos(cam_yaw_smooth) * horiz)
+	var desired_cam := target + Vector3(sin(cam_yaw_smooth) * horiz, vert, cos(cam_yaw_smooth) * horiz) + pan_world
 	if city:
 		if cam_mode == 0:
 			desired_cam.y = maxf(desired_cam.y, city.get_floor_height(desired_cam.x, desired_cam.z, desired_cam.y) + 0.65)
@@ -3642,7 +3669,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn" or pose_env == "sprint59_photo_pan":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3706,6 +3733,24 @@ func _capture() -> void:
 				hero.current_yaw = yaw_58
 				hero.prev_yaw = yaw_58
 				facing_dir = Vector2(-sin(yaw_58), -cos(yaw_58))
+		elif pose_env == "sprint59_photo_pan":
+			set_photo_look(0, false)
+			apply_photo_angle(0, false)
+			set_photo_pose(1, true)
+			if hero:
+				var yaw_59 := wrapf(cam_yaw + PI - 0.45, -PI, PI)
+				hero.rotation.y = yaw_59
+				hero.current_yaw = yaw_59
+				hero.prev_yaw = yaw_59
+				facing_dir = Vector2(-sin(yaw_59), -cos(yaw_59))
+			cam_pan_offset = Vector2(-0.85, 0.25)
+			var pan_59 := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw)) * cam_pan_offset.x + Vector3(0.0, cam_pan_offset.y, 0.0)
+			var h_59 := cos(cam_pitch) * cam_dist_smooth
+			var v_59 := sin(cam_pitch) * cam_dist_smooth
+			cam.position = char_pos + Vector3(sin(cam_yaw) * h_59, v_59, cos(cam_yaw) * h_59) + pan_59
+			cam_look_pos = char_pos + Vector3(0.0, 1.0, 0.0) + pan_59
+			cam.look_at(cam_look_pos, Vector3.UP)
+			_update_camera(0.016)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

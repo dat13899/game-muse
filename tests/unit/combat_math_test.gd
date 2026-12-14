@@ -1911,6 +1911,40 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, is_equal_approx(m.hero.rotation.y, wrapf(yaw58_0 - m.PHOTO_HERO_TURN_SPEED * 0.25, -PI, PI)), "Sprint 58 E must rotate hero -yaw in live Photo Mode"): return
 	m.set_hud_visible(true)
 
+	# Sprint 59: Photo Mode Camera Framing Pan [Arrows] & Reset [C]
+	if not Helpers.check(self, is_equal_approx(m.PHOTO_PAN_MAX_X, 1.5) and is_equal_approx(m.PHOTO_PAN_MIN_Y, -0.8) and is_equal_approx(m.PHOTO_PAN_MAX_Y, 1.2) and is_equal_approx(m.PHOTO_PAN_SPEED, 2.2), "Sprint 59 PHOTO_PAN constants mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[Arrows] Pan" in m.rpg_hud.help_label.text, "Sprint 59 [F1] EN help must include [Arrows] Pan"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[Mũi tên] Dịch" in m.rpg_hud.help_label.text, "Sprint 59 [F1] VI help must include [Mũi tên] Dịch"): return
+	m._held_keys[KEY_LEFT] = true
+	m._held_keys[KEY_UP] = true
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.clear()
+	if not Helpers.check(self, m.cam_pan_offset == Vector2.ZERO, "Sprint 59 _update_photo_camera_adjust must ignore Arrows while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_frozen(true, false)
+	m._held_keys[KEY_LEFT] = true
+	m._held_keys[KEY_UP] = true
+	var mv59: Vector2 = m._read_move_input(0.016)
+	m._update_photo_camera_adjust(0.25)
+	m._held_keys.clear()
+	if not Helpers.check(self, mv59 == Vector2.ZERO, "Sprint 59 _read_move_input must ignore Arrows when not hud_visible"): return
+	if not Helpers.check(self, is_equal_approx(m.cam_pan_offset.x, -m.PHOTO_PAN_SPEED * 0.25) and is_equal_approx(m.cam_pan_offset.y, m.PHOTO_PAN_SPEED * 0.25), "Sprint 59 Arrows must pan cam_pan_offset while frozen"): return
+	m._held_keys[KEY_LEFT] = true
+	m._held_keys[KEY_UP] = true
+	m._update_photo_camera_adjust(2.0)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.cam_pan_offset.x, -m.PHOTO_PAN_MAX_X) and is_equal_approx(m.cam_pan_offset.y, m.PHOTO_PAN_MAX_Y), "Sprint 59 Arrows must clamp at [-1.5, +1.2]"): return
+	m.set_photo_frozen(false, false)
+	m._held_keys[KEY_RIGHT] = true
+	m._held_keys[KEY_DOWN] = true
+	m._update_photo_camera_adjust(2.0)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.cam_pan_offset.x, m.PHOTO_PAN_MAX_X) and is_equal_approx(m.cam_pan_offset.y, m.PHOTO_PAN_MIN_Y), "Sprint 59 Arrows must clamp at [+1.5, -0.8] in live Photo Mode"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.cam_pan_offset == Vector2.ZERO, "Sprint 59 set_hud_visible(true) must reset cam_pan_offset"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

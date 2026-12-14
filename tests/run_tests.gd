@@ -2813,5 +2813,79 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_F5, false)
 	await process_frame
 
+	# E2E Sprint 59: Photo Mode Camera Framing Pan [Arrows] & Reset [C]
+	send_key_state.call(KEY_LEFT, true)
+	for _l59 in 3:
+		await process_frame
+	send_key_state.call(KEY_LEFT, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.cam_pan_offset == Vector2.ZERO, "E2E Sprint 59 Arrows while HUD visible must keep cam_pan_offset at ZERO"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	var pos_frozen59: Vector3 = m.char_pos
+	send_key_state.call(KEY_LEFT, true)
+	send_key_state.call(KEY_UP, true)
+	for _lu59 in 5:
+		await process_frame
+	send_key_state.call(KEY_LEFT, false)
+	send_key_state.call(KEY_UP, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and m.cam_pan_offset.x < -0.05 and m.cam_pan_offset.y > 0.05 and m.char_pos.is_equal_approx(pos_frozen59), "E2E Sprint 59 Arrows while frozen must pan camera without moving hero"): return
+
+	send_key_state.call(KEY_RIGHT, true)
+	send_key_state.call(KEY_DOWN, true)
+	for _rd59 in 10:
+		await process_frame
+	send_key_state.call(KEY_RIGHT, false)
+	send_key_state.call(KEY_DOWN, false)
+	await process_frame
+	if not Helpers.check(self, m.cam_pan_offset.x > 0.0 and m.cam_pan_offset.x <= m.PHOTO_PAN_MAX_X and m.cam_pan_offset.y < 0.0 and m.cam_pan_offset.y >= m.PHOTO_PAN_MIN_Y, "E2E Sprint 59 Right/Down must pan within clamped bounds"): return
+
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	send_key_state.call(KEY_C, false)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and m.cam_pan_offset == Vector2.ZERO, "E2E Sprint 59 KEY_C must reset cam_pan_offset to ZERO"): return
+
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	var pos_live59: Vector3 = m.char_pos
+	send_key_state.call(KEY_LEFT, true)
+	for _ll59 in 4:
+		await process_frame
+	send_key_state.call(KEY_LEFT, false)
+	await process_frame
+	if not Helpers.check(self, not m.photo_frozen and not m.hud_visible and m.cam_pan_offset.x < -0.05 and m.char_pos.is_equal_approx(pos_live59), "E2E Sprint 59 Arrows in live Photo Mode must pan camera without moving hero"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.cam_pan_offset == Vector2.ZERO, "E2E Sprint 59 KEY_H exit must reset cam_pan_offset to ZERO"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_RIGHT, true)
+	for _r59b in 3:
+		await process_frame
+	send_key_state.call(KEY_RIGHT, false)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and m.cam_pan_offset == Vector2.ZERO, "E2E Sprint 59 KEY_F5 must reset cam_pan_offset to ZERO"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)
