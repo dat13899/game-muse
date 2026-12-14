@@ -2955,5 +2955,73 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "E2E Sprint 60 KEY_F5 must reset sun yaw"): return
 
+	# E2E Sprint 61: Photo Mode Sun Elevation [;]/['] & Reset [C]
+	send_key_state.call(KEY_SEMICOLON, true)
+	for _s61 in 3:
+		await process_frame
+	send_key_state.call(KEY_SEMICOLON, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "E2E Sprint 61 Semicolon while HUD visible must keep sun at base pitch"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	send_key_state.call(KEY_SEMICOLON, true)
+	for _p61 in 4:
+		await process_frame
+	send_key_state.call(KEY_SEMICOLON, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_frozen and m.photo_sun_pitch_deg > m._base_sun_pitch_deg and m.photo_sun_pitch_deg <= -10.0 and is_equal_approx(m.sun.rotation_degrees.x, m.photo_sun_pitch_deg), "E2E Sprint 61 Semicolon while frozen must lower sun pitch toward -10"): return
+
+	send_key_state.call(KEY_APOSTROPHE, true)
+	for _a61 in 10:
+		await process_frame
+	send_key_state.call(KEY_APOSTROPHE, false)
+	await process_frame
+	if not Helpers.check(self, m.photo_sun_pitch_deg < m._base_sun_pitch_deg and m.photo_sun_pitch_deg >= -80.0 and is_equal_approx(m.sun.rotation_degrees.x, m.photo_sun_pitch_deg), "E2E Sprint 61 Apostrophe while frozen must raise sun pitch toward -80"): return
+
+	send_key_state.call(KEY_C, true)
+	await process_frame
+	send_key_state.call(KEY_C, false)
+	await process_frame
+	if not Helpers.check(self, not m.hud_visible and is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "E2E Sprint 61 KEY_C must reset sun pitch"): return
+
+	send_key_state.call(KEY_P, true)
+	await process_frame
+	send_key_state.call(KEY_P, false)
+	await process_frame
+	send_key_state.call(KEY_SEMICOLON, true)
+	for _l61 in 4:
+		await process_frame
+	send_key_state.call(KEY_SEMICOLON, false)
+	await process_frame
+	if not Helpers.check(self, not m.photo_frozen and not m.hud_visible and m.photo_sun_pitch_deg > m._base_sun_pitch_deg and is_equal_approx(m.sun.rotation_degrees.x, m.photo_sun_pitch_deg), "E2E Sprint 61 Semicolon in live Photo Mode must adjust sun pitch"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "E2E Sprint 61 KEY_H exit must reset sun pitch"): return
+
+	send_key_state.call(KEY_H, true)
+	await process_frame
+	send_key_state.call(KEY_H, false)
+	await process_frame
+	send_key_state.call(KEY_APOSTROPHE, true)
+	for _f61 in 4:
+		await process_frame
+	send_key_state.call(KEY_APOSTROPHE, false)
+	await process_frame
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	if not Helpers.check(self, m.hud_visible and is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "E2E Sprint 61 KEY_F5 must reset sun pitch"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -1977,6 +1977,42 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, is_equal_approx(m.photo_sun_offset_deg, 0.0) and is_equal_approx(m.sun.rotation_degrees.y, m._base_sun_yaw_deg), "Sprint 60 set_hud_visible(true) must reset sun offset"): return
 
+	# Sprint 61: Photo Mode Sun Elevation [;]/['] & Reset [C]
+	if not Helpers.check(self, is_equal_approx(m.PHOTO_SUN_MIN_PITCH, -80.0) and is_equal_approx(m.PHOTO_SUN_MAX_PITCH, -10.0) and is_equal_approx(m.PHOTO_SUN_PITCH_SPEED, 34.0) and is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "Sprint 61 sun pitch constants and base pitch mismatch"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[;/'] Elev" in m.rpg_hud.help_label.text, "Sprint 61 [F1] EN help must include [;/'] Elev"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[;/'] Cao nắng" in m.rpg_hud.help_label.text, "Sprint 61 [F1] VI help must include [;/'] Cao nắng"): return
+	m._held_keys[KEY_SEMICOLON] = true
+	m._update_photo_camera_adjust(0.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "Sprint 61 _update_photo_camera_adjust must ignore Semicolon while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_frozen(true, false)
+	m._held_keys[KEY_SEMICOLON] = true
+	m._update_photo_camera_adjust(0.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg + 17.0) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg + 17.0), "Sprint 61 Semicolon must lower sun pitch toward -10 while frozen"): return
+	m._held_keys[KEY_SEMICOLON] = true
+	m._update_photo_camera_adjust(2.0)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, -10.0) and is_equal_approx(m.sun.rotation_degrees.x, -10.0), "Sprint 61 Semicolon must clamp at -10.0"): return
+	m._held_keys[KEY_APOSTROPHE] = true
+	m._update_photo_camera_adjust(1.0)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, -44.0) and is_equal_approx(m.sun.rotation_degrees.x, -44.0), "Sprint 61 Apostrophe must raise sun pitch toward -80 while frozen"): return
+	m._held_keys[KEY_APOSTROPHE] = true
+	m._update_photo_camera_adjust(2.0)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, -80.0) and is_equal_approx(m.sun.rotation_degrees.x, -80.0), "Sprint 61 Apostrophe must clamp at -80.0"): return
+	m.set_photo_frozen(false, false)
+	m._held_keys[KEY_SEMICOLON] = true
+	m._update_photo_camera_adjust(0.5)
+	m._held_keys.clear()
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, -63.0) and is_equal_approx(m.sun.rotation_degrees.x, -63.0), "Sprint 61 Semicolon must adjust sun pitch in live Photo Mode"): return
+	m.set_hud_visible(true)
+	if not Helpers.check(self, is_equal_approx(m.photo_sun_pitch_deg, m._base_sun_pitch_deg) and is_equal_approx(m.sun.rotation_degrees.x, m._base_sun_pitch_deg), "Sprint 61 set_hud_visible(true) must reset sun pitch"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
