@@ -171,6 +171,10 @@ var _base_sun_pitch_deg: float = -46.0
 var _base_sun_color: Color = Color(1.0, 0.97, 0.92)
 var _base_sun_energy: float = 0.98
 var _base_ambient_color: Color = Color(0.74, 0.80, 0.88)
+var _base_sky_top: Color = Color(0.60, 0.78, 0.94)
+var _base_sky_horizon: Color = Color(0.92, 0.94, 0.96)
+var _base_fog_color: Color = Color(0.92, 0.94, 0.95)
+var _sky_mat: ProceduralSkyMaterial = null
 var world_env: WorldEnvironment
 var cam_mode := 0
 var cam_zoom := 1.0
@@ -332,25 +336,37 @@ func set_photo_grid(on: bool) -> void:
 
 func _sync_photo_sun() -> void:
 	var mood: String = get_photo_mood_name()
+	var sun_col: Color = _base_sun_color
+	var sun_en: float = _base_sun_energy
+	var amb_col: Color = _base_ambient_color
+	var sky_top: Color = _base_sky_top
+	var sky_horizon: Color = _base_sky_horizon
+	var fog_col: Color = _base_fog_color
+	if mood == "golden":
+		sun_col = Color(1.0, 0.78, 0.48)
+		sun_en = _base_sun_energy * 1.15
+		amb_col = Color(0.58, 0.42, 0.34)
+		sky_top = Color(0.38, 0.42, 0.62)
+		sky_horizon = Color(1.0, 0.64, 0.34)
+		fog_col = Color(0.86, 0.62, 0.42)
+	elif mood == "dusk":
+		sun_col = Color(0.62, 0.76, 1.0)
+		sun_en = _base_sun_energy * 0.78
+		amb_col = Color(0.28, 0.38, 0.56)
+		sky_top = Color(0.10, 0.14, 0.28)
+		sky_horizon = Color(0.32, 0.42, 0.68)
+		fog_col = Color(0.28, 0.36, 0.56)
 	if sun:
 		sun.rotation_degrees.x = photo_sun_pitch_deg
 		sun.rotation_degrees.y = _base_sun_yaw_deg + photo_sun_offset_deg
-		if mood == "golden":
-			sun.light_color = Color(1.0, 0.78, 0.48)
-			sun.light_energy = _base_sun_energy * 1.15
-		elif mood == "dusk":
-			sun.light_color = Color(0.62, 0.76, 1.0)
-			sun.light_energy = _base_sun_energy * 0.78
-		else:
-			sun.light_color = _base_sun_color
-			sun.light_energy = _base_sun_energy
+		sun.light_color = sun_col
+		sun.light_energy = sun_en
+	if _sky_mat:
+		_sky_mat.sky_top_color = sky_top
+		_sky_mat.sky_horizon_color = sky_horizon
 	if world_env and world_env.environment:
-		if mood == "golden":
-			world_env.environment.ambient_light_color = Color(0.58, 0.42, 0.34)
-		elif mood == "dusk":
-			world_env.environment.ambient_light_color = Color(0.28, 0.38, 0.56)
-		else:
-			world_env.environment.ambient_light_color = _base_ambient_color
+		world_env.environment.ambient_light_color = amb_col
+		world_env.environment.fog_light_color = fog_col
 
 func get_photo_mood_name() -> String:
 	return PHOTO_MOODS[photo_mood_idx]
@@ -1357,6 +1373,9 @@ func _build_environment() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.60, 0.78, 0.94)
 	sky_mat.sky_horizon_color = Color(0.92, 0.94, 0.96)
+	_sky_mat = sky_mat
+	_base_sky_top = sky_mat.sky_top_color
+	_base_sky_horizon = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.88, 0.87, 0.84)
 	sky_mat.ground_horizon_color = Color(0.92, 0.93, 0.92)
 	sky.sky_material = sky_mat
@@ -1374,6 +1393,7 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.92, 0.94, 0.95)
+	_base_fog_color = env.fog_light_color
 	env.fog_depth_begin = 1150.0
 	env.fog_depth_end = 2800.0
 	we.environment = env
@@ -3760,7 +3780,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn" or pose_env == "sprint59_photo_pan" or pose_env == "sprint60_photo_sun" or pose_env == "sprint61_photo_sun_elev" or pose_env == "sprint62_photo_mood":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev" or pose_env == "sprint53_photo_letterbox" or pose_env == "sprint54_photo_vignette" or pose_env == "sprint55_photo_preset" or pose_env == "sprint56_photo_angles" or pose_env == "sprint57_photo_pose" or pose_env == "sprint58_photo_hero_turn" or pose_env == "sprint59_photo_pan" or pose_env == "sprint60_photo_sun" or pose_env == "sprint61_photo_sun_elev" or pose_env == "sprint62_photo_mood" or pose_env == "sprint63_photo_sky":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3883,6 +3903,21 @@ func _capture() -> void:
 			photo_sun_pitch_deg = -14.0
 			set_photo_mood(1)
 			_update_camera(0.016)
+		elif pose_env == "sprint63_photo_sky":
+			set_photo_look(0, false)
+			apply_photo_angle(2, false)
+			set_photo_pose(1, true)
+			cam_pitch = 0.08
+			if hero:
+				var yaw_63 := wrapf(cam_yaw + PI - 0.35, -PI, PI)
+				hero.rotation.y = yaw_63
+				hero.current_yaw = yaw_63
+				hero.prev_yaw = yaw_63
+				facing_dir = Vector2(-sin(yaw_63), -cos(yaw_63))
+			photo_sun_offset_deg = 135.0
+			photo_sun_pitch_deg = -14.0
+			set_photo_mood(2)
+			_update_camera(0.016)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
@@ -3921,6 +3956,7 @@ func _quit_capture() -> void:
 	kunais.clear()
 	if cam:
 		cam.attributes = null
+	_sky_mat = null
 	var tree := get_tree()
 	tree.paused = false
 	await tree.create_timer(0.25, true).timeout
@@ -3969,6 +4005,7 @@ func _exit_tree() -> void:
 	kunais.clear()
 	if cam:
 		cam.attributes = null
+	_sky_mat = null
 
 func _spawn_clones() -> void:
 	_clear_clones()
