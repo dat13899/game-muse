@@ -663,9 +663,15 @@ func _connect_gameplay_signals() -> void:
 		if sfx:
 			sfx.play("pickup", 0.0, -6.0)
 	)
+	pause_menu.opened.connect(func():
+		if sfx:
+			sfx.set_menu_ducked(true)
+	)
 	pause_menu.resumed.connect(func():
 		save_tamper_detected = false
 		_held_keys.clear()
+		if sfx:
+			sfx.set_menu_ducked(false)
 	)
 	missions.scroll_collected.connect(func(_c, _t, p):
 		hp = minf(max_hp, hp + 15.0)
@@ -749,6 +755,7 @@ func _connect_gameplay_signals() -> void:
 			missions.show_toast(p2_msg, Color(1.0, 0.42, 0.18))
 		if sfx:
 			sfx.play("phase2_roar", 0.03, -2.5)
+			sfx.trigger_bgm_duck(1.4, SfxManager.BGM_EVENT_DUCK_DB)
 	)
 	enemies.player_hit.connect(func(dmg, kdir):
 		if dash_timer > 0.0 or rasengan_state == 2 or invuln_t > 0.0:
@@ -1143,6 +1150,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if missions:
 				missions.set_low_hp_aid(false)
 				missions.clear_waypoint()
+			if sfx:
+				sfx.bgm_duck_t = 0.0
+				sfx.bgm_duck_db = 0.0
+				sfx.set_menu_ducked(false)
 			_clear_clones()
 			_start_wave(1)
 			_ensure_clear_spawn()
@@ -1212,8 +1223,8 @@ func _process(delta: float) -> void:
 			if OS.get_environment("HERO_SHOW_HUD") != "":
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
-				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2"])
+				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -1253,7 +1264,7 @@ func _process(delta: float) -> void:
 		if hero:
 			hero.update_hero(dt, facing_dir, 0.0, true)
 	if missions:
-		missions.update_missions(dt, char_pos, facing_dir, enemies.get_alive_positions_xz() if enemies else [])
+		missions.update_missions(dt, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
 	_update_camera(dt)
 	_update_hud()
 
@@ -2166,6 +2177,55 @@ func _capture() -> void:
 			missions._refresh_tracker()
 			missions.update_compass(cam)
 		for _w in 18:
+			await get_tree().process_frame
+	elif pose_env == "sprint21_boss_ring_duck":
+		cam_mode = 0
+		cam_zoom = 0.78
+		cam_dist_smooth = 24.0 * cam_zoom
+		cam_yaw = 0.14; cam_yaw_smooth = 0.14; cam_pitch = 0.44
+		lv = 3; exp_cur = 152; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 114.0; ck = 102.0; ramen_cd = 0.0; score = 4480; combo_hits = 11; parry_streak = 2; parry_streak_t = 3.4
+		best_score = 4480; best_rank = "S"; best_streak = 4; best_combo = 14; best_wave = 3
+		skill_cds["kunai"] = get_kunai_cooldown()
+		if city:
+			var p_xz := city.find_clear_ground(Vector2(city.ramen_pos.x - 90.0, city.ramen_pos.z - 48.0), 0.0, 12.0)
+			var p_fy := city.get_floor_height(p_xz.x, p_xz.y, 0.25)
+			char_pos = Vector3(p_xz.x, p_fy, p_xz.y)
+			hero.position = char_pos
+			facing_dir = Vector2(-0.18, -0.98).normalized()
+		if missions:
+			missions.player_xz = Vector2(char_pos.x, char_pos.z)
+			missions.set_minimap_zoom(210.0)
+			missions.clear_waypoint()
+		var boss_cap21: Dictionary = {}
+		if enemies:
+			var b_list21: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list21.is_empty():
+				boss_cap21 = b_list21[0]
+				var b_xz21: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 4.0, char_pos.z - 16.0), 0.0, 8.0)
+				var b_fy21: float = city.get_floor_height(b_xz21.x, b_xz21.y, char_pos.y)
+				boss_cap21["pos"] = Vector3(b_xz21.x, b_fy21, b_xz21.y)
+				boss_cap21["node"].position = boss_cap21["pos"]
+				boss_cap21["facing"] = Vector2(char_pos.x - b_xz21.x, char_pos.z - b_xz21.y).normalized()
+				boss_cap21["hp"] = float(boss_cap21["max_hp"]) * 0.60
+			var mob_list21: Array = enemies.enemies.filter(func(x): return not x["is_boss"] and not x["dead"])
+			var mob_offsets := [Vector2(48.0, -64.0), Vector2(-72.0, 38.0), Vector2(68.0, 48.0)]
+			for mi in mini(mob_list21.size(), mob_offsets.size()):
+				var me21: Dictionary = mob_list21[mi]
+				var mxz := city.find_clear_ground(Vector2(char_pos.x, char_pos.z) + mob_offsets[mi], 0.0, 10.0)
+				var mfy := city.get_floor_height(mxz.x, mxz.y, char_pos.y)
+				me21["pos"] = Vector3(mxz.x, mfy, mxz.y)
+				me21["node"].position = me21["pos"]
+		var h_c := cos(cam_pitch) * cam_dist_smooth
+		var v_c := sin(cam_pitch) * cam_dist_smooth
+		cam.position = char_pos + Vector3(sin(cam_yaw) * h_c, v_c, cos(cam_yaw) * h_c)
+		cam_look_pos = char_pos + Vector3(0.0, 1.2, 0.0)
+		cam.look_at(cam_look_pos, Vector3.UP)
+		for _w in 12:
+			await get_tree().process_frame
+		if enemies and not boss_cap21.is_empty():
+			enemies._damage_enemy(boss_cap21, float(boss_cap21["max_hp"]) * 0.25, boss_cap21["facing"], 0.0, true, 25.0)
+		for _w2 in 8:
 			await get_tree().process_frame
 	else:
 		for i in 25:

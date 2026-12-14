@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Pause / Settings / Quick Map Switcher Overlay (toggled by Esc).
 
+signal opened
 signal resumed
 signal new_wave_requested
 signal mute_toggled(muted: bool)
@@ -369,6 +370,7 @@ func toggle_open(open: bool) -> void:
 	_refresh_reset_btn()
 	if open:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		opened.emit()
 	else:
 		if status_key in ["SAVE_TAMPER_RESET", "TOAST_RECORDS_RESET"] and status_lbl:
 			status_lbl.visible = false

@@ -2,6 +2,10 @@ extends Node
 ## Zero-dependency procedural WAV SFX synthesizer + polyphonic AudioStreamPlayer pool.
 
 const SAMPLE_RATE := 22050
+const BGM_BASE_DB := -18.0
+const BGM_MENU_DUCK_DB := -7.0
+const BGM_EVENT_DUCK_DB := -4.0
+
 var sounds: Dictionary = {}
 var players: Array[AudioStreamPlayer] = []
 var bgm_player: AudioStreamPlayer
@@ -10,15 +14,19 @@ var muted := false
 var bgm_enabled: bool = true
 var audio_vol: float = 0.85
 var step_cd := 0.0
+var menu_ducked := false
+var bgm_duck_t := 0.0
+var bgm_duck_db := 0.0
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	for _i in 8:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -7.0
 		add_child(p)
 		players.append(p)
 	bgm_player = AudioStreamPlayer.new()
-	bgm_player.volume_db = -18.0
+	bgm_player.volume_db = BGM_BASE_DB
 	add_child(bgm_player)
 	_build_all_sounds()
 	_build_bgm_loop()
@@ -26,9 +34,38 @@ func _ready() -> void:
 	if not muted and bgm_enabled:
 		bgm_player.play()
 
+func compute_bgm_target_db() -> float:
+	var offset := (BGM_MENU_DUCK_DB if menu_ducked else 0.0) + (bgm_duck_db if bgm_duck_t > 0.0 else 0.0)
+	return BGM_BASE_DB + clampf(offset, -18.0, 0.0)
+
+func set_menu_ducked(on: bool) -> void:
+	menu_ducked = on
+	if is_instance_valid(bgm_player):
+		var target := compute_bgm_target_db()
+		if target < bgm_player.volume_db:
+			bgm_player.volume_db = target
+
+func trigger_bgm_duck(sec: float = 1.4, db: float = BGM_EVENT_DUCK_DB) -> void:
+	if sec <= 0.0:
+		return
+	bgm_duck_db = minf(bgm_duck_db, db) if bgm_duck_t > 0.0 else db
+	bgm_duck_t = maxf(bgm_duck_t, sec)
+	if is_instance_valid(bgm_player):
+		var target := compute_bgm_target_db()
+		if target < bgm_player.volume_db:
+			bgm_player.volume_db = target
+
 func _process(delta: float) -> void:
 	if step_cd > 0.0:
 		step_cd -= delta
+	if bgm_duck_t > 0.0:
+		bgm_duck_t = maxf(0.0, bgm_duck_t - delta)
+		if bgm_duck_t <= 0.0:
+			bgm_duck_db = 0.0
+	if is_instance_valid(bgm_player) and bgm_enabled and not muted:
+		var target := compute_bgm_target_db()
+		var rate := 36.0 if target < bgm_player.volume_db else 14.0
+		bgm_player.volume_db = move_toward(bgm_player.volume_db, target, rate * delta)
 
 func _exit_tree() -> void:
 	cleanup()
@@ -47,6 +84,9 @@ func cleanup() -> void:
 		bgm_player.stream = null
 		bgm_player.queue_free()
 	bgm_player = null
+	menu_ducked = false
+	bgm_duck_t = 0.0
+	bgm_duck_db = 0.0
 	sounds.clear()
 
 func _apply_master_bus() -> void:
@@ -62,8 +102,10 @@ func set_muted(val: bool) -> void:
 	muted = val
 	if is_instance_valid(bgm_player):
 		bgm_player.stream_paused = muted or not bgm_enabled
-		if not muted and bgm_enabled and not bgm_player.playing and bgm_player.stream != null:
-			bgm_player.play()
+		if not muted and bgm_enabled:
+			bgm_player.volume_db = compute_bgm_target_db()
+			if not bgm_player.playing and bgm_player.stream != null:
+				bgm_player.play()
 	_apply_master_bus()
 
 func set_bgm_enabled(on: bool) -> void:
@@ -75,8 +117,10 @@ func set_bgm_enabled(on: bool) -> void:
 		bgm_player.stop()
 	else:
 		bgm_player.stream_paused = muted
-		if not muted and bgm_player.stream != null and not bgm_player.playing:
-			bgm_player.play()
+		if not muted:
+			bgm_player.volume_db = compute_bgm_target_db()
+			if bgm_player.stream != null and not bgm_player.playing:
+				bgm_player.play()
 
 func set_volume(val: float) -> void:
 	audio_vol = clampf(val, 0.0, 1.0)

@@ -1164,11 +1164,45 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, not m.pause_menu.is_open and m.bgm_enabled and m.sfx.bgm_enabled and m.sfx.bgm_player.playing, "E2E PauseMenu restore BGM ON & close failed"): return
 
+	# 28. Sprint 21: Minimap Boss Distinction Ring + Smart BGM Ducking E2E
+	m.bgm_enabled = true
+	m._sync_settings_ui()
+	m.sfx.set_muted(false)
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	await process_frame
+	var boss21: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	boss21["hp"] = float(boss21["max_hp"]) * 0.56
+	m.enemies._damage_enemy(boss21, float(boss21["max_hp"]) * 0.16, Vector2(0, 1), 0.0, false, 0.0)
+	await process_frame
+	var boss_markers21: Array[Dictionary] = mc.enemy_markers_ref.filter(func(d: Dictionary) -> bool: return bool(d.get("is_boss", false)))
+	if not Helpers.check(self, boss_markers21.size() >= 1 and bool(boss_markers21[0]["phase2"]), "E2E Minimap must receive Phase 2 Boss distinction metadata"): return
+	if not Helpers.check(self, m.sfx.bgm_duck_t > 0.0 and m.sfx.bgm_player.volume_db <= -21.9, "E2E boss_phase2_entered must duck BGM to -22.0 dB"): return
+	# Clear roar duck before testing PauseMenu menu ducking
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, m.pause_menu.is_open and m.sfx.menu_ducked and m.sfx.bgm_player.volume_db <= -24.9, "E2E Esc PauseMenu open must duck BGM by -7 dB to -25.0 dB"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not m.pause_menu.is_open and not m.sfx.menu_ducked, "E2E Esc close must release menu duck"): return
+	# Ensure BGM: OFF stays stopped even on PauseMenu toggle
+	m.sfx.set_bgm_enabled(false)
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	if not Helpers.check(self, not m.sfx.bgm_player.playing, "E2E PauseMenu ducking must keep BGM stopped when BGM: OFF"): return
+	send_key_state.call(KEY_ESCAPE, true)
+	await process_frame
+	m.bgm_enabled = true
+	m._sync_settings_ui()
+
 	m.pause_menu.set_language("vi")
 	m._save_records()
 	send_key_state.call(KEY_F5, true)
 	await process_frame
 	if not Helpers.check(self, m.cam_mode == 0 and not m.missions.has_waypoint and not m.missions.compass_widget.markers.any(func(mk: Dictionary) -> bool: return mk.get("kind", "") == "wp"), "E2E Sprint 20 F5 cleanup failed"): return
+	if not Helpers.check(self, m.sfx.bgm_duck_t == 0.0 and not m.sfx.menu_ducked, "E2E F5 must reset BGM ducking state"): return
 
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

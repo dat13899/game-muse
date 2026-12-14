@@ -41,6 +41,7 @@ const WAYPOINT_GRACE_SEC := 1.5
 var player_xz := Vector2.ZERO
 var player_facing := Vector2(0.0, -1.0)
 var enemy_pts: Array[Vector2] = []
+var enemy_markers: Array[Dictionary] = []
 var lang_code := "vi"
 var wave_level := 1
 var wave_mod: Dictionary = {}
@@ -111,6 +112,7 @@ class MinimapCanvas extends Control:
 	var scrolls_ref: Array = []
 	var landmarks_ref: Array = []
 	var enemies_ref: Array[Vector2] = []
+	var enemy_markers_ref: Array[Dictionary] = []
 	var ramen_pos := Vector3.ZERO
 	var has_ramen := false
 	var waypoint_pos := Vector3.ZERO
@@ -217,16 +219,51 @@ class MinimapCanvas extends Control:
 				draw_circle(pt, 6.2, Color(0.05, 0.25, 0.35, 0.75))
 				draw_circle(pt, 4.2, Color(0.22, 0.92, 1.0))
 
-		for ep in enemies_ref:
+		var e_items: Array[Dictionary] = enemy_markers_ref
+		if e_items.is_empty() and not enemies_ref.is_empty():
+			var fb_items: Array[Dictionary] = []
+			for ep in enemies_ref:
+				fb_items.append({"pos": ep, "is_boss": false, "phase2": false})
+			e_items = fb_items
+		var all_goals_done := scrolls_ref.all(func(x): return x["done"]) and landmarks_ref.all(func(x): return x["done"])
+		var best_boss_dist := 1e9
+		var boss_draws: Array[Dictionary] = []
+		for item in e_items:
+			var ep: Vector2 = item.get("pos", Vector2.ZERO)
+			var is_b := bool(item.get("is_boss", false))
+			var p2 := bool(item.get("phase2", false))
 			var proj := world_to_minimap(ep)
 			var d_m: float = proj["dist_m"]
-			if best_dist > 1e8 or d_m < best_dist:
-				if scrolls_ref.all(func(x): return x["done"]) and landmarks_ref.all(func(x): return x["done"]):
+			if all_goals_done:
+				if is_b and d_m < best_boss_dist:
+					best_boss_dist = d_m
+					best_dist = d_m; best_rel = proj["rel"]
+					best_col = Color(1.0, 0.68, 0.14) if p2 else Color(1.0, 0.26, 0.26)
+				elif best_boss_dist > 1e8 and (best_dist > 1e8 or d_m < best_dist):
 					best_dist = d_m; best_rel = proj["rel"]; best_col = Color(0.98, 0.28, 0.26)
 			if proj["inside"]:
 				var pt: Vector2 = proj["pos"]
-				draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05))
-				draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22))
+				if is_b:
+					boss_draws.append({"pt": pt, "phase2": p2})
+				else:
+					draw_circle(pt, 3.8, Color(0.18, 0.04, 0.05))
+					draw_circle(pt, 2.7, Color(0.95, 0.24, 0.22))
+		if not boss_draws.is_empty():
+			var t_ms := Time.get_ticks_msec()
+			for bd in boss_draws:
+				var pt: Vector2 = bd["pt"]
+				var p2: bool = bd["phase2"]
+				var pulse := 0.5 + 0.5 * sin(float(t_ms) * (0.009 if p2 else 0.006))
+				if p2:
+					draw_arc(pt, lerpf(8.5, 11.4, pulse), 0.0, TAU, 28, Color(1.0, 0.56, 0.06, lerpf(0.96, 0.64, pulse)), 2.4, true)
+					draw_arc(pt, 6.2, 0.0, TAU, 24, Color(1.0, 0.94, 0.28, 0.98), 1.8, true)
+					draw_circle(pt, 4.8, Color(0.24, 0.04, 0.02))
+					draw_circle(pt, 3.5, Color(1.0, 0.22, 0.14))
+				else:
+					draw_arc(pt, lerpf(7.5, 10.4, pulse), 0.0, TAU, 24, Color(1.0, 0.24, 0.24, lerpf(0.92, 0.56, pulse)), 2.0, true)
+					draw_arc(pt, 5.6, 0.0, TAU, 24, Color(1.0, 0.96, 0.94, 0.94), 1.4, true)
+					draw_circle(pt, 4.6, Color(0.20, 0.03, 0.04))
+					draw_circle(pt, 3.3, Color(0.98, 0.20, 0.22))
 
 		var font := get_theme_default_font()
 		if font == null:
@@ -991,10 +1028,26 @@ func _check_complete() -> void:
 		show_toast("ALL HOKAGE MISSIONS CLEARED!" if lang_code == "en" else "HOAN THANH TAT CA NHIEM VU HOKAGE!", Color(0.45, 1.0, 0.62))
 		all_missions_completed.emit()
 
-func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: Array[Vector2]) -> void:
+func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: Array = []) -> void:
 	player_xz = Vector2(char_pos.x, char_pos.z)
 	player_facing = facing
-	enemy_pts = p_enemies
+	enemy_pts.clear()
+	enemy_markers.clear()
+	for item in p_enemies:
+		if item is Vector2:
+			var ep: Vector2 = item
+			enemy_pts.append(ep)
+			enemy_markers.append({"pos": ep, "is_boss": false, "phase2": false})
+		elif item is Dictionary:
+			var xz_v: Variant = item.get("pos", Vector2.ZERO)
+			if xz_v is Vector2:
+				var xz: Vector2 = xz_v
+				enemy_pts.append(xz)
+				enemy_markers.append({
+					"pos": xz,
+					"is_boss": bool(item.get("is_boss", false)),
+					"phase2": bool(item.get("phase2", false)),
+				})
 
 	if toast_timer > 0.0:
 		toast_timer -= dt
@@ -1062,6 +1115,7 @@ func update_missions(dt: float, char_pos: Vector3, facing: Vector2, p_enemies: A
 		mc.p_xz = player_xz
 		mc.p_dir = player_facing
 		mc.enemies_ref = enemy_pts
+		mc.enemy_markers_ref = enemy_markers
 		mc.queue_redraw()
 
 func _refresh_tracker() -> void:

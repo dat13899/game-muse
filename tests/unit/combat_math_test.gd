@@ -726,6 +726,63 @@ func _test_unit(m: Node) -> void:
 	m._load_records()
 	if not Helpers.check(self, not m.save_tamper_detected and m.best_score == 500 and m.bgm_enabled, "Legacy save lacking bgm_enabled must load cleanly without tamper warning"): return
 
+	# Sprint 21: Minimap Boss Distinction Markers & Smart BGM Ducking
+	var mk21: Array[Dictionary] = m.enemies.get_minimap_markers()
+	var boss_mk21 := mk21.filter(func(d: Dictionary) -> bool: return bool(d.get("is_boss", false)))
+	var mob_mk21 := mk21.filter(func(d: Dictionary) -> bool: return not bool(d.get("is_boss", false)))
+	if not Helpers.check(self, mk21.size() == m.enemies.total_enemies and boss_mk21.size() >= 1 and mob_mk21.size() >= 1 and not bool(boss_mk21[0]["phase2"]), "get_minimap_markers must distinguish Phase 1 Boss from Rogue Ninjas"): return
+	var b21_list: Array = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+	var b21: Dictionary = b21_list[0]
+	var b21_saved_hp := float(b21["hp"])
+	var b21_saved_p2 := bool(b21.get("phase2", false))
+	b21["hp"] = float(b21["max_hp"]) * 0.55
+	m.enemies._damage_enemy(b21, float(b21["max_hp"]) * 0.15, Vector2(0, 1), 0.0, false, 0.0)
+	var mk21_p2: Array[Dictionary] = m.enemies.get_minimap_markers()
+	var boss_p2 := mk21_p2.filter(func(d: Dictionary) -> bool: return bool(d.get("is_boss", false)))
+	if not Helpers.check(self, boss_p2.size() >= 1 and bool(boss_p2[0]["phase2"]), "get_minimap_markers must report phase2=true after boss < 50% HP"): return
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), mk21_p2)
+	var mc21: Control = m.missions.minimap_widget
+	if not Helpers.check(self, mc21.enemy_markers_ref.size() == mk21_p2.size() and mc21.enemies_ref.size() == mk21_p2.size(), "MinimapCanvas must sync enemy_markers_ref and backward-compat enemies_ref"): return
+	# Backward-compat Array[Vector2] call
+	m.missions.update_missions(0.016, m.char_pos, Vector2(0, -1), m.enemies.get_alive_positions_xz())
+	if not Helpers.check(self, mc21.enemy_markers_ref.size() == m.enemies.total_enemies and not bool(mc21.enemy_markers_ref[0]["is_boss"]), "Array[Vector2] update_missions backward compatibility failed"): return
+	b21["hp"] = b21_saved_hp
+	b21["phase2"] = b21_saved_p2
+
+	# SfxManager Smart BGM Ducking (Menu + Phase 2 Roar + Mute/BGM OFF invariants)
+	m.sfx.set_muted(false)
+	m.sfx.set_bgm_enabled(true)
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+	m.sfx.bgm_player.volume_db = m.sfx.BGM_BASE_DB
+	if not Helpers.check(self, m.sfx.process_mode == Node.PROCESS_MODE_ALWAYS, "SfxManager must use PROCESS_MODE_ALWAYS to duck/recover smoothly during pause"): return
+	m.sfx.set_menu_ducked(true)
+	if not Helpers.check_near(self, m.sfx.compute_bgm_target_db(), -25.0, 0.05, "Menu duck target dB must be -25.0 dB"): return
+	if not Helpers.check(self, m.sfx.bgm_player.volume_db <= -24.9, "set_menu_ducked(true) must immediately lower bgm_player.volume_db"): return
+	m.sfx.set_menu_ducked(false)
+	m.sfx._process(0.15)
+	if not Helpers.check(self, m.sfx.bgm_player.volume_db > -25.0 and m.sfx.bgm_player.volume_db < -18.0, "Closing menu must recover BGM volume smoothly rather than snapping"): return
+	for _r21 in 6:
+		m.sfx._process(0.15)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "BGM volume must recover cleanly to -18.0 dB"): return
+	m.sfx.trigger_bgm_duck(1.4, m.sfx.BGM_EVENT_DUCK_DB)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -22.0, 0.05, "Phase 2 roar duck must drop bgm_player.volume_db to -22.0 dB"): return
+	m.sfx._process(0.7)
+	if not Helpers.check(self, m.sfx.bgm_duck_t > 0.0 and m.sfx.bgm_player.volume_db <= -21.9, "Phase 2 duck must hold during 1.4s window"): return
+	m.sfx._process(0.8)
+	m.sfx._process(0.5)
+	if not Helpers.check_near(self, m.sfx.bgm_player.volume_db, -18.0, 0.05, "Phase 2 duck must recover to -18.0 dB after 1.4s"): return
+	# BGM: OFF & [M] Mute invariants during ducking
+	m.sfx.set_bgm_enabled(false)
+	m.sfx.set_menu_ducked(true)
+	m.sfx.trigger_bgm_duck(1.4, -4.0)
+	m.sfx._process(0.2)
+	if not Helpers.check(self, not m.sfx.bgm_player.playing, "BGM ducking must not start bgm_player when BGM: OFF"): return
+	m.sfx.set_bgm_enabled(true)
+	m.sfx.set_muted(true)
+	m.sfx.set_menu_ducked(true)
+	if not Helpers.check(self, m.sfx.muted and not m.sfx.bgm_player.playing, "BGM ducking must not unmute or play bgm_player while [M] muted"): return
+	m.sfx.bgm_duck_t = 0.0; m.sfx.bgm_duck_db = 0.0; m.sfx.set_menu_ducked(false)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

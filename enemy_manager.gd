@@ -844,3 +844,14 @@ func get_alive_positions_xz() -> Array[Vector2]:
 		if not e["dead"]:
 			pts.append(Vector2(e["pos"].x, e["pos"].z))
 	return pts
+
+func get_minimap_markers() -> Array[Dictionary]:
+	var markers: Array[Dictionary] = []
+	for e in enemies:
+		if not e["dead"]:
+			markers.append({
+				"pos": Vector2(e["pos"].x, e["pos"].z),
+				"is_boss": bool(e.get("is_boss", false)),
+				"phase2": bool(e.get("phase2", false)),
+			})
+	return markers
