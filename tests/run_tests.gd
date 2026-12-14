@@ -3301,5 +3301,31 @@ func _run_suite(m: Node) -> void:
 	var b70_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
 	if not Helpers.check(self, float(b70_after_f5.get("broken_t", 0.0)) == 0.0 and not bool(b70_after_f5.get("finisher_ready", false)), "E2E Sprint 70 KEY_F5 must leave clean boss stance state"): return
 
+	# 74. Sprint 71: Boss Stance Grace Indicator HUD & KEY_F5 cleanup
+	var b71_e2e: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b71_e2e["hp"] = 500.0; b71_e2e["max_hp"] = 500.0; b71_e2e["stance"] = 20.0; b71_e2e["stance_grace_t"] = 0.0
+	m.char_pos = (b71_e2e["pos"] as Vector3) + Vector3(0.0, 0.0, 3.2)
+	m.enemies._damage_enemy(b71_e2e, 10.0, Vector2(0.0, -1.0), 0.0, true, 30.0)
+	m.hitstop_t = 0.0
+	b71_e2e["broken_t"] = 0.005
+	for _f71 in 4:
+		await process_frame
+	var b71_fill := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	m.pause_menu.set_language("en")
+	m._update_hud()
+	if not Helpers.check(self, float(b71_e2e.get("stance_grace_t", 0.0)) > 0.0 and "GRACE (" in m.rpg_hud.boss_stance_label.text and b71_fill != null and b71_fill.bg_color.is_equal_approx(Color(0.75, 0.80, 0.88)), "E2E Sprint 71 EN Boss HUD must show GRACE and silver fill after recovery"): return
+	m.pause_menu.set_language("vi")
+	m._update_hud()
+	if not Helpers.check(self, "MIỄN NHIỄM (" in m.rpg_hud.boss_stance_label.text, "E2E Sprint 71 VI Boss HUD must show MIỄN NHIỄM after recovery"): return
+	b71_e2e["stance_grace_t"] = 0.0
+	m._update_hud()
+	if not Helpers.check(self, not ("MIỄN NHIỄM" in m.rpg_hud.boss_stance_label.text) and b71_fill != null and b71_fill.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "E2E Sprint 71 grace expiry must restore yellow stance bar"): return
+	send_key_state.call(KEY_F5, true)
+	await process_frame
+	send_key_state.call(KEY_F5, false)
+	await process_frame
+	var b71_after_f5: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	if not Helpers.check(self, float(b71_after_f5.get("stance_grace_t", 0.0)) == 0.0, "E2E Sprint 71 KEY_F5 must reset stance_grace_t"): return
+
 	print("TESTS_PASSED: traffic=", m.city.traffic_cars.size(), " enemies=", m.enemies.total_enemies, " sfx=", m.sfx.sounds.size())
 	await Helpers.quit_clean(self, m, 0)

@@ -937,6 +937,7 @@ func get_active_boss_info(player_pos: Vector3) -> Dictionary:
 					"hp": e["hp"], "max_hp": e["max_hp"],
 					"stance": e.get("stance", 0.0), "max_stance": e.get("max_stance", BOSS_MAX_STANCE),
 					"broken_t": e.get("broken_t", 0.0),
+					"stance_grace_t": float(e.get("stance_grace_t", 0.0)),
 					"phase2": bool(e.get("phase2", false)),
 				}
 	return {}

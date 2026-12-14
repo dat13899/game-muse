@@ -1865,7 +1865,7 @@ func _process(delta: float) -> void:
 				if not clones.is_empty(): _update_clones(dt_c)
 				if enemies: enemies.update_enemies(dt_c, char_pos)
 				if missions: missions.update_missions(dt_c, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
-				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint21_boss_ring_duck"])
+				hero.update_hero(dt_c, facing_dir, 0.0, true, 0.0, false, false, pose_env in ["parry_orb", "sprint5_streak", "sprint6_wave", "sprint7_stance", "sprint8_boss_phase2", "sprint64_boss_phase2", "sprint65_kunai_telegraph", "sprint66_boss_fan_telegraph", "sprint67_parry_deflect", "sprint69_stance_punish", "sprint70_stance_recovery", "sprint71_stance_grace", "sprint21_boss_ring_duck"])
 				_update_camera(dt_c)
 		return
 	var dt := minf(delta, 0.05)
@@ -2612,6 +2612,30 @@ func _capture() -> void:
 			boss_cap70["broken_t"] = 0.03
 			for _w2 in 4:
 				await get_tree().process_frame
+	elif pose_env == "sprint71_stance_grace":
+		cam_zoom = 0.70
+		cam_dist_smooth = 24.0 * cam_zoom
+		lv = 3; exp_cur = 85; exp_next = 182; max_hp = 130.0; max_ck = 130.0
+		hp = 122.0; ck = 86.0; score = 2780; combo_hits = 12; parry_streak = 2; parry_streak_t = 3.1
+		best_score = 2780; best_rank = "S"; best_streak = 3; best_combo = 12
+		skill_cds["kunai"] = get_kunai_cooldown()
+		var boss_cap71: Dictionary = {}
+		if enemies:
+			var b_list71: Array = enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])
+			if not b_list71.is_empty():
+				boss_cap71 = b_list71[0]
+				var b_xz71: Vector2 = city.find_clear_ground(Vector2(char_pos.x - 1.4, char_pos.z - 2.8), 0.0, 8.0)
+				var b_fy71: float = city.get_floor_height(b_xz71.x, b_xz71.y, char_pos.y)
+				boss_cap71["pos"] = Vector3(b_xz71.x, b_fy71, b_xz71.y)
+				boss_cap71["node"].position = boss_cap71["pos"]
+				boss_cap71["facing"] = Vector2(char_pos.x - b_xz71.x, char_pos.z - b_xz71.y).normalized()
+				facing_dir = -boss_cap71["facing"]
+				boss_cap71["hp"] = boss_cap71["max_hp"] * 0.72
+				boss_cap71["broken_t"] = 0.0
+				boss_cap71["stance"] = 18.0
+				boss_cap71["stance_grace_t"] = 1.25
+		for _w71 in 4:
+			await get_tree().process_frame
 	elif pose_env == "sprint8_boss_phase2" or pose_env == "sprint64_boss_phase2":
 		cam_zoom = 0.72
 		cam_dist_smooth = 24.0 * cam_zoom

@@ -2242,6 +2242,27 @@ func _test_unit(m: Node) -> void:
 	m.hurt_vel = Vector3.ZERO
 	m.enemies.respawn_wave(1)
 
+	# Sprint 71: Boss Stance Grace Indicator (silver bar + GRACE / MIỄN NHIỄM label + Phase 2 prefix + restore)
+	var b71: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b71["hp"] = 500.0; b71["max_hp"] = 500.0; b71["stance"] = 20.0; b71["broken_t"] = 0.0; b71["stance_grace_t"] = 1.2; b71["phase2"] = false
+	var info71: Dictionary = m.enemies.get_active_boss_info(b71["pos"])
+	if not Helpers.check(self, absf(float(info71.get("stance_grace_t", 0.0)) - 1.2) < 0.01, "Sprint 71 get_active_boss_info must expose stance_grace_t"): return
+	m.rpg_hud.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info71)
+	var b71_fill := m.rpg_hud.boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if not Helpers.check(self, "GRACE (1.2s)" in m.rpg_hud.boss_stance_label.text and b71_fill != null and b71_fill.bg_color.is_equal_approx(Color(0.75, 0.80, 0.88)), "Sprint 71 EN Boss HUD must show GRACE and silver fill"): return
+	m.rpg_hud.set_language("vi")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, info71)
+	if not Helpers.check(self, "MIỄN NHIỄM (1.2s)" in m.rpg_hud.boss_stance_label.text, "Sprint 71 VI Boss HUD must show MIỄN NHIỄM"): return
+	b71["phase2"] = true
+	m.rpg_hud.set_language("en")
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b71["pos"]))
+	if not Helpers.check(self, "ENRAGE · GRACE (1.2s)" in m.rpg_hud.boss_stance_label.text, "Sprint 71 Phase 2 + grace must combine ENRAGE · GRACE"): return
+	b71["stance_grace_t"] = 0.0; b71["phase2"] = false
+	m.rpg_hud.update_stats("Town", 0, 1.0, false, 100, 100, 100, 100, {}, 1, 0, 100, m.enemies.get_active_boss_info(b71["pos"]))
+	if not Helpers.check(self, not ("GRACE" in m.rpg_hud.boss_stance_label.text) and b71_fill != null and b71_fill.bg_color.is_equal_approx(Color(1.0, 0.82, 0.18)), "Sprint 71 grace expiry must restore yellow stance bar and normal label"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)

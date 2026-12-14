@@ -259,15 +259,31 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 			var st_val := float(boss_info.get("stance", 0.0))
 			var st_max := maxf(1.0, float(boss_info.get("max_stance", 100.0)))
 			var broken_t := float(boss_info.get("broken_t", 0.0))
+			var grace_t := float(boss_info.get("stance_grace_t", 0.0))
 			boss_stance_bar.max_value = st_max
 			boss_stance_bar.value = st_val
+			var bs_fill := boss_stance_bar.get_theme_stylebox("fill") as StyleBoxFlat
 			var bp_style := boss_panel.get_theme_stylebox("panel") as StyleBoxFlat
 			if broken_t > 0.0:
-				bp_style.border_color = Color(1.0, 0.86, 0.22, 0.95)
+				if bs_fill:
+					bs_fill.bg_color = Color(1.0, 0.82, 0.18)
+				if bp_style:
+					bp_style.border_color = Color(1.0, 0.86, 0.22, 0.95)
 				boss_stance_label.text = ("STAGGERED · PUNISH! (%.1fs)" if en else "CHOÁNG · KẾT LIỄU! (%.1fs)") % broken_t
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
+			elif grace_t > 0.0:
+				if bs_fill:
+					bs_fill.bg_color = Color(0.75, 0.80, 0.88)
+				if bp_style:
+					bp_style.border_color = Color(0.75, 0.80, 0.88, 0.90)
+				var st_fmt := ("GRACE (%.1fs) · Stance: %d / %d" if en else "MIỄN NHIỄM (%.1fs) · Thủ thế: %d / %d") % [grace_t, int(ceilf(st_val)), int(st_max)]
+				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + st_fmt) if is_p2 else st_fmt
+				boss_stance_label.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
 			else:
-				bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
+				if bs_fill:
+					bs_fill.bg_color = Color(1.0, 0.82, 0.18)
+				if bp_style:
+					bp_style.border_color = Color(1.0, 0.38, 0.16, 0.95) if is_p2 else Color(0.94, 0.26, 0.36, 0.85)
 				var st_fmt := ("Stance: %d / %d" if en else "Thủ thế: %d / %d") % [int(ceilf(st_val)), int(st_max)]
 				boss_stance_label.text = (("ENRAGE · " if en else "CUỒNG NỘ · ") + st_fmt) if is_p2 else st_fmt
 				boss_stance_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.24) if is_p2 else Color(1.0, 0.82, 0.48))
