@@ -1,6 +1,6 @@
 # Plan tách main.gd / mission_system.gd
 
-Trạng thái: PLAN, chưa chạy. Nguyên tắc: tách từng khối một, mỗi khối một commit,
+Trạng thái: ĐÃ CHẠY HẾT 2026-12-15. main.gd 4.831 -> 2.134 dòng, mission_system.gd 2.124 -> 1.346 dòng. Nguyên tắc: tách từng khối một, mỗi khối một commit,
 test qua mới tách khối tiếp. Không đổi hành vi game.
 
 Hiện trạng (v1.92.0): `main.gd` 4.831 dòng / 102 hàm, `mission_system.gd` 2.124 dòng.

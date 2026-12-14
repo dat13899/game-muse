@@ -12,6 +12,9 @@ const EnemyManager = preload("res://enemy_manager.gd")
 const VfxManager = preload("res://vfx_manager.gd")
 const PauseMenu = preload("res://pause_menu.gd")
 const QaCapture = preload("res://qa_capture.gd")
+const Updraft = preload("res://updraft.gd")
+const Records = preload("res://records.gd")
+const PhotoMode = preload("res://photo_mode.gd")
 
 var city: CityBuilder
 var hero: HeroController
@@ -312,692 +315,172 @@ func _ready() -> void:
 		_show_tamper_notice()
 	_capture()
 
+var _photo_mode: Node
+func _get_photo_mode() -> Node:
+	if not _photo_mode:
+		_photo_mode = PhotoMode.new(self)
+		add_child(_photo_mode)
+	return _photo_mode
+
 func set_hud_visible(on: bool) -> void:
-	hud_visible = on
-	if on:
-		photo_look_idx = -1
-		set_photo_pose(0, false)
-		set_photo_vignette(false)
-		set_photo_letterbox(0)
-		set_photo_ev(0)
-		set_photo_filter(0)
-		set_photo_dof(false)
-		set_photo_grid(false)
-		set_photo_frozen(false, false)
-		cam_pan_offset = Vector2.ZERO
-		cam_roll_deg = 0.0
-		cam_fov_deg = CAM_DEFAULT_FOV
-		photo_sun_offset_deg = 0.0
-		photo_sun_pitch_deg = _base_sun_pitch_deg
-		photo_mood_idx = 0
-		_sync_photo_sun()
-		if cam:
-			cam.fov = cam_fov_deg
-		cam_zoom = maxf(cam_zoom, PLAY_ZOOM_MIN)
-	if rpg_hud:
-		rpg_hud.set_visible_all(on)
-	if missions:
-		missions.set_hud_visible(on)
+	_get_photo_mode().set_hud_visible(on)
 
 func set_photo_grid(on: bool) -> void:
-	if on and hud_visible:
-		return
-	photo_grid = on
-	if missions:
-		if on:
-			_sync_photo_lens()
-		missions.set_photo_grid_visible(on)
+	_get_photo_mode().set_photo_grid(on)
 
 func _sync_photo_sun() -> void:
-	var mood: String = get_photo_mood_name()
-	var sun_col: Color = _base_sun_color
-	var sun_en: float = _base_sun_energy
-	var amb_col: Color = _base_ambient_color
-	var sky_top: Color = _base_sky_top
-	var sky_horizon: Color = _base_sky_horizon
-	var fog_col: Color = _base_fog_color
-	if mood == "golden":
-		sun_col = Color(1.0, 0.78, 0.48)
-		sun_en = _base_sun_energy * 1.15
-		amb_col = Color(0.58, 0.42, 0.34)
-		sky_top = Color(0.38, 0.42, 0.62)
-		sky_horizon = Color(1.0, 0.64, 0.34)
-		fog_col = Color(0.86, 0.62, 0.42)
-	elif mood == "dusk":
-		sun_col = Color(0.62, 0.76, 1.0)
-		sun_en = _base_sun_energy * 0.78
-		amb_col = Color(0.28, 0.38, 0.56)
-		sky_top = Color(0.10, 0.14, 0.28)
-		sky_horizon = Color(0.32, 0.42, 0.68)
-		fog_col = Color(0.28, 0.36, 0.56)
-	if sun:
-		sun.rotation_degrees.x = photo_sun_pitch_deg
-		sun.rotation_degrees.y = _base_sun_yaw_deg + photo_sun_offset_deg
-		sun.light_color = sun_col
-		sun.light_energy = sun_en
-	if _sky_mat:
-		_sky_mat.sky_top_color = sky_top
-		_sky_mat.sky_horizon_color = sky_horizon
-	if world_env and world_env.environment:
-		world_env.environment.ambient_light_color = amb_col
-		world_env.environment.fog_light_color = fog_col
+	_get_photo_mode()._sync_photo_sun()
 
 func get_photo_mood_name() -> String:
-	return PHOTO_MOODS[photo_mood_idx]
+	return _get_photo_mode().get_photo_mood_name()
 
 func set_photo_mood(idx: int) -> void:
-	var n := PHOTO_MOODS.size()
-	var next_idx := ((idx % n) + n) % n
-	if next_idx > 0 and hud_visible:
-		return
-	photo_mood_idx = next_idx
-	_sync_photo_sun()
-	if photo_grid:
-		_sync_photo_lens()
+	_get_photo_mode().set_photo_mood(idx)
 
 func cycle_photo_mood() -> void:
-	if hud_visible:
-		return
-	set_photo_mood(photo_mood_idx + 1)
+	_get_photo_mode().cycle_photo_mood()
 
 func set_photo_dof(on: bool) -> void:
-	if on and hud_visible:
-		return
-	photo_dof = on
-	_sync_photo_dof()
-	if photo_grid:
-		_sync_photo_lens()
+	_get_photo_mode().set_photo_dof(on)
 
 func _sync_photo_dof() -> void:
-	if not cam or not (cam.attributes is CameraAttributesPractical):
-		return
-	var attr := cam.attributes as CameraAttributesPractical
-	attr.dof_blur_far_enabled = photo_dof
-	if photo_dof:
-		var hero_focus: Vector3 = hero.global_position if (hero and hero.is_inside_tree()) else char_pos
-		var cam_pos: Vector3 = cam.global_position if cam.is_inside_tree() else cam.position
-		var hero_dist: float = cam_pos.distance_to(hero_focus + Vector3(0.0, 1.0, 0.0))
-		attr.dof_blur_far_distance = hero_dist + 4.5
-		attr.dof_blur_far_transition = 8.0
-		attr.dof_blur_amount = 0.16
+	_get_photo_mode()._sync_photo_dof()
 
 func _sync_photo_lens() -> void:
-	if not missions:
-		return
-	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops, get_photo_letterbox_name(), photo_vignette, get_photo_mood_name())
+	_get_photo_mode()._sync_photo_lens()
 
 func set_photo_vignette(on: bool) -> void:
-	if on and hud_visible:
-		return
-	photo_vignette = on
-	if missions:
-		missions.set_photo_vignette(on)
-	if photo_grid:
-		_sync_photo_lens()
+	_get_photo_mode().set_photo_vignette(on)
 
 func get_photo_letterbox_name() -> String:
-	return PHOTO_LETTERBOXES[photo_letterbox_idx]
+	return _get_photo_mode().get_photo_letterbox_name()
 
 func set_photo_letterbox(idx: int) -> void:
-	var n := PHOTO_LETTERBOXES.size()
-	var next_idx := ((idx % n) + n) % n
-	if next_idx > 0 and hud_visible:
-		return
-	photo_letterbox_idx = next_idx
-	if missions:
-		missions.set_letterbox_mode(get_photo_letterbox_name())
-	if photo_grid:
-		_sync_photo_lens()
+	_get_photo_mode().set_photo_letterbox(idx)
 
 func cycle_photo_letterbox() -> void:
-	if hud_visible:
-		return
-	set_photo_letterbox(photo_letterbox_idx + 1)
+	_get_photo_mode().cycle_photo_letterbox()
 
 func get_photo_look_name() -> String:
-	if photo_look_idx < 0 or photo_look_idx >= PHOTO_LOOKS.size():
-		return "none"
-	return str(PHOTO_LOOKS[photo_look_idx]["id"])
+	return _get_photo_mode().get_photo_look_name()
 
 func _show_photo_toast(toast_key: String, en_tpl: String, vi_tpl: String, item: Dictionary) -> void:
-	if not missions:
-		return
-	var label_fb := str(item["en"]) if lang_code == "en" else str(item["vi"])
-	var label := pause_menu.tr_loc(str(item["key"]), label_fb) if pause_menu else label_fb
-	var tpl_fb := en_tpl if lang_code == "en" else vi_tpl
-	var tpl := pause_menu.tr_loc(toast_key, tpl_fb) if pause_menu else tpl_fb
-	missions.show_toast(tpl % label, Color(0.75, 0.92, 1.0))
+	_get_photo_mode()._show_photo_toast(toast_key, en_tpl, vi_tpl, item)
 
 func set_photo_look(idx: int, with_toast := true) -> void:
-	if idx < 0:
-		photo_look_idx = -1
-		return
-	if hud_visible:
-		return
-	var n := PHOTO_LOOKS.size()
-	var next_idx := ((idx % n) + n) % n
-	photo_look_idx = next_idx
-	var p: Dictionary = PHOTO_LOOKS[next_idx]
-	set_photo_filter(int(p["filter"]))
-	set_photo_letterbox(int(p["letterbox"]))
-	set_photo_dof(bool(p["dof"]))
-	set_photo_vignette(bool(p["vignette"]))
-	set_photo_ev(int(p["ev"]))
-	if with_toast:
-		_show_photo_toast("TOAST_PHOTO_LOOK", "Photo Look: %s", "Ảnh mẫu: %s", p)
+	_get_photo_mode().set_photo_look(idx, with_toast)
 
 func cycle_photo_look() -> void:
-	if hud_visible:
-		return
-	set_photo_look(photo_look_idx + 1, true)
+	_get_photo_mode().cycle_photo_look()
 
 func apply_photo_angle(idx: int, with_toast := true) -> void:
-	if hud_visible or idx < 0 or idx >= PHOTO_ANGLES.size():
-		return
-	var p: Dictionary = PHOTO_ANGLES[idx]
-	var zoom_m := float(p["zoom_m"])
-	cam_zoom = zoom_m / 24.0
-	cam_dist_smooth = zoom_m
-	cam_fov_deg = float(p["fov"])
-	if cam:
-		cam.fov = cam_fov_deg
-	cam_roll_deg = float(p["roll"])
-	_sync_photo_dof()
-	_sync_photo_lens()
-	if with_toast:
-		_show_photo_toast("TOAST_PHOTO_ANGLE", "Photo Angle: %s", "Góc máy: %s", p)
+	_get_photo_mode().apply_photo_angle(idx, with_toast)
 
 func get_photo_pose_name() -> String:
-	return str(PHOTO_POSES[photo_pose_idx]["id"])
+	return _get_photo_mode().get_photo_pose_name()
 
 func set_photo_pose(idx: int, with_toast := true) -> void:
-	var n := PHOTO_POSES.size()
-	var next_idx := ((idx % n) + n) % n
-	if next_idx > 0 and hud_visible:
-		return
-	photo_pose_idx = next_idx
-	var p: Dictionary = PHOTO_POSES[next_idx]
-	if hero:
-		hero.set_photo_pose(str(p["id"]))
-	if with_toast:
-		_show_photo_toast("TOAST_PHOTO_POSE", "Photo Pose: %s", "Tạo dáng: %s", p)
+	_get_photo_mode().set_photo_pose(idx, with_toast)
 
 func cycle_photo_pose() -> void:
-	if hud_visible:
-		return
-	set_photo_pose(photo_pose_idx + 1, true)
+	_get_photo_mode().cycle_photo_pose()
 
 func get_photo_filter_name() -> String:
-	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
+	return _get_photo_mode().get_photo_filter_name()
 
 func _apply_photo_post() -> void:
-	var p: Dictionary = PHOTO_FILTERS[photo_filter_idx]
-	if world_env and world_env.environment:
-		var env := world_env.environment
-		env.adjustment_enabled = (photo_filter_idx != 0 or photo_ev_stops != 0)
-		env.adjustment_saturation = float(p["sat"])
-		env.adjustment_contrast = float(p["con"])
-		var base_bright := float(p["bri"])
-		env.adjustment_brightness = clampf(base_bright + float(photo_ev_stops) * 0.14, 0.65, 1.35)
+	_get_photo_mode()._apply_photo_post()
 
 func set_photo_filter(idx: int) -> void:
-	var n := PHOTO_FILTERS.size()
-	var next_idx := ((idx % n) + n) % n
-	if next_idx > 0 and hud_visible:
-		return
-	photo_filter_idx = next_idx
-	_apply_photo_post()
-	if photo_grid:
-		_sync_photo_lens()
+	_get_photo_mode().set_photo_filter(idx)
 
 func set_photo_ev(stops: int) -> void:
-	var clamped := clampi(stops, -PHOTO_EV_MAX, PHOTO_EV_MAX)
-	if clamped != 0 and hud_visible:
-		return
-	photo_ev_stops = clamped
-	_apply_photo_post()
-	if photo_grid:
-		_sync_photo_lens()
+	_get_photo_mode().set_photo_ev(stops)
 
 func cycle_photo_filter() -> void:
-	if hud_visible:
-		return
-	set_photo_filter(photo_filter_idx + 1)
+	_get_photo_mode().cycle_photo_filter()
 
 func set_photo_frozen(frozen: bool, with_toast := true) -> void:
-	if frozen and hud_visible:
-		return
-	photo_frozen = frozen
-	if vfx:
-		vfx.set_process(not frozen)
-	if hero:
-		hero.set_frozen(frozen)
-	for cl in clones:
-		var cn: Variant = cl.get("node")
-		if is_instance_valid(cn):
-			(cn as HeroController).set_frozen(frozen)
-	if photo_grid:
-		_sync_photo_lens()
-	if with_toast and missions:
-		var key_name := "TOAST_PHOTO_FROZEN" if frozen else "TOAST_PHOTO_UNFROZEN"
-		var fb := ("Photo Mode: Action Frozen" if lang_code == "en" else "Chế độ ảnh: Đã đóng băng") if frozen else ("Photo Mode: Action Resumed" if lang_code == "en" else "Chế độ ảnh: Tiếp tục chuyển động")
-		var msg := pause_menu.tr_loc(key_name, fb) if pause_menu else fb
-		missions.show_toast(msg, Color(0.55, 0.96, 1.0) if frozen else Color(0.85, 0.92, 1.0))
+	_get_photo_mode().set_photo_frozen(frozen, with_toast)
 
 func toggle_hud() -> void:
-	set_hud_visible(not hud_visible)
-	if missions:
-		var key_name := "TOAST_HUD_SHOWN" if hud_visible else "TOAST_HUD_HIDDEN"
-		var fb := ("HUD shown" if lang_code == "en" else "Đã hiện HUD") if hud_visible else ("HUD hidden (Press H to show)" if lang_code == "en" else "Đã ẩn HUD (Nhấn H để hiện)")
-		var msg := pause_menu.tr_loc(key_name, fb) if pause_menu else fb
-		missions.show_toast(msg, Color(0.55, 0.92, 1.0) if hud_visible else Color(0.85, 0.88, 0.96))
+	_get_photo_mode().toggle_hud()
 
 static func build_screenshot_path(unix_ms: int) -> String:
-	return "user://screenshots/hokage_%d.png" % unix_ms
+	return PhotoMode.build_screenshot_path(unix_ms)
 
 func take_user_screenshot(custom_path: String = "") -> String:
-	var out_path := custom_path if custom_path != "" else build_screenshot_path(int(Time.get_unix_time_from_system() * 1000.0))
-	var abs_path := ProjectSettings.globalize_path(out_path)
-	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
-	var restore_grid := photo_grid and missions != null
-	if restore_grid:
-		missions.set_photo_grid_visible(false)
-	var vp := get_viewport()
-	var tex: ViewportTexture = vp.get_texture() if vp != null else null
-	var img: Image = tex.get_image() if tex != null else null
-	if restore_grid:
-		missions.set_photo_grid_visible(true)
-	if img != null and not img.is_empty():
-		img.save_png(out_path)
-	if sfx:
-		sfx.play("pickup", 0.0, -5.0, 1.65)
-	if missions:
-		missions.trigger_shutter_flash()
-		var file_name := out_path.get_file()
-		var fb := "Saved screenshot: %s" if lang_code == "en" else "Đã lưu ảnh: %s"
-		var msg := (pause_menu.tr_loc("TOAST_SCREENSHOT_SAVED", fb) % file_name) if pause_menu else (fb % file_name)
-		missions.show_toast(msg, Color(0.55, 0.96, 1.0))
-	return out_path
+	return _get_photo_mode().take_user_screenshot(custom_path)
+
+var _records: Node
+func _get_records() -> Node:
+	if not _records:
+		_records = Records.new(self)
+		add_child(_records)
+	return _records
 
 func _apply_language(code: String) -> void:
-	lang_code = "en" if code == "en" else "vi"
-	if enemies:
-		enemies.set_language(lang_code)
-	if rpg_hud:
-		rpg_hud.set_language(lang_code)
-	if missions:
-		missions.set_language(lang_code)
-	if city:
-		city.set_language(lang_code)
+	_get_records()._apply_language(code)
 
 func _reset_records() -> void:
-	best_score = 0
-	best_rank = "-"
-	best_streak = 0
-	best_combo = 0
-	best_wave = 0
-	top_runs.clear()
+	_get_records()._reset_records()
 
 static func _sanitize_run_entry(item: Variant) -> Dictionary:
-	if not (item is Dictionary):
-		return {}
-	var d: Dictionary = item
-	var r := str(d.get("rank", "-"))
-	if not (
-		_is_valid_bound_int(d.get("score", -1), MAX_BEST_SCORE)
-		and _is_valid_bound_int(d.get("wave", -1), MAX_BEST_WAVE)
-		and _is_valid_bound_int(d.get("streak", -1), MAX_BEST_STREAK)
-		and r in ["S", "A", "B", "C", "-"]
-	):
-		return {}
-	return {
-		"score": clampi(int(d["score"]), 0, MAX_BEST_SCORE),
-		"wave": clampi(int(d["wave"]), 0, MAX_BEST_WAVE),
-		"streak": clampi(int(d["streak"]), 0, MAX_BEST_STREAK),
-		"rank": r,
-	}
+	return Records._sanitize_run_entry(item)
 
 func _sort_and_cap_top_runs() -> void:
-	top_runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var sa := int(a.get("score", 0))
-		var sb := int(b.get("score", 0))
-		if sa != sb:
-			return sa > sb
-		return int(a.get("wave", 0)) > int(b.get("wave", 0))
-	)
-	if top_runs.size() > 3:
-		top_runs.resize(3)
+	_get_records()._sort_and_cap_top_runs()
 
 static func _compute_record_sig(rec: Dictionary, include_bgm: bool = true, include_shake: bool = true, include_dmg_nums: bool = true, include_fps: bool = true) -> String:
-	var run_parts: PackedStringArray = []
-	for item in rec.get("top_runs", []):
-		if item is Dictionary:
-			run_parts.append("%d:%d:%d:%s" % [
-				int(item.get("score", 0)),
-				int(item.get("wave", 0)),
-				int(item.get("streak", 0)),
-				str(item.get("rank", "-")),
-			])
-	var payload := "%s|%d|%s|%d|%d|%d|%s|%.2f|%.2f|%d|%d|%s" % [
-		SAVE_SALT,
-		int(rec.get("best_score", 0)),
-		str(rec.get("best_rank", "-")),
-		int(rec.get("best_streak", 0)),
-		int(rec.get("best_combo", 0)),
-		int(rec.get("best_wave", 0)),
-		str(rec.get("lang", "vi")),
-		float(rec.get("cam_sens", 1.0)),
-		float(rec.get("audio_vol", 0.85)),
-		1 if bool(rec.get("invert_y", false)) else 0,
-		1 if bool(rec.get("compass_obj", true)) else 0,
-		",".join(run_parts),
-	]
-	if include_bgm:
-		payload += "|%d" % (1 if bool(rec.get("bgm_enabled", true)) else 0)
-		if include_shake:
-			payload += "|%d" % (1 if bool(rec.get("combat_shake", true)) else 0)
-			if include_dmg_nums:
-				payload += "|%d" % (1 if bool(rec.get("show_dmg_nums", true)) else 0)
-				if include_fps:
-					payload += "|%d" % (1 if bool(rec.get("show_fps", true)) else 0)
-	return payload.sha256_text()
+	return Records._compute_record_sig(rec, include_bgm, include_shake, include_dmg_nums, include_fps)
 
 static func _is_valid_bound_int(v: Variant, max_v: int) -> bool:
-	if not (v is int or v is float):
-		return false
-	var f := float(v)
-	return f >= 0.0 and f <= float(max_v) and floorf(f) == f
+	return Records._is_valid_bound_int(v, max_v)
 
 func _show_tamper_notice() -> void:
-	var fb := "Save file tampered — records reset to 0!" if lang_code == "en" else "Phát hiện file kỷ lục bị sửa — đã đặt lại về 0!"
-	var msg := pause_menu.tr_loc("SAVE_TAMPER_RESET", fb) if pause_menu else fb
-	if missions:
-		missions.show_toast(msg, Color(1.0, 0.45, 0.38))
-	if pause_menu:
-		pause_menu._set_map_status("SAVE_TAMPER_RESET", fb, "", Color(1.0, 0.52, 0.42))
+	_get_records()._show_tamper_notice()
 
 func _sync_settings_ui() -> void:
-	if not combat_shake:
-		cam_shake = 0.0
-		hitstop_t = 0.0
-	if sfx:
-		sfx.set_volume(audio_vol)
-		sfx.set_bgm_enabled(bgm_enabled)
-	if missions:
-		missions.set_compass_obj(compass_obj)
-	if vfx:
-		vfx.set_damage_numbers_enabled(show_dmg_nums)
-	if rpg_hud:
-		rpg_hud.set_fps_visible(show_fps)
-	if pause_menu:
-		pause_menu.sync_sensitivity(cam_sens)
-		pause_menu.sync_volume(audio_vol)
-		pause_menu.sync_invert_y(invert_y)
-		pause_menu.sync_bgm(bgm_enabled)
-		pause_menu.sync_compass_obj(compass_obj)
-		pause_menu.sync_combat_shake(combat_shake)
-		pause_menu.sync_damage_numbers(show_dmg_nums)
-		pause_menu.sync_fps(show_fps)
+	_get_records()._sync_settings_ui()
 
 func _handle_save_tamper(warn_msg: String) -> void:
-	push_warning(warn_msg)
-	save_tamper_detected = true
-	cam_sens = 1.0
-	audio_vol = 0.85
-	invert_y = false
-	compass_obj = true
-	bgm_enabled = true
-	combat_shake = true
-	show_dmg_nums = true
-	show_fps = true
-	_reset_records()
-	_sync_settings_ui()
-	if not is_capture_mode:
-		_show_tamper_notice()
+	_get_records()._handle_save_tamper(warn_msg)
 
 func _load_records() -> void:
-	save_tamper_detected = false
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var txt := FileAccess.get_file_as_string(SAVE_PATH)
-	var parsed: Variant = JSON.parse_string(txt)
-	if not (parsed is Dictionary):
-		_handle_save_tamper("Save integrity: invalid hokage_records.json format, resetting records to 0.")
-		return
-	var d: Dictionary = parsed
-	var r := str(d.get("best_rank", "-"))
-	var lc := str(d.get("lang", "vi"))
-	var raw_sens: Variant = d.get("cam_sens", 1.0)
-	var sens_ok := (raw_sens is int or raw_sens is float) and not is_nan(float(raw_sens)) and not is_inf(float(raw_sens))
-	var raw_vol: Variant = d.get("audio_vol", 0.85)
-	var vol_ok := (raw_vol is int or raw_vol is float) and not is_nan(float(raw_vol)) and not is_inf(float(raw_vol)) and float(raw_vol) >= 0.0 and float(raw_vol) <= 1.0
-	var raw_inv: Variant = d.get("invert_y", false)
-	var inv_ok := raw_inv is bool
-	var raw_co: Variant = d.get("compass_obj", true)
-	var co_ok := raw_co is bool
-	var has_bgm := d.has("bgm_enabled")
-	var raw_bgm: Variant = d.get("bgm_enabled", true)
-	var bgm_ok := raw_bgm is bool
-	var has_shake := d.has("combat_shake")
-	var raw_shake: Variant = d.get("combat_shake", true)
-	var shake_ok := raw_shake is bool
-	var has_dmg_nums := d.has("show_dmg_nums")
-	var raw_dmg_nums: Variant = d.get("show_dmg_nums", true)
-	var dmg_nums_ok := raw_dmg_nums is bool
-	var has_fps := d.has("show_fps")
-	var raw_fps: Variant = d.get("show_fps", true)
-	var fps_ok := raw_fps is bool
-	var raw_runs: Variant = d.get("top_runs", [])
-	var clean_runs: Array = []
-	var runs_ok := raw_runs is Array and (raw_runs as Array).size() <= 3
-	if runs_ok:
-		for item in (raw_runs as Array):
-			var clean := _sanitize_run_entry(item)
-			if clean.is_empty():
-				runs_ok = false
-				break
-			clean_runs.append(clean)
-	var bounds_ok := (
-		runs_ok
-		and sens_ok
-		and vol_ok
-		and inv_ok
-		and co_ok
-		and bgm_ok
-		and shake_ok
-		and dmg_nums_ok
-		and fps_ok
-		and _is_valid_bound_int(d.get("best_score", 0), MAX_BEST_SCORE)
-		and _is_valid_bound_int(d.get("best_combo", 0), MAX_BEST_COMBO)
-		and _is_valid_bound_int(d.get("best_streak", 0), MAX_BEST_STREAK)
-		and _is_valid_bound_int(d.get("best_wave", 0), MAX_BEST_WAVE)
-		and r in ["S", "A", "B", "C", "-"]
-		and lc in ["vi", "en"]
-	)
-	if not bounds_ok:
-		_handle_save_tamper("Save integrity: out-of-bounds or invalid values in hokage_records.json, resetting records to 0.")
-		return
-	var canonical := {
-		"best_score": int(d.get("best_score", 0)),
-		"best_rank": r,
-		"best_streak": int(d.get("best_streak", 0)),
-		"best_combo": int(d.get("best_combo", 0)),
-		"best_wave": int(d.get("best_wave", 0)),
-		"lang": lc,
-		"cam_sens": float(raw_sens),
-		"audio_vol": float(raw_vol),
-		"invert_y": bool(raw_inv),
-		"compass_obj": bool(raw_co),
-		"bgm_enabled": bool(raw_bgm),
-		"combat_shake": bool(raw_shake),
-		"show_dmg_nums": bool(raw_dmg_nums),
-		"show_fps": bool(raw_fps),
-		"top_runs": clean_runs,
-	}
-	var legacy_no_sig := not d.has("sig")
-	if not legacy_no_sig and str(d.get("sig", "")) != _compute_record_sig(canonical, has_bgm, has_shake, has_dmg_nums, has_fps):
-		_handle_save_tamper("Save integrity: checksum mismatch in hokage_records.json, resetting records to 0.")
-		return
-	best_score = clampi(int(canonical["best_score"]), 0, MAX_BEST_SCORE)
-	best_rank = canonical["best_rank"]
-	best_streak = clampi(int(canonical["best_streak"]), 0, MAX_BEST_STREAK)
-	best_combo = clampi(int(canonical["best_combo"]), 0, MAX_BEST_COMBO)
-	best_wave = clampi(int(canonical["best_wave"]), 0, MAX_BEST_WAVE)
-	lang_code = canonical["lang"]
-	cam_sens = snappedf(clampf(float(canonical["cam_sens"]), 0.5, 2.0), 0.01)
-	audio_vol = snappedf(clampf(float(canonical["audio_vol"]), 0.0, 1.0), 0.01)
-	invert_y = bool(canonical["invert_y"])
-	compass_obj = bool(canonical["compass_obj"])
-	bgm_enabled = bool(canonical["bgm_enabled"])
-	combat_shake = bool(canonical["combat_shake"])
-	show_dmg_nums = bool(canonical["show_dmg_nums"])
-	show_fps = bool(canonical["show_fps"])
-	_sync_settings_ui()
-	top_runs = clean_runs
-	_sort_and_cap_top_runs()
-	if legacy_no_sig or not has_bgm or not has_shake or not has_dmg_nums or not has_fps:
-		_save_records()
+	_get_records()._load_records()
 
 func _save_records() -> void:
-	if is_capture_mode:
-		return
-	best_score = clampi(best_score, 0, MAX_BEST_SCORE)
-	best_combo = clampi(best_combo, 0, MAX_BEST_COMBO)
-	best_streak = clampi(best_streak, 0, MAX_BEST_STREAK)
-	best_wave = clampi(best_wave, 0, MAX_BEST_WAVE)
-	best_rank = best_rank if best_rank in ["S", "A", "B", "C", "-"] else "-"
-	lang_code = "en" if lang_code == "en" else "vi"
-	cam_sens = snappedf(clampf(cam_sens, 0.5, 2.0), 0.01)
-	audio_vol = snappedf(clampf(audio_vol, 0.0, 1.0), 0.01)
-	var clean_runs: Array = []
-	for item in top_runs:
-		var clean := _sanitize_run_entry(item)
-		if not clean.is_empty():
-			clean_runs.append(clean)
-	top_runs = clean_runs
-	_sort_and_cap_top_runs()
-	var rec := {
-		"best_score": best_score,
-		"best_rank": best_rank,
-		"best_streak": best_streak,
-		"best_combo": best_combo,
-		"best_wave": best_wave,
-		"lang": lang_code,
-		"cam_sens": cam_sens,
-		"audio_vol": audio_vol,
-		"invert_y": invert_y,
-		"compass_obj": compass_obj,
-		"bgm_enabled": bgm_enabled,
-		"combat_shake": combat_shake,
-		"show_dmg_nums": show_dmg_nums,
-		"show_fps": show_fps,
-		"top_runs": top_runs,
-	}
-	rec["sig"] = _compute_record_sig(rec, true, true, true, true)
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(rec))
+	_get_records()._save_records()
 
 func _record_run(r_score: int = -1, r_wave: int = -1, r_streak: int = -1, r_rank: String = "") -> void:
-	var s_val := clampi(score if r_score < 0 else r_score, 0, MAX_BEST_SCORE)
-	var w_val := clampi((enemies.wave_level if enemies else 1) if r_wave < 0 else r_wave, 0, MAX_BEST_WAVE)
-	var st_val := clampi(maxi(parry_streak, run_best_streak) if r_streak < 0 else r_streak, 0, MAX_BEST_STREAK)
-	var rk_val := r_rank if r_rank != "" else (last_wave_rank if last_wave_rank != "-" else best_rank)
-	rk_val = rk_val if rk_val in ["S", "A", "B", "C", "-"] else "-"
-	var dirty := max_combo > best_combo or st_val > best_streak or w_val > best_wave
-	best_combo = maxi(best_combo, max_combo)
-	best_streak = maxi(best_streak, st_val)
-	best_wave = maxi(best_wave, w_val)
-	if s_val > 0:
-		top_runs.append({"score": s_val, "wave": w_val, "streak": st_val, "rank": rk_val})
-		_sort_and_cap_top_runs()
-		dirty = true
-	if not top_runs.is_empty() and int(top_runs[0]["score"]) >= best_score:
-		best_score = int(top_runs[0]["score"])
-		best_rank = str(top_runs[0]["rank"])
-	elif s_val > best_score:
-		best_score = s_val
-		best_rank = rk_val
-		dirty = true
-	if dirty:
-		_save_records()
+	_get_records()._record_run(r_score, r_wave, r_streak, r_rank)
 
 func has_hokage_seal() -> bool:
-	return lv >= 3
+	return _get_records().has_hokage_seal()
 
 func get_kunai_cooldown() -> float:
-	return 0.40 * (0.80 if lv >= 3 else 1.0)
+	return _get_records().get_kunai_cooldown()
 
 func get_parry_window() -> float:
-	return 0.26 + (0.04 if lv >= 3 else 0.0)
+	return _get_records().get_parry_window()
 
 func get_move_speed(sprinting: bool = false) -> float:
-	var base := 13.2 if sprinting else 9.6
-	return base * (RAMEN_SPEED_MULT if ramen_buff_t > 0.0 else 1.0)
+	return _get_records().get_move_speed(sprinting)
 
 func get_ck_regen_rate(moving: bool = false) -> float:
-	var ck_mult: float = float(enemies.get_wave_modifier().get("ck_regen_mult", 1.0)) if enemies else 1.0
-	var base_rate := (6.5 if moving else 14.0) * ck_mult
-	return base_rate + (RAMEN_CK_REGEN if ramen_buff_t > 0.0 else 0.0)
+	return _get_records().get_ck_regen_rate(moving)
 
 func jump_drone_to_waypoint() -> bool:
-	if not missions or not missions.has_waypoint:
-		return false
-	cam_mode = 1
-	drone_target = missions.waypoint_pos
-	clamp_drone_view()
-	var en := lang_code == "en"
-	var fb := "Drone jumped to Cyan Waypoint!" if en else "Drone đã bay tới Điểm hẹn Cyan!"
-	var msg := pause_menu.tr_loc("TOAST_DRONE_JUMP_WP", fb) if pause_menu else fb
-	missions.show_toast(msg, Color(0.18, 0.96, 1.0))
-	return true
+	return _get_records().jump_drone_to_waypoint()
 
 func clamp_drone_view() -> void:
-	var bnd: float = city.get_map_half_bound() if city else 710.5
-	drone_target.x = clampf(drone_target.x, -bnd, bnd)
-	drone_target.z = clampf(drone_target.z, -bnd, bnd)
-	drone_target.y = clampf(drone_target.y, DRONE_ALT_MIN, DRONE_ALT_MAX)
-	drone_dist = clampf(drone_dist, DRONE_DIST_MIN, DRONE_DIST_MAX)
-	cam_pitch = clampf(cam_pitch, DRONE_PITCH_MIN, DRONE_PITCH_MAX)
+	_get_records().clamp_drone_view()
 
 func _wave_score_mult() -> float:
-	return float(enemies.get_wave_modifier().get("score_mult", 1.0)) if enemies else 1.0
+	return _get_records()._wave_score_mult()
 
 func format_records_summary(mode: String, rnk: String = "") -> String:
-	var en := lang_code == "en"
-	var use_rnk := rnk if rnk != "" else (last_wave_rank if last_wave_rank != "-" else best_rank)
-	var b_combo := maxi(best_combo, max_combo)
-	var b_streak := maxi(best_streak, parry_streak)
-	var header := ""
-	if mode == "victory":
-		var w_lv := enemies.wave_level if enemies else 1
-		header = ("Wave %d | Rank %s | %d pts (Best: %d)\nBest Combo: x%d  |  Best Streak: x%d" if en else "Đợt %d | Rank %s | %d điểm (Kỷ lục: %d)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [w_lv, use_rnk, score, best_score, b_combo, b_streak]
-	elif mode == "defeat":
-		header = ("Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" if en else "Điểm hiện tại: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [score, best_score, best_rank, b_combo, b_streak]
-	elif mode == "pause":
-		header = ("Score: %d | Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" if en else "Điểm: %d | Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [score, best_score, best_rank, b_combo, b_streak]
-	else:
-		var loc := city.location_name if city else ""
-		header = ("%s  •  Best: %d (%s)\nBest Combo: x%d  |  Best Streak: x%d" if en else "%s  •  Kỷ lục: %d (%s)\nCombo cao nhất: x%d  |  Chuỗi Parry: x%d") % [loc, best_score, best_rank, b_combo, b_streak]
-	var hof_hdr := pause_menu.tr_loc("MENU_HOF_HDR", "Top 3 Hall of Fame:" if en else "Bảng Vàng Top 3:") if pause_menu else ("Top 3 Hall of Fame:" if en else "Bảng Vàng Top 3:")
-	var hof_lines: PackedStringArray = [hof_hdr]
-	if top_runs.is_empty():
-		var empty_txt := pause_menu.tr_loc("MENU_HOF_EMPTY", "No recorded runs yet" if en else "Chưa có lượt chơi nào") if pause_menu else ("No recorded runs yet" if en else "Chưa có lượt chơi nào")
-		hof_lines.append(empty_txt)
-	else:
-		var row_fb := "#%d  %d pts · Wave %d · Streak x%d (%s)" if en else "#%d  %dđ · Đợt %d · Chuỗi x%d (%s)"
-		var row_fmt := pause_menu.tr_loc("MENU_HOF_ROW", row_fb) if pause_menu else row_fb
-		for i in mini(3, top_runs.size()):
-			var tr_item: Dictionary = top_runs[i]
-			hof_lines.append(row_fmt % [
-				i + 1,
-				int(tr_item.get("score", 0)),
-				int(tr_item.get("wave", 1)),
-				int(tr_item.get("streak", 0)),
-				str(tr_item.get("rank", "-")),
-			])
-	return "%s\n%s" % [header, "\n".join(hof_lines)]
+	return _get_records().format_records_summary(mode, rnk)
 
 func _compute_wave_rank(sec: float, dmg_taken: float, m_combo: int) -> String:
 	if sec <= 90.0 and dmg_taken <= 40.0 and m_combo >= 6:
@@ -1549,10 +1032,27 @@ func _soft_lock(max_r: float) -> Dictionary:
 			cam_yaw = lerp_angle(cam_yaw, lock_yaw, 0.22)
 	return tgt
 
+var _updraft: Node
+func _get_updraft() -> Node:
+	if not _updraft:
+		_updraft = Updraft.new(self)
+		add_child(_updraft)
+	return _updraft
+
 func _reset_updraft_glide() -> void:
-	updraft_glide_t = 0.0
-	updraft_wind_dash_active = false
-	updraft_wind_dash_used = false
+	_get_updraft()._reset_updraft_glide()
+
+func _build_updraft_pads() -> void:
+	_get_updraft()._build_updraft_pads()
+
+func _update_updraft_pads(dt: float, check_trigger: bool = true) -> bool:
+	return _get_updraft()._update_updraft_pads(dt, check_trigger)
+
+func _clear_updraft_pads() -> void:
+	_get_updraft()._clear_updraft_pads()
+
+func _sync_updraft_minimap() -> void:
+	_get_updraft()._sync_updraft_minimap()
 
 func _do_dash() -> void:
 	if dash_cd > 0.0:
@@ -2533,122 +2033,6 @@ func _exit_tree() -> void:
 	if cam:
 		cam.attributes = null
 	_sky_mat = null
-
-func _build_updraft_pads() -> void:
-	_clear_updraft_pads()
-	if not city:
-		return
-	var candidates: Array[Vector2] = []
-	if missions:
-		for sc in missions.scrolls:
-			if bool(sc.get("rooftop", false)):
-				var sp: Vector3 = sc["pos"]
-				candidates.append(city.find_clear_ground(Vector2(sp.x, sp.z), 4.5, 22.0))
-	candidates.append(city.find_clear_ground(city.spawn_xz + Vector2(12.0, -10.0), 3.0, 20.0))
-	candidates.append(city.find_clear_ground(city.spawn_xz + Vector2(-18.0, 14.0), 3.0, 20.0))
-	if missions:
-		for lm in missions.landmark_goals:
-			var lp: Vector3 = lm["pos"]
-			candidates.append(city.find_clear_ground(Vector2(lp.x, lp.z), 5.0, 24.0))
-	_updraft_mesh = TorusMesh.new()
-	_updraft_mesh.inner_radius = 1.05
-	_updraft_mesh.outer_radius = 1.55
-	_updraft_mesh.rings = 24
-	_updraft_mesh.ring_segments = 12
-	_updraft_mat = StandardMaterial3D.new()
-	_updraft_mat.albedo_color = Color(0.22, 0.92, 1.0)
-	_updraft_mat.emission_enabled = true
-	_updraft_mat.emission = Color(0.18, 0.88, 1.0)
-	_updraft_mat.emission_energy_multiplier = 2.4
-	_updraft_mat.roughness = 0.2
-	_updraft_mat.metallic = 0.3
-	for c_xz in candidates:
-		if _updraft_pads.size() >= 4:
-			break
-		var too_close := false
-		for pad in _updraft_pads:
-			var p: Vector3 = pad["pos"]
-			if Vector2(p.x, p.z).distance_to(c_xz) < 16.0:
-				too_close = true
-				break
-		if too_close:
-			continue
-		var fy := city.get_floor_height(c_xz.x, c_xz.y, 0.3)
-		var pos := Vector3(c_xz.x, fy + 0.14, c_xz.y)
-		var mi := MeshInstance3D.new()
-		mi.mesh = _updraft_mesh
-		mi.material_override = _updraft_mat
-		mi.position = pos
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		var ring2 := MeshInstance3D.new()
-		ring2.mesh = _updraft_mesh
-		ring2.material_override = _updraft_mat
-		ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ring2.position = Vector3(0.0, 0.08, 0.0)
-		ring2.scale = Vector3(0.92, 0.92, 0.92)
-		mi.add_child(ring2)
-		_updraft_pads.append({"pos": pos, "node": mi, "ring2": ring2, "cd": 0.0, "phase": float(_updraft_pads.size()) * 0.25})
-	_sync_updraft_minimap()
-
-func _update_updraft_pads(dt: float, check_trigger: bool = true) -> bool:
-	var triggered := false
-	for pad in _updraft_pads:
-		pad["cd"] = maxf(0.0, float(pad["cd"]) - dt)
-		var phase := wrapf(float(pad.get("phase", 0.0)) + dt * 1.15, 0.0, 1.0)
-		pad["phase"] = phase
-		var nd: Variant = pad.get("node")
-		if is_instance_valid(nd):
-			var mi := nd as MeshInstance3D
-			mi.rotation.y = wrapf(mi.rotation.y + dt * 1.8, -PI, PI)
-			var r2_v: Variant = pad.get("ring2")
-			if is_instance_valid(r2_v):
-				var r2 := r2_v as MeshInstance3D
-				r2.position.y = lerpf(0.08, 1.35, phase)
-				var s2 := lerpf(0.92, 0.42, phase)
-				r2.scale = Vector3(s2, s2, s2)
-				r2.rotation.y = -mi.rotation.y * 1.4
-		if check_trigger and not triggered and float(pad["cd"]) <= 0.0:
-			var p: Vector3 = pad["pos"]
-			var d_xz := Vector2(char_pos.x - p.x, char_pos.z - p.z).length()
-			if d_xz <= UPDRAFT_RADIUS and absf(char_pos.y - p.y) <= UPDRAFT_HEIGHT_TOL:
-				pad["cd"] = UPDRAFT_COOLDOWN
-				char_vy = maxf(char_vy, UPDRAFT_LAUNCH_VY)
-				is_grounded = false
-				is_climbing = false
-				air_jumps = 1
-				updraft_glide_t = 1.6
-				updraft_wind_dash_active = false
-				updraft_wind_dash_used = false
-				if hero:
-					hero.trigger_jump()
-				if vfx:
-					vfx.spawn_shockwave(p + Vector3(0.0, 0.15, 0.0), Color(0.25, 0.95, 1.0), 4.2, 0.45)
-					var lbl := "WIND UPDRAFT!" if lang_code == "en" else "LUỒNG PHONG ĐỘN!"
-					vfx.spawn_damage_num(char_pos + Vector3(0.0, 1.4, 0.0), lbl, Color(0.35, 0.95, 1.0), 1.05)
-				if sfx:
-					sfx.play("jump", 0.06, -5.0, 1.35)
-				if missions:
-					missions.clear_waypoint_if_near(p, 2.5)
-				triggered = true
-	return triggered
-
-func _clear_updraft_pads() -> void:
-	for pad in _updraft_pads:
-		var nd: Variant = pad.get("node")
-		if is_instance_valid(nd):
-			(nd as Node).queue_free()
-	_updraft_pads.clear()
-	_updraft_mesh = null
-	_updraft_mat = null
-
-func _sync_updraft_minimap() -> void:
-	if not missions:
-		return
-	var pts: Array[Vector3] = []
-	for pad in _updraft_pads:
-		pts.append(pad["pos"] as Vector3)
-	missions.set_updraft_positions(pts)
 
 func _spawn_clones() -> void:
 	_clear_clones()
