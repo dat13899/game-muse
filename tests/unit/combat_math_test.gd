@@ -2535,6 +2535,29 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, not bool(b83.get("deep_broken", false)) and float(b83.get("broken_t", 0.0)) == 0.0, "Sprint 83 broken_t expiry must reset deep_broken=false"): return
 	m.enemies.respawn_wave(1)
 
+	# Sprint 84: Deep-Break Finisher Chakra Surge (+20 CK clamped to max_ck; normal finisher gives 0 CK)
+	var b84: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b84["hp"] = 400.0; b84["max_hp"] = 500.0; b84["phase2"] = true
+	b84["stance"] = 25.0; b84["broken_t"] = 0.0; b84["stance_grace_t"] = 0.0; b84["stance_flash_t"] = 0.0; b84["stance_regen_delay"] = 1.9; b84["state"] = "chase"
+	m.combat_shake = true; m.hitstop_t = 0.0; m.cam_shake = 0.0; m.combo_hits = 0
+	m.max_ck = 130.0; m.ck = 80.0
+	m.enemies._damage_enemy(b84, 20.0, b84["facing"], 0.0, true, 30.0)
+	m.enemies._damage_enemy(b84, 40.0, b84["facing"], 0.0, true, 10.0)
+	if not Helpers.check(self, is_equal_approx(m.ck, 100.0) and m.hitstop_t >= 0.11 and m.cam_shake >= 0.46, "Sprint 84 Deep-Break Finisher must restore +20 CK (80 -> 100) and trigger 0.46/0.11 impact FX"): return
+	m.ck = 125.0
+	b84["finisher_ready"] = true
+	m.enemies._damage_enemy(b84, 40.0, b84["facing"], 0.0, true, 10.0)
+	if not Helpers.check(self, is_equal_approx(m.ck, 130.0), "Sprint 84 Deep-Break Finisher +20 CK must clamp to max_ck (130)"): return
+	m.enemies.respawn_wave(1)
+	var b84_norm: Dictionary = m.enemies.enemies.filter(func(x): return x["is_boss"] and not x["dead"])[0]
+	b84_norm["hp"] = 400.0; b84_norm["max_hp"] = 500.0; b84_norm["phase2"] = true
+	b84_norm["stance"] = 25.0; b84_norm["broken_t"] = 0.0; b84_norm["stance_grace_t"] = 0.0; b84_norm["stance_flash_t"] = 0.0; b84_norm["stance_regen_delay"] = 1.0; b84_norm["state"] = "chase"
+	m.ck = 80.0
+	m.enemies._damage_enemy(b84_norm, 20.0, b84_norm["facing"], 0.0, true, 30.0)
+	m.enemies._damage_enemy(b84_norm, 40.0, b84_norm["facing"], 0.0, true, 10.0)
+	if not Helpers.check(self, is_equal_approx(m.ck, 80.0), "Sprint 84 normal Finisher must not grant +20 CK"): return
+	m.enemies.respawn_wave(1)
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
