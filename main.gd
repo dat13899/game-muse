@@ -133,6 +133,8 @@ const PHOTO_FILTERS: Array[Dictionary] = [
 	{"id": "drama", "enabled": true, "sat": 0.78, "con": 1.24, "bri": 0.96},
 	{"id": "noir", "enabled": true, "sat": 0.08, "con": 1.28, "bri": 1.0},
 ]
+const PHOTO_EV_MAX := 2
+const PHOTO_EV_STEP := 0.25
 
 # Camera state (0 = Chibi Follow, 1 = F4Map Aerial Drone)
 var cam: Camera3D
@@ -160,6 +162,7 @@ var photo_frozen: bool = false
 var photo_grid: bool = false
 var photo_dof: bool = false
 var photo_filter_idx: int = 0
+var photo_ev_stops: int = 0
 var is_capture_mode := false
 
 func _ready() -> void:
@@ -254,6 +257,7 @@ func _ready() -> void:
 func set_hud_visible(on: bool) -> void:
 	hud_visible = on
 	if on:
+		set_photo_ev(0)
 		set_photo_filter(0)
 		set_photo_dof(false)
 		set_photo_grid(false)
@@ -302,10 +306,20 @@ func _sync_photo_lens() -> void:
 	if not missions:
 		return
 	var dist_m := 24.0 * cam_zoom if cam_mode == 0 else drone_dist
-	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name())
+	missions.update_photo_lens(cam_fov_deg, cam_roll_deg, dist_m, photo_frozen, photo_dof, get_photo_filter_name(), photo_ev_stops)
 
 func get_photo_filter_name() -> String:
 	return str(PHOTO_FILTERS[photo_filter_idx]["id"])
+
+func _apply_photo_post() -> void:
+	var p: Dictionary = PHOTO_FILTERS[photo_filter_idx]
+	if world_env and world_env.environment:
+		var env := world_env.environment
+		env.adjustment_enabled = (photo_filter_idx != 0 or photo_ev_stops != 0)
+		env.adjustment_saturation = float(p["sat"])
+		env.adjustment_contrast = float(p["con"])
+		var base_bright := float(p["bri"])
+		env.adjustment_brightness = clampf(base_bright + float(photo_ev_stops) * 0.14, 0.65, 1.35)
 
 func set_photo_filter(idx: int) -> void:
 	var n := PHOTO_FILTERS.size()
@@ -313,13 +327,16 @@ func set_photo_filter(idx: int) -> void:
 	if next_idx > 0 and hud_visible:
 		return
 	photo_filter_idx = next_idx
-	var p: Dictionary = PHOTO_FILTERS[photo_filter_idx]
-	if world_env and world_env.environment:
-		var env := world_env.environment
-		env.adjustment_enabled = bool(p["enabled"])
-		env.adjustment_saturation = float(p["sat"])
-		env.adjustment_contrast = float(p["con"])
-		env.adjustment_brightness = float(p["bri"])
+	_apply_photo_post()
+	if photo_grid:
+		_sync_photo_lens()
+
+func set_photo_ev(stops: int) -> void:
+	var clamped := clampi(stops, -PHOTO_EV_MAX, PHOTO_EV_MAX)
+	if clamped != 0 and hud_visible:
+		return
+	photo_ev_stops = clamped
+	_apply_photo_post()
 	if photo_grid:
 		_sync_photo_lens()
 
@@ -958,6 +975,7 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		set_photo_ev(0)
 		set_photo_filter(0)
 		set_photo_dof(false)
 		set_photo_grid(false)
@@ -1432,11 +1450,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_photo_dof(not photo_dof)
 		elif event.keycode == KEY_K and not hud_visible and not get_tree().paused:
 			cycle_photo_filter()
+		elif event.keycode == KEY_MINUS and not hud_visible and not get_tree().paused:
+			set_photo_ev(photo_ev_stops - 1)
+		elif event.keycode == KEY_EQUAL and not hud_visible and not get_tree().paused:
+			set_photo_ev(photo_ev_stops + 1)
 		elif event.keycode == KEY_C and not hud_visible and not get_tree().paused:
 			cam_roll_deg = 0.0
 			cam_fov_deg = CAM_DEFAULT_FOV
 			if cam:
 				cam.fov = cam_fov_deg
+			set_photo_ev(0)
 			set_photo_filter(0)
 			if photo_grid:
 				_sync_photo_lens()
@@ -3461,7 +3484,7 @@ func _capture() -> void:
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
-	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter":
+	elif pose_env == "sprint50_photo_dof" or pose_env == "sprint51_photo_filter" or pose_env == "sprint52_photo_ev":
 		if pause_menu:
 			pause_menu.set_language("en")
 		cam_mode = 0
@@ -3493,6 +3516,9 @@ func _capture() -> void:
 		set_photo_dof(true)
 		if pose_env == "sprint51_photo_filter":
 			set_photo_filter(3)
+		elif pose_env == "sprint52_photo_ev":
+			set_photo_filter(1)
+			set_photo_ev(2)
 		set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame

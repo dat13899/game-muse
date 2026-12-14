@@ -1109,7 +1109,7 @@ func set_photo_grid_visible(on: bool) -> void:
 		if on:
 			photo_overlay.queue_redraw()
 
-func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal") -> void:
+func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: bool, dof_on: bool = false, filter_name: String = "normal", ev_stops: int = 0) -> void:
 	if not is_instance_valid(photo_overlay):
 		return
 	var roll_i := int(roundf(roll_deg))
@@ -1121,6 +1121,9 @@ func update_photo_lens(fov_deg: float, roll_deg: float, dist_m: float, frozen: b
 		txt += " · DoF"
 	if filter_name != "" and filter_name != "normal":
 		txt += " · " + filter_name.capitalize()
+	if ev_stops != 0:
+		var ev_abs := absf(float(ev_stops) * 0.25)
+		txt += " · %s%s EV" % ["+" if ev_stops > 0 else "-", String.num(ev_abs, 2)]
 	if photo_overlay.lens_text != txt:
 		photo_overlay.lens_text = txt
 		if photo_overlay.visible:

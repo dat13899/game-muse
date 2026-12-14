@@ -1747,6 +1747,30 @@ func _test_unit(m: Node) -> void:
 	m.set_hud_visible(true)
 	if not Helpers.check(self, m.photo_filter_idx == 0 and not env51.adjustment_enabled, "Sprint 51 set_hud_visible(true) must reset photo_filter_idx to 0"): return
 
+	# Sprint 52: Photo Mode Exposure EV [-]/[=] & Reset
+	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 photo_ev_stops must start at 0"): return
+	m.pause_menu.set_language("en")
+	if not Helpers.check(self, "[-/=] EV" in m.rpg_hud.help_label.text, "Sprint 52 [F1] EN help must include [-/=] EV"): return
+	m.pause_menu.set_language("vi")
+	if not Helpers.check(self, "[-/=] EV" in m.rpg_hud.help_label.text, "Sprint 52 [F1] VI help must include [-/=] EV"): return
+	m.set_photo_ev(2)
+	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 set_photo_ev(2) must be ignored while HUD visible"): return
+	m.set_hud_visible(false)
+	m.set_photo_grid(true)
+	m.set_photo_ev(3)
+	if not Helpers.check(self, m.photo_ev_stops == 2 and env51.adjustment_enabled and is_equal_approx(env51.adjustment_brightness, 1.28) and "· +0.5 EV" in m.missions.photo_overlay.lens_text, "Sprint 52 set_photo_ev(3) must clamp to +2 (+0.5 EV)"): return
+	m.set_photo_ev(-5)
+	if not Helpers.check(self, m.photo_ev_stops == -2 and env51.adjustment_enabled and is_equal_approx(env51.adjustment_brightness, 0.72) and "· -0.5 EV" in m.missions.photo_overlay.lens_text, "Sprint 52 set_photo_ev(-5) must clamp to -2 (-0.5 EV)"): return
+	m.set_photo_filter(1)
+	m.set_photo_ev(2)
+	if not Helpers.check(self, is_equal_approx(env51.adjustment_saturation, 1.32) and is_equal_approx(env51.adjustment_brightness, 1.32) and "· Vivid" in m.missions.photo_overlay.lens_text and "· +0.5 EV" in m.missions.photo_overlay.lens_text, "Sprint 52 Vivid + +0.5 EV must combine saturation and brightness"): return
+	m.set_photo_filter(0)
+	m.set_photo_ev(0)
+	if not Helpers.check(self, not env51.adjustment_enabled and not ("EV" in m.missions.photo_overlay.lens_text), "Sprint 52 normal + 0 EV must disable adjustment and hide EV tag"): return
+	m.set_photo_ev(1)
+	m.set_hud_visible(true)
+	if not Helpers.check(self, m.photo_ev_stops == 0 and not env51.adjustment_enabled, "Sprint 52 set_hud_visible(true) must reset photo_ev_stops to 0"): return
+
 	# Restore clean state
 	m.pause_menu.toggle_open(false)
 	m.sfx.set_muted(false)
