@@ -1524,6 +1524,17 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s96 + 1 and str(m.vfx.fx_items.back()["type"]) == "burst", "Sprint 96 spawn_burst must add burst fx"): return
 	m.vfx._process(0.3)
 	if not Helpers.check(self, m.vfx.fx_items.size() == fx_before_s96, "Sprint 96 burst must recycle after life"): return
+	# Sprint 97: Bijuu Mode gauge/activate/bijuudama
+	m.lv = 3; m.bijuu_t = 0.0; m.bijuu_gauge = 0.0
+	m._gain_bijuu(40.0)
+	if not Helpers.check(self, m.bijuu_gauge == 40.0 and m.bijuu_dmg_mult() == 1.0, "Sprint 97 gauge gain"): return
+	m._do_bijuu()
+	if not Helpers.check(self, m.bijuu_t == 0.0, "Sprint 97 cannot activate below full gauge"): return
+	m.bijuu_gauge = 100.0
+	m._do_bijuu()
+	if not Helpers.check(self, m.bijuu_t > 0.0 and m.bijuu_dmg_mult() == 1.5, "Sprint 97 activate gives 1.5x dmg"): return
+	m._do_bijuu()
+	if not Helpers.check(self, m.bijuu_t == 0.0 and m.bijuu_gauge == 0.0, "Sprint 97 bijuudama ends mode and drains gauge"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false

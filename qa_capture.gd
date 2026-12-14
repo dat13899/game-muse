@@ -67,7 +67,14 @@ func capture() -> void:
 		m.pause_menu.show_screen("pause", m.format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	if pose_env == "vfx96":
+	if pose_env == "bijuu":
+		for _w in 14:
+			await get_tree().process_frame
+		m.lv = 3; m.bijuu_gauge = 100.0
+		m._do_bijuu()
+		for i in 2:
+			await get_tree().process_frame
+	elif pose_env == "vfx96":
 		for _w in 14:
 			await get_tree().process_frame
 		m.lv = 3; m.ck = 130.0

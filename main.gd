@@ -44,6 +44,9 @@ var on_water := false
 
 var dash_timer := 0.0
 var _glide_fx_t := 0.0
+var bijuu_gauge := 0.0
+var bijuu_t := 0.0
+var _bijuu_fx_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -570,7 +573,44 @@ func _trigger_impact_fx(shake_amt: float, hitstop_sec: float = 0.0) -> void:
 	if shake_amt > 0.0:
 		cam_shake = maxf(cam_shake, shake_amt)
 
+func bijuu_dmg_mult() -> float:
+	return 1.5 if bijuu_t > 0.0 else 1.0
+
+func _gain_bijuu(amount: float) -> void:
+	if bijuu_t <= 0.0:
+		bijuu_gauge = clampf(bijuu_gauge + amount, 0.0, 100.0)
+
+func _do_bijuu() -> void:
+	if bijuu_t > 0.0:
+		# Bijuudama: big blast ahead, ends the mode
+		var impact := char_pos + Vector3(facing_dir.x, 0.0, facing_dir.y) * 5.0
+		bijuu_t = 0.0
+		bijuu_gauge = 0.0
+		_trigger_impact_fx(0.45, 0.09)
+		if vfx:
+			vfx.spawn_shockwave(impact, Color(1.0, 0.45, 0.10), 7.5, 0.65)
+			vfx.spawn_burst(impact + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.52, 0.12, 0.95), 60, 9.0, 0.7, 0.10, -3.0)
+			vfx.spawn_damage_num(impact + Vector3(0.0, 1.8, 0.0), "BIJUUDAMA!", Color(1.0, 0.55, 0.14), 1.6)
+		if sfx: sfx.play("rasengan_burst", 0.05, -2.0)
+		if enemies:
+			enemies.apply_aoe_hit(impact, 5.0, 120.0 * (1.0 + float(lv - 1) * 0.12), 16.0, true, 60.0)
+		bijuu_gauge = 0.0
+		return
+	if lv < 3 or bijuu_gauge < 100.0:
+		return
+	bijuu_t = 12.0
+	_trigger_impact_fx(0.35, 0.07)
+	if hero: hero.trigger_action("Pose_Hokage")
+	if vfx:
+		vfx.spawn_shockwave(char_pos, Color(1.0, 0.50, 0.10), 5.5, 0.6)
+		vfx.spawn_burst(char_pos + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.55, 0.12, 0.95), 55, 6.0, 0.7, 0.09, 3.0)
+		vfx.spawn_damage_num(char_pos + Vector3(0.0, 2.0, 0.0), "BIJUU MODE!" if lang_code == "en" else "CHẾ ĐỘ VĨ THÚ!", Color(1.0, 0.58, 0.14), 1.5)
+	if sfx: sfx.play("rasengan_charge", 0.05, -3.0)
+	if missions:
+		missions.show_toast("Bijuu Mode: +50% DMG, +35% speed! [5] Bijuudama" if lang_code == "en" else "Chế độ Vĩ Thú: +50% sát thương, +35% tốc độ! [5] Bom Vĩ Thú", Color(1.0, 0.58, 0.14))
+
 func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
+	_gain_bijuu(8.0 if heavy else 4.0)
 	_trigger_impact_fx(0.28 if heavy else 0.13, 0.055 if heavy else 0.028)
 	combo_hits += 1
 	combo_decay_t = COMBO_DECAY_WINDOW
@@ -893,6 +933,7 @@ func _connect_gameplay_signals() -> void:
 		parry_streak_t = 0.0
 		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0)
 		hp = maxf(0.0, hp - actual_dmg)
+		_gain_bijuu(6.0)
 		wave_dmg_taken += actual_dmg
 		invuln_t = 0.45
 		sfx.play("hit", 0.08, -4.0)
@@ -1104,7 +1145,7 @@ func _do_melee() -> void:
 	if enemies:
 		var lv_mult := 1.0 + float(lv - 1) * 0.12
 		var is_finisher := aname == "Attack_3"
-		var dmg := (34.0 if is_finisher else 22.0) * lv_mult
+		var dmg := (34.0 if is_finisher else 22.0) * lv_mult * bijuu_dmg_mult()
 		var kb := 9.0 if is_finisher else 4.2
 		var s_dmg := 32.0 if is_finisher else 10.0
 		enemies.apply_melee_hit(char_pos, facing_dir, 2.85, dmg, kb, is_finisher, s_dmg)
@@ -1201,7 +1242,7 @@ func _do_chidori() -> void:
 	if sfx:
 		sfx.play("rasengan_burst", 0.16, -4.0)
 	if enemies:
-		var dmg := 68.0 * (1.0 + float(lv - 1) * 0.12)
+		var dmg := 68.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult()
 		enemies.apply_aoe_hit(impact, 3.1, dmg, 12.0, true, 48.0)
 
 func _do_clones() -> void:
@@ -1435,6 +1476,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_do_clones()
 		elif event.keycode == KEY_4 and cam_mode == 0:
 			_do_chidori()
+		elif (event.keycode == KEY_5 or event.keycode == KEY_T) and cam_mode == 0 and hud_visible:
+			_do_bijuu()
 		elif event.keycode == KEY_Z and cam_mode == 0 and hud_visible:
 			if hero: hero.trigger_action("Pose_Hokage")
 		elif event.keycode == KEY_X and cam_mode == 0 and hud_visible:
@@ -1607,7 +1650,7 @@ func _update_player(dt: float) -> void:
 	var world_dir := facing_dir
 	var sprinting := _is_key_held(KEY_SHIFT)
 	# Brisk run speed by default so exploring a 2km2 city feels snappy without holding Shift!
-	var speed := get_move_speed(sprinting)
+	var speed := get_move_speed(sprinting) * (1.35 if bijuu_t > 0.0 else 1.0)
 
 	var prev_blocking := is_blocking
 	is_blocking = (_is_key_held(KEY_B) or _is_key_held(KEY_CTRL)) and is_grounded and rasengan_state == 0
@@ -1643,7 +1686,7 @@ func _update_player(dt: float) -> void:
 		speed = 19.0
 		if not rasengan_hit_done and enemies:
 			var impact_pos := char_pos + Vector3(dash_dir.x, 0.0, dash_dir.y) * 0.9
-			var rdmg := 58.0 * (1.0 + float(lv - 1) * 0.12)
+			var rdmg := 58.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult()
 			if enemies.apply_aoe_hit(impact_pos, 3.2, rdmg, 14.0, true, 42.0) > 0:
 				rasengan_hit_done = true
 				if hero: hero.trigger_smoke_burst()
@@ -1657,6 +1700,13 @@ func _update_player(dt: float) -> void:
 				if not rasengan_hit_done and sfx:
 					sfx.play("rasengan_burst", 0.05, -7.0)
 
+	if bijuu_t > 0.0:
+		bijuu_t = maxf(0.0, bijuu_t - dt)
+		bijuu_gauge = clampf(bijuu_t / 12.0 * 100.0, 0.0, 100.0)
+		_bijuu_fx_t -= dt
+		if _bijuu_fx_t <= 0.0 and vfx:
+			_bijuu_fx_t = 0.16
+			vfx.spawn_burst(char_pos + Vector3(0.0, 0.75, 0.0), Color(1.0, 0.55, 0.12, 0.9), 10, 2.4, 0.45, 0.09, 3.5)
 	if updraft_glide_t > 0.0:
 		updraft_glide_t = maxf(0.0, updraft_glide_t - dt)
 		_glide_fx_t -= dt
@@ -1909,7 +1959,7 @@ func _update_hud() -> void:
 		var pos_ref: Vector3 = char_pos if cam_mode == 0 else drone_target
 		var place := city.nearest_landmark(pos_ref.x, pos_ref.z)
 		var boss_inf: Dictionary = enemies.get_active_boss_info(char_pos) if enemies else {}
-		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_decay_t / COMBO_DECAY_WINDOW, combo_decay_t, updraft_glide_t, not updraft_wind_dash_used)
+		rpg_hud.update_stats(place, cam_mode, city.area_km2, sfx.muted if sfx else false, hp, max_hp, ck, max_ck, skill_cds, lv, exp_cur, exp_next, boss_inf, score, combo_hits, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_decay_t / COMBO_DECAY_WINDOW, combo_decay_t, updraft_glide_t, not updraft_wind_dash_used, bijuu_gauge, bijuu_t)
 		if missions:
 			missions.set_low_hp_aid(hp < max_hp * 0.45 and ramen_cd <= 0.0)
 			if cam:

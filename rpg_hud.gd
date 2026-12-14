@@ -12,6 +12,8 @@ var bl_root: Control
 var hp_bar: ProgressBar
 var hp_label: Label
 var ck_bar: ProgressBar
+var bijuu_bar: ProgressBar
+var bijuu_label: Label
 var ck_label: Label
 var lv_label: Label
 var score_label: Label
@@ -140,6 +142,9 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 	var ck_row := _make_stat_bar("CK", CK_BASE_COLOR, Color(0.07, 0.18, 0.28))
 	ck_bar = ck_row["bar"]; ck_label = ck_row["lbl"]
 	sv.add_child(ck_row["root"])
+	var bj_row := _make_stat_bar("KURAMA", Color(1.0, 0.52, 0.10), Color(0.28, 0.12, 0.03))
+	bijuu_bar = bj_row["bar"]; bijuu_label = bj_row["lbl"]
+	sv.add_child(bj_row["root"])
 	bl.add_child(stat_box)
 
 	var hotbar := HBoxContainer.new()
@@ -153,6 +158,7 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 		["R", "Phân thân", "Clones", Color(1.0, 0.56, 0.22), 35, "clones"],
 		["4", "Chidori", "Chidori", Color(0.45, 0.92, 1.0), 45, "chidori"],
 		["Shift", "Lướt", "Dash", Color(0.56, 0.94, 0.66), 0, "dash"],
+		["5", "Vĩ Thú", "Bijuu", Color(1.0, 0.52, 0.10), 0, "bijuu"],
 	]
 	for sp in specs:
 		var slot := _make_skill_slot(sp[0], sp[1], sp[2], sp[3], sp[4])
@@ -199,14 +205,14 @@ func _apply_static_texts() -> void:
 		if en:
 			help_label.text = (
 				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
-				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Block)\n" +
+				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  5/T (Bijuu Lv.3+, full Kurama; again: Bijuudama)  |  Ctrl/B (Block)\n" +
 				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)  |  P (Freeze)\nPHOTO: [T] Grid · [O] DoF · [K] Filter · [-/=] EV · [L] Bars · [V] Vignette · [J] Look · [1-3] Angle · [Y] Pose · [Q/E] Turn · [Arrows] Pan · [,/.] Sun · [;/'] Elev · [U] Mood  |  [Z/X] Tilt · [C] Level · [/] FOV  |  F12 (Screenshot)\n" +
 				"MAP: N (Minimap 210/420m)  |  V (Radar Focus)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone)"
 			)
 		else:
 			help_label.text = (
 				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
-				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  Ctrl/B (Đỡ)\n" +
+				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  5/T (Vĩ Thú Lv.3+, đầy Kurama; bấm lại: Bom Vĩ Thú)  |  Ctrl/B (Đỡ)\n" +
 				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)  |  P (Đóng băng)\nẢNH: [T] Lưới · [O] DoF · [K] Màu · [-/=] EV · [L] Khung · [V] Tối góc · [J] Mẫu · [1-3] Góc · [Y] Dáng · [Q/E] Xoay · [Mũi tên] Dịch · [,/.] Nắng · [;/'] Cao nắng · [U] Ánh sáng  |  [Z/X] Nghiêng · [C] Cân · [/] FOV  |  F12 (Chụp ảnh)\n" +
 				"BẢN ĐỒ: N (Minimap 210/420m)  |  V (Lọc Radar)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới)"
 			)
@@ -225,8 +231,8 @@ func toggle_help() -> void:
 	if help_panel:
 		help_panel.visible = help_visible
 
-func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0, combo_ratio: float = 1.0, combo_sec_left: float = 0.0, updraft_glide_t: float = 0.0, wind_dash_ready: bool = false) -> void:
-	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_ratio, combo_sec_left, updraft_glide_t, wind_dash_ready]
+func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp: float, max_hp: float, ck: float, max_ck: float, cds: Dictionary, lv: int = 1, exp_cur: int = 0, exp_next: int = 100, boss_info: Dictionary = {}, score: int = 0, combo: int = 0, best_score: int = 0, best_rank: String = "-", parry_streak: int = 0, parry_streak_t: float = 0.0, ramen_buff_t: float = 0.0, combo_ratio: float = 1.0, combo_sec_left: float = 0.0, updraft_glide_t: float = 0.0, wind_dash_ready: bool = false, bijuu_gauge: float = 0.0, bijuu_t: float = 0.0) -> void:
+	_last_stats = [place, cam_mode, area_km2, muted, hp, max_hp, ck, max_ck, cds, lv, exp_cur, exp_next, boss_info, score, combo, best_score, best_rank, parry_streak, parry_streak_t, ramen_buff_t, combo_ratio, combo_sec_left, updraft_glide_t, wind_dash_ready, bijuu_gauge, bijuu_t]
 	var en := lang_code == "en"
 	if help_hint:
 		var m_str := ("OFF" if muted else "ON") if en else ("Tắt" if muted else "Bật")
@@ -349,13 +355,28 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 	if ck_bar:
 		ck_bar.max_value = max_ck; ck_bar.value = ck
 		ck_label.text = "%d / %d" % [int(floorf(ck)), int(max_ck)]
+	if bijuu_bar:
+		bijuu_bar.max_value = 100.0; bijuu_bar.value = bijuu_gauge
+		bijuu_label.text = ("%.0fs" % bijuu_t) if bijuu_t > 0.0 else ("%d / 100" % int(bijuu_gauge))
 	for k in skill_slots:
 		var sl: Dictionary = skill_slots[k]
 		var cd_val: float = cds.get(k, 0.0)
 		var cost: int = sl["cost"]
 		var cd_lbl: Label = sl["cd"]
 		var pan: PanelContainer = sl["panel"]
-		if k == "chidori" and lv < 2:
+		if k == "bijuu" and lv < 3:
+			cd_lbl.text = "Lock Lv.3" if en else "Khóa Lv.3"
+			pan.modulate = Color(0.78, 0.82, 0.92, 0.95)
+		elif k == "bijuu" and bijuu_t > 0.0:
+			cd_lbl.text = "Bijuudama!" if en else "Bom Vĩ Thú!"
+			pan.modulate = Color(1.0, 0.85, 0.6, 1.0)
+		elif k == "bijuu" and bijuu_gauge >= 100.0:
+			cd_lbl.text = "READY!" if en else "SẴN SÀNG!"
+			pan.modulate = Color(1.0, 0.9, 0.7, 1.0)
+		elif k == "bijuu":
+			cd_lbl.text = "%d%%" % int(bijuu_gauge)
+			pan.modulate = Color(0.85, 0.8, 0.75, 0.95)
+		elif k == "chidori" and lv < 2:
 			cd_lbl.text = "Lock Lv.2" if en else "Khóa Lv.2"
 			pan.modulate = Color(0.78, 0.82, 0.92, 0.95)
 		elif cd_val > 0.01:
