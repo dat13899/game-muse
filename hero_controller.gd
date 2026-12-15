@@ -144,55 +144,15 @@ func _init() -> void:
 	toon_shader = load("res://toon_chibi.gdshader")
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = load("res://chibi_outline.gdshader")
-	outline_mat.set_shader_parameter("outline_width", 0.018)
+	outline_mat.set_shader_parameter("outline_width", 0.014)
 	outline_mat.set_shader_parameter("outline_color", Color(0.14, 0.11, 0.16))
 
 func _ready() -> void:
 	model_pivot = Node3D.new()
 	add_child(model_pivot)
 	_load_glb_character()
-	_build_accessories()
 	_build_dust_particles()
 	rotation.y = current_yaw
-
-var _tails: Array = []
-func _build_accessories() -> void:
-	# Sprint 118: back scroll, kunai pouch, fluttering headband tails
-	var scroll := MeshInstance3D.new()
-	var sc := CylinderMesh.new(); sc.top_radius = 0.09; sc.bottom_radius = 0.09; sc.height = 0.72; sc.radial_segments = 12
-	var smat := StandardMaterial3D.new(); smat.albedo_color = Color(0.96, 0.90, 0.76); smat.roughness = 0.8
-	sc.material = smat
-	scroll.mesh = sc
-	scroll.position = Vector3(0.0, 1.12, 0.24)
-	scroll.rotation.z = PI * 0.5
-	scroll.rotation.y = 0.25
-	model_pivot.add_child(scroll)
-	for sx in [-0.30, 0.30]:
-		var cap := MeshInstance3D.new()
-		var cc := CylinderMesh.new(); cc.top_radius = 0.105; cc.bottom_radius = 0.105; cc.height = 0.07; cc.radial_segments = 12
-		var cmat := StandardMaterial3D.new(); cmat.albedo_color = Color(0.82, 0.20, 0.16)
-		cc.material = cmat
-		cap.mesh = cc
-		cap.position = Vector3(sx, 1.12 + sx * 0.25, 0.24)
-		cap.rotation.z = PI * 0.5
-		model_pivot.add_child(cap)
-	var pouch := MeshInstance3D.new()
-	var pb := BoxMesh.new(); pb.size = Vector3(0.20, 0.24, 0.10)
-	var pmat := StandardMaterial3D.new(); pmat.albedo_color = Color(0.25, 0.30, 0.55); pmat.roughness = 0.85
-	pb.material = pmat
-	pouch.mesh = pb
-	pouch.position = Vector3(0.24, 0.78, 0.16)
-	pouch.rotation.y = -0.4
-	model_pivot.add_child(pouch)
-	for tx in [-0.07, 0.07]:
-		var tail := MeshInstance3D.new()
-		var tb := BoxMesh.new(); tb.size = Vector3(0.09, 0.42, 0.02)
-		var tmat := StandardMaterial3D.new(); tmat.albedo_color = Color(0.16, 0.28, 0.72); tmat.roughness = 0.8
-		tb.material = tmat
-		tail.mesh = tb
-		tail.position = Vector3(tx, 1.38, 0.20)
-		model_pivot.add_child(tail)
-		_tails.append(tail)
 
 func _load_glb_character() -> void:
 	var path := "res://models/hero.glb"
@@ -602,8 +562,6 @@ func update_hero(dt: float, facing: Vector2, speed_norm: float, is_grounded: boo
 	var yaw_delta := wrapf(current_yaw - prev_yaw, -PI, PI) / maxf(0.001, dt)
 	prev_yaw = current_yaw
 	rotation.y = current_yaw
-	for ti in _tails.size():
-		_tails[ti].rotation.x = 0.35 + sin(Time.get_ticks_msec() * 0.006 + float(ti) * 1.7) * 0.18 + speed_norm * 0.55
 
 	# Banking / lean into turns
 	var target_bank := clampf(-yaw_delta * 0.045 * clampf(speed_norm, 0.0, 1.0), -0.22, 0.22)
