@@ -135,7 +135,12 @@ func _screen(p: Vector2) -> Vector2:
 func _draw_tree() -> void:
 	# Scroll (cuon bi kip) theme
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.16, 0.10, 0.07))
-	canvas.draw_rect(Rect2(70, 30, canvas.size.x - 140, canvas.size.y - 60), Color(0.93, 0.85, 0.68))
+	for gy in 24:
+		canvas.draw_rect(Rect2(70, 30 + gy * (canvas.size.y - 60) / 24.0, canvas.size.x - 140, (canvas.size.y - 60) / 24.0 + 1), Color(0.95, 0.88, 0.72).lerp(Color(0.88, 0.78, 0.58), float(gy) / 24.0))
+	for cx in [86.0, canvas.size.x - 86.0]:
+		for cy in [46.0, canvas.size.y - 46.0]:
+			canvas.draw_circle(Vector2(cx, cy), 9, Color(0.62, 0.16, 0.14))
+			canvas.draw_circle(Vector2(cx, cy), 4.5, Color(0.85, 0.65, 0.28))
 	canvas.draw_rect(Rect2(70, 30, canvas.size.x - 140, canvas.size.y - 60), Color(0.55, 0.38, 0.20), false, 3.0)
 	for x in [46.0, canvas.size.x - 74.0]:
 		canvas.draw_rect(Rect2(x, 14, 28, canvas.size.y - 28), Color(0.62, 0.16, 0.14))
@@ -163,10 +168,12 @@ func _draw_tree() -> void:
 			var r := Rect2(168 + i * 178, y, 170, 94)
 			var owned: bool = spent.has(id)
 			var avail := can_buy(node)
-			canvas.draw_rect(r, Color(0.97, 0.90, 0.74) if avail or owned else Color(0.86, 0.78, 0.60))
+			canvas.draw_rect(Rect2(r.position + Vector2(3, 4), r.size), Color(0.45, 0.32, 0.16, 0.35))
+			canvas.draw_rect(r, Color(0.98, 0.92, 0.78) if avail or owned else Color(0.87, 0.79, 0.61))
+			canvas.draw_rect(Rect2(r.position, Vector2(r.size.x, 5)), Color(BRANCHES[sel_branch][1], 0.9) if avail or owned else Color(0.62, 0.52, 0.36))
 			canvas.draw_rect(r, Color(0.62, 0.16, 0.14) if owned else Color(0.55, 0.38, 0.20), false, 2.5 if owned else 1.5)
 			var seal := r.position + Vector2(24, 26)
-			canvas.draw_circle(seal, 17, Color(0.75, 0.18, 0.14) if owned else (Color(0.25, 0.20, 0.16) if avail else Color(0.62, 0.55, 0.42)))
+			canvas.draw_circle(seal, 18, Color(0.75, 0.18, 0.14) if owned else (Color(0.25, 0.20, 0.16) if avail else Color(0.62, 0.55, 0.42)))
 			canvas.draw_string(ThemeDB.fallback_font, seal + Vector2(-7, 7), "忍", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.97, 0.92, 0.80))
 			var nfs := 15
 			while nfs > 10 and ThemeDB.fallback_font.get_string_size(node["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > 116:
