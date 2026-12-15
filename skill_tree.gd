@@ -149,7 +149,10 @@ func _draw_tree() -> void:
 		var r := Rect2(100 + b * tw + 2, 74, tw - 4, 46)
 		canvas.draw_rect(r, Color(BRANCHES[b][1], 0.95) if b == sel_branch else Color(0.85, 0.76, 0.58))
 		canvas.draw_rect(r, Color(0.45, 0.30, 0.15), false, 1.5)
-		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(6, 20), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.12, 0.08, 0.04))
+		var tfs := 15
+		while tfs > 9 and ThemeDB.fallback_font.get_string_size(BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x > r.size.x - 8:
+			tfs -= 1
+		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(6, 20), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(0.12, 0.08, 0.04))
 		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(6, 39), "%d/30" % branch_spent(b), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.35, 0.22, 0.10))
 	for tier in 5:
 		var y := 138.0 + tier * 104.0
