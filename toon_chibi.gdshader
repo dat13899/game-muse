@@ -4,7 +4,7 @@ render_mode cull_back, depth_draw_opaque;
 // Anime / Stylized Cel-Shader with live cloth flutter + GPU arm-capsule collision push-out
 uniform vec3 base_color : source_color = vec3(1.0, 1.0, 1.0);
 uniform vec3 shadow_tint : source_color = vec3(0.70, 0.58, 0.66);
-uniform float rim_strength = 0.28;
+uniform float rim_strength = 0.45;
 uniform float hair_spec = 0.0;
 uniform float cloth_wind = 0.0;
 uniform float arm_push_r = 0.0;
@@ -68,7 +68,9 @@ void fragment() {
 	if (tex.a < 0.35) {
 		discard;
 	}
-	ALBEDO = tex.rgb * base_color;
+	vec3 alb = tex.rgb * base_color;
+	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
+	ALBEDO = mix(vec3(lum), alb, 1.18);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.12;
 }
@@ -80,7 +82,7 @@ void light() {
 		DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * soft * 0.33;
 	} else {
 		float ndl = dot(NORMAL, LIGHT);
-		float cel = smoothstep(-0.08, 0.06, ndl);
+		float cel = smoothstep(-0.08, 0.06, ndl) * 0.72 + smoothstep(0.35, 0.55, ndl) * 0.38;
 		float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.2) * smoothstep(-0.15, 0.45, ndl);
 		vec3 tone = mix(shadow_tint, vec3(1.04), cel);
 		float sh = mix(0.45, 1.0, ATTENUATION);
