@@ -133,43 +133,56 @@ func _screen(p: Vector2) -> Vector2:
 	return canvas.size * 0.5 + pan + p * zoom
 
 func _draw_tree() -> void:
-	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.05, 0.06, 0.12, 0.98))
-	info.text = "CÂY KỸ NĂNG — Điểm: %d | Đã mở: %d/360 | Bấm tab chọn nhánh, bấm thẻ để mở, K đóng" % [points, spent.size()]
-	var tw := canvas.size.x / 12.0
+	# Scroll (cuon bi kip) theme
+	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.16, 0.10, 0.07))
+	canvas.draw_rect(Rect2(70, 30, canvas.size.x - 140, canvas.size.y - 60), Color(0.93, 0.85, 0.68))
+	canvas.draw_rect(Rect2(70, 30, canvas.size.x - 140, canvas.size.y - 60), Color(0.55, 0.38, 0.20), false, 3.0)
+	for x in [46.0, canvas.size.x - 74.0]:
+		canvas.draw_rect(Rect2(x, 14, 28, canvas.size.y - 28), Color(0.62, 0.16, 0.14))
+		canvas.draw_circle(Vector2(x + 14, 14), 17, Color(0.78, 0.58, 0.25))
+		canvas.draw_circle(Vector2(x + 14, canvas.size.y - 14), 17, Color(0.78, 0.58, 0.25))
+	info.position = Vector2(100, 40)
+	info.add_theme_color_override("font_color", Color(0.25, 0.14, 0.06))
+	info.text = "CUỘN BÍ KÍP — Điểm: %d | Đã mở: %d/360 | K đóng" % [points, spent.size()]
+	var tw := (canvas.size.x - 200.0) / 12.0
 	for b in 12:
-		var r := Rect2(b * tw + 3, 38, tw - 6, 44)
-		canvas.draw_rect(r, Color(BRANCHES[b][1], 0.95) if b == sel_branch else Color(0.16, 0.18, 0.26))
-		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(8, 20), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.05, 0.05, 0.08) if b == sel_branch else BRANCHES[b][1])
-		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(8, 38), "%d/30" % branch_spent(b), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.05, 0.05, 0.08) if b == sel_branch else Color(0.8, 0.85, 0.95))
-	var col: Color = BRANCHES[sel_branch][1]
+		var r := Rect2(100 + b * tw + 2, 74, tw - 4, 46)
+		canvas.draw_rect(r, Color(BRANCHES[b][1], 0.95) if b == sel_branch else Color(0.85, 0.76, 0.58))
+		canvas.draw_rect(r, Color(0.45, 0.30, 0.15), false, 1.5)
+		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(6, 20), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.12, 0.08, 0.04))
+		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(6, 39), "%d/30" % branch_spent(b), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.35, 0.22, 0.10))
 	for tier in 5:
-		var y := 104.0 + tier * 108.0
-		canvas.draw_string(ThemeDB.fallback_font, Vector2(18, y + 34), "Tầng\n%d" % (tier + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.88, 0.95))
+		var y := 138.0 + tier * 104.0
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(96, y + 40), "Tầng %d" % (tier + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.45, 0.25, 0.10))
 		for i in 6:
 			var id := sel_branch * 30 + tier * 6 + i
 			var node: Dictionary = nodes[id]
-			var r := Rect2(86 + i * 196, y, 186, 96)
+			var r := Rect2(168 + i * 178, y, 170, 94)
 			var owned: bool = spent.has(id)
 			var avail := can_buy(node)
-			canvas.draw_rect(r, Color(col, 0.92) if owned else (Color(0.20, 0.24, 0.36) if avail else Color(0.11, 0.12, 0.18)))
-			canvas.draw_rect(r, Color(1, 1, 1, 0.85) if owned else Color(col, 0.55), false, 2.0)
-			var tc := Color(0.05, 0.05, 0.08) if owned else Color(0.92, 0.94, 0.98)
-			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(10, 26), node["name"], HORIZONTAL_ALIGNMENT_LEFT, 168, 18, tc)
-			canvas.draw_multiline_string(ThemeDB.fallback_font, r.position + Vector2(10, 50), node["desc"], HORIZONTAL_ALIGNMENT_LEFT, 168, 14, -1, tc)
-			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(10, 88), "✓ ĐÃ MỞ" if owned else ("Bấm để mở" if avail else "Cần %d điểm nhánh" % (tier * 6)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tc)
+			canvas.draw_rect(r, Color(0.97, 0.90, 0.74) if avail or owned else Color(0.86, 0.78, 0.60))
+			canvas.draw_rect(r, Color(0.62, 0.16, 0.14) if owned else Color(0.55, 0.38, 0.20), false, 2.5 if owned else 1.5)
+			var seal := r.position + Vector2(24, 26)
+			canvas.draw_circle(seal, 17, Color(0.75, 0.18, 0.14) if owned else (Color(0.25, 0.20, 0.16) if avail else Color(0.62, 0.55, 0.42)))
+			canvas.draw_string(ThemeDB.fallback_font, seal + Vector2(-7, 7), "忍", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.97, 0.92, 0.80))
+			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(48, 32), node["name"], HORIZONTAL_ALIGNMENT_LEFT, 118, 14, Color(0.18, 0.10, 0.04))
+			var parts: PackedStringArray = node["desc"].split(", ")
+			for pi in parts.size():
+				canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(10, 58 + pi * 17), parts[pi], HORIZONTAL_ALIGNMENT_LEFT, 152, 13, Color(0.32, 0.20, 0.08))
+			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(112, 88), "ĐÃ MỞ" if owned else ("Mở" if avail else "Khóa"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.18, 0.14) if owned else (Color(0.15, 0.45, 0.20) if avail else Color(0.55, 0.45, 0.30)))
 
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			var tw := canvas.size.x / 12.0
-			if mb.position.y >= 38 and mb.position.y <= 82:
-				sel_branch = clampi(int(mb.position.x / tw), 0, 11)
+			var tw := (canvas.size.x - 200.0) / 12.0
+			if mb.position.y >= 74 and mb.position.y <= 120:
+				sel_branch = clampi(int((mb.position.x - 100.0) / tw), 0, 11)
 				canvas.queue_redraw()
 				return
 			for tier in 5:
 				for i in 6:
-					var r := Rect2(86 + i * 196, 104.0 + tier * 108.0, 186, 96)
+					var r := Rect2(168 + i * 178, 138.0 + tier * 104.0, 170, 94)
 					if r.has_point(mb.position):
 						buy(sel_branch * 30 + tier * 6 + i)
 						canvas.queue_redraw()
