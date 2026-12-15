@@ -169,7 +169,7 @@ func build_all(parent: Node3D) -> void:
 	_build_roads(parent, data.get("roads", []))
 	_build_walls(parent, data.get("walls", []))
 	_build_buildings(parent, data.get("buildings", []))
-	_build_trees(parent, data.get("trees", []))
+	_build_trees(parent, data.get("trees", []), data.get("roads", []))
 	_build_street_props(parent, data.get("roads", []))
 	_build_street_labels(parent, data.get("roads", []))
 	_build_steles(parent, data.get("steles", []))
@@ -561,9 +561,36 @@ func _build_buildings(parent: Node3D, buildings: Array) -> void:
 	mi_t.visibility_range_end = 260.0
 	parent.add_child(mi_t)
 
-func _build_trees(parent: Node3D, trees: Array) -> void:
+func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 	if trees.is_empty():
 		return
+	# Sprint 105: plant extra street trees along major roads (double density)
+	var extra: Array = []
+	var rng105 := RandomNumberGenerator.new(); rng105.seed = 105105
+	for r in roads:
+		if extra.size() >= 1650:
+			break
+		if r.get("major", 0) != 1 and rng105.randf() > 0.9:
+			continue
+		var pts: Array = r["pts"]; var w: float = r["w"]
+		for i in pts.size() - 1:
+			if extra.size() >= 1650:
+				break
+			var a := Vector2(pts[i][0], pts[i][1]); var b := Vector2(pts[i + 1][0], pts[i + 1][1])
+			var seg := b - a; var seg_len := seg.length()
+			if seg_len < 18.0:
+				continue
+			var dir := seg / seg_len
+			var perp := Vector2(-dir.y, dir.x)
+			var steps := int(seg_len / 17.0)
+			for k in steps:
+				var side := 1.0 if (k + i) % 2 == 0 else -1.0
+				var p := a + dir * (float(k) * 17.0 + 6.0) + perp * side * (w * 0.5 + 2.6)
+				if is_blocked(p.x, p.y, 1.2) or is_in_water(p.x, p.y):
+					continue
+				extra.append([p.x, p.y, rng105.randf_range(6.5, 10.5)])
+	trees = trees + extra
+	print("TREES total=", trees.size(), " extra=", extra.size())
 	var bark_tex := load("res://textures/bark_clean.png") as Texture2D
 	var mat_bark := StandardMaterial3D.new()
 	if bark_tex:
@@ -601,6 +628,18 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 				st.add_vertex(v00); st.add_vertex(v01); st.add_vertex(v11)
 				st.add_vertex(v00); st.add_vertex(v11); st.add_vertex(v10)
 
+	var far_st := SurfaceTool.new(); far_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for plane_i in 2:
+		var ang := float(plane_i) * PI * 0.5
+		var dx := Vector3(cos(ang), 0.0, sin(ang))
+		var corners := [Vector3(-dx.x, 0.0, -dx.z), Vector3(dx.x, 0.0, dx.z), Vector3(dx.x, 1.0, dx.z), Vector3(-dx.x, 1.0, -dx.z)]
+		var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+		for vi in [0, 1, 2, 0, 2, 3]:
+			far_st.set_uv(uvs[vi]); far_st.add_vertex(corners[vi])
+	var mat_far := ShaderMaterial.new()
+	mat_far.shader = load("res://tree_far.gdshader")
+	var far_mesh := far_st.commit()
+	far_mesh.surface_set_material(0, mat_far)
 	var mat_crown := ShaderMaterial.new()
 	mat_crown.shader = load("res://tree_crown.gdshader")
 	var crown_mesh := st.commit()
@@ -623,6 +662,7 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 		var items: Array = chunk_buckets[ck]
 		var mm_t := MultiMesh.new(); mm_t.transform_format = MultiMesh.TRANSFORM_3D; mm_t.mesh = cy; mm_t.instance_count = items.size()
 		var mm_c := MultiMesh.new(); mm_c.transform_format = MultiMesh.TRANSFORM_3D; mm_c.use_colors = true; mm_c.mesh = crown_mesh; mm_c.instance_count = items.size()
+		var mm_f := MultiMesh.new(); mm_f.transform_format = MultiMesh.TRANSFORM_3D; mm_f.use_colors = true; mm_f.mesh = far_mesh; mm_f.instance_count = items.size()
 		for j in items.size():
 			var idx: int = items[j][0]
 			var tr: Array = items[j][1]
@@ -633,18 +673,23 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 			var rng := RandomNumberGenerator.new(); rng.seed = idx * 7919 + 13
 			var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)) * Basis(Vector3.FORWARD, rng.randf_range(-0.06, 0.06))
 			mm_c.set_instance_transform(j, Transform3D((Basis(Vector3.UP, float(idx) * 1.37) * tilt).scaled(Vector3(cs * rng.randf_range(0.9, 1.18), cs * rng.randf_range(0.92, 1.22), cs * rng.randf_range(0.9, 1.18))), Vector3(tx, trunk_h, tz)))
-			if idx % 9 == 4:
-				mm_c.set_instance_color(j, Color(1.0, 0.62, 0.72))  # sakura
-			else:
-				mm_c.set_instance_color(j, Color(rng.randf_range(0.82, 1.12), rng.randf_range(0.95, 1.18), rng.randf_range(0.78, 1.0)))
+			var col105 := Color(1.0, 0.62, 0.72) if idx % 9 == 4 else Color(rng.randf_range(0.82, 1.12), rng.randf_range(0.95, 1.18), rng.randf_range(0.78, 1.0))
+			mm_c.set_instance_color(j, col105)
+			mm_f.set_instance_color(j, col105)
+			mm_f.set_instance_transform(j, Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs * 2.1, th, cs * 2.1)), Vector3(tx, 0.0, tz)))
 		var mmi_t := MultiMeshInstance3D.new(); mmi_t.multimesh = mm_t
 		mmi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_t.visibility_range_end = 260.0
+		mmi_t.visibility_range_end = 160.0
 		parent.add_child(mmi_t)
 		var mmi_c := MultiMeshInstance3D.new(); mmi_c.multimesh = mm_c
 		mmi_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_c.visibility_range_end = 400.0
+		mmi_c.visibility_range_end = 130.0
 		parent.add_child(mmi_c)
+		var mmi_f := MultiMeshInstance3D.new(); mmi_f.multimesh = mm_f
+		mmi_f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi_f.visibility_range_begin = 120.0
+		mmi_f.visibility_range_end = 520.0
+		parent.add_child(mmi_f)
 
 func _build_street_props(parent: Node3D, roads: Array) -> void:
 	# Streetlamps & stylized parked cars along major Hanoi streets (MultiMesh)

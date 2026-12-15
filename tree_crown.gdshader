@@ -19,6 +19,10 @@ float vnoise(vec2 p) {
 
 void vertex() {
 	loc_pos = VERTEX;
+	vec3 origin = vec3(MODEL_MATRIX[3][0], MODEL_MATRIX[3][1], MODEL_MATRIX[3][2]);
+	float sway = sin(TIME * 1.6 + origin.x * 0.35 + origin.z * 0.27) * 0.035 * clamp(VERTEX.y, 0.0, 1.2);
+	VERTEX.x += sway;
+	VERTEX.z += sway * 0.6;
 	inst_col = COLOR;
 	NORMAL = normalize(MODEL_NORMAL_MATRIX * normalize(VERTEX - vec3(0.0, 0.55, 0.0)));
 }
