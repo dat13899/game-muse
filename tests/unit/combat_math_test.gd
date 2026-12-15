@@ -1782,7 +1782,7 @@ func _test_unit(m: Node) -> void:
 		{"id": "vivid", "enabled": true, "sat": 1.32, "tag": "· Vivid"},
 		{"id": "drama", "enabled": true, "sat": 0.78, "tag": "· Drama"},
 		{"id": "noir", "enabled": true, "sat": 0.08, "tag": "· Noir"},
-		{"id": "normal", "enabled": true, "sat": 1.22, "tag": ""},
+		{"id": "normal", "enabled": true, "sat": 1.28, "tag": ""},
 	]:
 		m.cycle_photo_filter()
 		var eid: String = str(exp_filter["id"])

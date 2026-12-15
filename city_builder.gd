@@ -171,6 +171,7 @@ func build_all(parent: Node3D) -> void:
 	_build_buildings(parent, data.get("buildings", []))
 	_build_trees(parent, data.get("trees", []), data.get("roads", []))
 	_build_street_props(parent, data.get("roads", []))
+	_build_street_detail(parent, data.get("roads", []))
 	_build_street_labels(parent, data.get("roads", []))
 	_build_steles(parent, data.get("steles", []))
 	_build_ichiraku_ramen(parent)
@@ -881,6 +882,65 @@ func _build_steles(parent: Node3D, steles: Array) -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 180.0
 	parent.add_child(mmi)
+
+func _build_street_detail(parent: Node3D, roads: Array) -> void:
+	# Sprint 115: shop signs + bushes along major roads (MultiMesh, cheap)
+	var sign_xf: Array = []
+	var sign_col: Array = []
+	var bush_xf: Array = []
+	var bush_col: Array = []
+	var rng := RandomNumberGenerator.new(); rng.seed = 115115
+	var palette := [Color(0.92, 0.30, 0.25), Color(0.15, 0.55, 0.85), Color(0.98, 0.75, 0.20), Color(0.25, 0.75, 0.45), Color(0.95, 0.55, 0.15)]
+	for r in roads:
+		if r.get("major", 0) != 1:
+			continue
+		var pts: Array = r["pts"]; var w: float = r["w"]
+		for i in pts.size() - 1:
+			var a := Vector2(pts[i][0], pts[i][1]); var b := Vector2(pts[i + 1][0], pts[i + 1][1])
+			var seg := b - a; var seg_len := seg.length()
+			if seg_len < 24.0:
+				continue
+			var dir := seg / seg_len
+			var perp := Vector2(-dir.y, dir.x)
+			var steps := int(seg_len / 34.0)
+			for k in steps:
+				var side := 1.0 if (k + i) % 2 == 0 else -1.0
+				var p := a + dir * (float(k) * 34.0 + 12.0) + perp * side * (w * 0.5 + 1.6)
+				if is_blocked(p.x, p.y, 0.4) or is_in_water(p.x, p.y):
+					continue
+				var yaw := atan2(dir.x, dir.y)
+				sign_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(2.6, 1.1, 0.18)), Vector3(p.x, 3.4, p.y)))
+				sign_col.append(palette[rng.randi_range(0, palette.size() - 1)])
+				var bp := p + perp * side * 1.8 + dir * 3.0
+				if not is_blocked(bp.x, bp.y, 0.4) and not is_in_water(bp.x, bp.y):
+					var bs := rng.randf_range(0.8, 1.4)
+					bush_xf.append(Transform3D(Basis().scaled(Vector3(bs, bs * 0.7, bs)), Vector3(bp.x, 0.45, bp.y)))
+					bush_col.append(Color(rng.randf_range(0.75, 1.1), rng.randf_range(0.95, 1.2), rng.randf_range(0.7, 1.0)))
+	if not sign_xf.is_empty():
+		var box := BoxMesh.new(); box.size = Vector3.ONE
+		var smat := StandardMaterial3D.new(); smat.vertex_color_use_as_albedo = true; smat.roughness = 0.6
+		smat.emission_enabled = true; smat.emission = Color(0.35, 0.30, 0.25)
+		box.material = smat
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = box; mm.instance_count = sign_xf.size()
+		for j in sign_xf.size():
+			mm.set_instance_transform(j, sign_xf[j]); mm.set_instance_color(j, sign_col[j])
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 320.0
+		parent.add_child(mmi)
+	if not bush_xf.is_empty():
+		var sph := SphereMesh.new(); sph.radius = 0.65; sph.height = 1.1; sph.radial_segments = 8; sph.rings = 5
+		var bmat := ShaderMaterial.new(); bmat.shader = load("res://tree_crown.gdshader")
+		bmat.set_shader_parameter("leaf_tex", load("res://textures/tree_far_leaf.png"))
+		sph.material = bmat
+		var mm2 := MultiMesh.new(); mm2.transform_format = MultiMesh.TRANSFORM_3D; mm2.use_colors = true; mm2.mesh = sph; mm2.instance_count = bush_xf.size()
+		for j in bush_xf.size():
+			mm2.set_instance_transform(j, bush_xf[j]); mm2.set_instance_color(j, bush_col[j])
+		var mmi2 := MultiMeshInstance3D.new(); mmi2.multimesh = mm2
+		mmi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi2.visibility_range_end = 220.0
+		parent.add_child(mmi2)
+	print("DETAIL signs=", sign_xf.size(), " bushes=", bush_xf.size())
 
 func _build_street_labels(parent: Node3D, roads: Array) -> void:
 	# Clean flat F4Map-style street name labels along major streets (one label per unique road name)

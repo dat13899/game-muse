@@ -63,6 +63,7 @@ var kurama_t := 0.0
 var _kurama_stomp_t := 0.0
 var _boss_summoned := false
 var _boss_enraged := false
+var _leaf_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -173,7 +174,7 @@ const PHOTO_SUN_MIN_PITCH := -80.0
 const PHOTO_SUN_MAX_PITCH := -10.0
 const PHOTO_SUN_PITCH_SPEED := 34.0
 const PHOTO_FILTERS: Array[Dictionary] = [
-	{"id": "normal", "enabled": true, "sat": 1.22, "con": 1.10, "bri": 1.0},
+	{"id": "normal", "enabled": true, "sat": 1.28, "con": 1.10, "bri": 1.0},
 	{"id": "vivid", "enabled": true, "sat": 1.32, "con": 1.10, "bri": 1.04},
 	{"id": "drama", "enabled": true, "sat": 0.78, "con": 1.24, "bri": 0.96},
 	{"id": "noir", "enabled": true, "sat": 0.08, "con": 1.28, "bri": 1.0},
@@ -1102,46 +1103,46 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.52, 0.92)
-	sky_mat.sky_horizon_color = Color(0.78, 0.88, 0.97)
+	sky_mat.sky_top_color = Color(0.30, 0.48, 0.85)
+	sky_mat.sky_horizon_color = Color(0.98, 0.76, 0.55)
 	_sky_mat = sky_mat
 	_base_sky_top = sky_mat.sky_top_color
 	_base_sky_horizon = sky_mat.sky_horizon_color
-	sky_mat.ground_bottom_color = Color(0.88, 0.87, 0.84)
-	sky_mat.ground_horizon_color = Color(0.92, 0.93, 0.92)
+	sky_mat.ground_bottom_color = Color(0.55, 0.45, 0.40)
+	sky_mat.ground_horizon_color = Color(0.95, 0.72, 0.52)
 	sky.sky_material = sky_mat
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.66, 0.85)
+	env.ambient_light_color = Color(0.62, 0.58, 0.78)
 	_base_ambient_color = env.ambient_light_color
 	env.ambient_light_energy = 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.10
-	env.adjustment_saturation = 1.22
+	env.adjustment_saturation = 1.28
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.74, 0.84, 0.95)
+	env.fog_light_color = Color(0.92, 0.74, 0.60)
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_strength = 0.85
 	env.glow_bloom = 0.08
 	_base_fog_color = env.fog_light_color
-	env.fog_depth_begin = 520.0
+	env.fog_depth_begin = 380.0
 	env.fog_depth_end = 2800.0
 	we.environment = env
 	world_env = we
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-46, -28, 0)
+	sun.rotation_degrees = Vector3(-34, -38, 0)
 	_base_sun_yaw_deg = sun.rotation_degrees.y
 	_base_sun_pitch_deg = sun.rotation_degrees.x
 	photo_sun_pitch_deg = _base_sun_pitch_deg
-	sun.light_color = Color(1.0, 0.90, 0.76)
-	sun.light_energy = 1.18
+	sun.light_color = Color(1.0, 0.78, 0.55)
+	sun.light_energy = 1.28
 	_base_sun_color = sun.light_color
 	_base_sun_energy = sun.light_energy
 	sun.shadow_enabled = true
@@ -1844,6 +1845,10 @@ func _update_player(dt: float) -> void:
 					sfx.play("rasengan_burst", 0.05, -7.0)
 
 	_update_amaterasu(dt)
+	_leaf_t -= dt
+	if _leaf_t <= 0.0 and vfx:
+		_leaf_t = 0.7
+		vfx.spawn_burst(char_pos + Vector3(randf_range(-7.0, 7.0), randf_range(2.5, 4.5), randf_range(-7.0, 7.0)), Color(0.55, 0.80, 0.35, 0.9), 3, 0.7, 1.6, 0.045, -1.2)
 	if events and cam_mode == 0 and DisplayServer.get_name() != "headless":
 		events.update(dt)
 	if kurama_t > 0.0:

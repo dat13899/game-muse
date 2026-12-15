@@ -5,6 +5,18 @@ var _body: MeshInstance3D
 var moving := false
 
 func _ready() -> void:
+	var shadow := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.55; disc.bottom_radius = 0.55; disc.height = 0.02; disc.radial_segments = 14
+	var shmat := StandardMaterial3D.new()
+	shmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shmat.albedo_color = Color(0.05, 0.05, 0.10, 0.38)
+	shmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc.material = shmat
+	shadow.mesh = disc
+	shadow.position.y = 0.03
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadow)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.16, 0.18, 0.30)
 	mat.roughness = 0.85
