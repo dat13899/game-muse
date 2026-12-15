@@ -12,6 +12,9 @@ var dragging := false
 var drag_last := Vector2.ZERO
 var canvas: Control
 var info: Label
+var tip: Label
+var hover := -1
+const Data = preload("res://skill_data.gd")
 const BRANCHES := [
 	["Thể Thuật", Color(0.95, 0.45, 0.25)], ["Nhẫn Thuật", Color(0.30, 0.60, 1.0)],
 	["Ảo Thuật", Color(0.75, 0.40, 1.0)], ["Phong Ấn", Color(0.95, 0.85, 0.30)],
@@ -29,11 +32,12 @@ func _init(main_ref: Node) -> void:
 		for i in 30:
 			var tier := i / 6
 			var ang := TAU * float(b) / 12.0
-			var rad := 130.0 + float(tier) * 150.0 + float(i % 6) * 16.0
-			var spread := (float(i % 6) - 2.5) * 0.055
+			var rad := 150.0 + float(tier) * 165.0
+			var spread := (float(i % 6) - 2.5) * 0.045
 			nodes.append({
 				"id": b * 30 + i, "branch": b, "tier": tier,
-				"name": APEX[b] if i == 29 else "%s %s %d" % [BRANCHES[b][0], ["Sơ", "Trung", "Cao", "Đại", "Tối Thượng"][tier], i % 6 + 1],
+				"name": Data.NODES[b * 30 + i]["name"],
+				"desc": Data.NODES[b * 30 + i]["desc"],
 				"pos": Vector2(cos(ang + spread), sin(ang + spread)) * rad,
 			})
 	_load()
@@ -51,6 +55,20 @@ func _ready() -> void:
 	info.position = Vector2(24, 18)
 	info.add_theme_font_size_override("font_size", 22)
 	canvas.add_child(info)
+	tip = Label.new()
+	tip.add_theme_font_size_override("font_size", 20)
+	tip.position = Vector2(24, 640)
+	canvas.add_child(tip)
+
+func stat(key: String) -> float:
+	var total := 0.0
+	for id in spent:
+		var d: Dictionary = Data.NODES[int(id)]
+		if d["stat"] == key:
+			total += float(d["val"])
+		if d["stat2"] == key:
+			total += float(d["val2"])
+	return total
 
 func branch_spent(b: int) -> int:
 	var n := 0
@@ -110,6 +128,9 @@ func _screen(p: Vector2) -> Vector2:
 func _draw_tree() -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.05, 0.06, 0.12, 0.96))
 	info.text = "CÂY KỸ NĂNG VŨ TRỤ — Điểm: %d | Đã mở: %d/360 | Kéo chuột di chuyển, lăn chuột phóng, K đóng" % [points, spent.size()]
+	for b in 12:
+		for i in 29:
+			canvas.draw_line(_screen(nodes[b * 30 + i]["pos"]), _screen(nodes[b * 30 + i + 1]["pos"]), Color(BRANCHES[b][1], 0.35), 2.0)
 	for node in nodes:
 		var p := _screen(node["pos"])
 		if p.x < -30 or p.y < -30 or p.x > canvas.size.x + 30 or p.y > canvas.size.y + 30:
@@ -121,7 +142,7 @@ func _draw_tree() -> void:
 		canvas.draw_circle(p, r, col if owned or can_buy(node) else col.darkened(0.65))
 	for b in 12:
 		var ang := TAU * float(b) / 12.0
-		var p := _screen(Vector2(cos(ang), sin(ang)) * 95.0)
+		var p := _screen(Vector2(cos(ang), sin(ang)) * 1020.0)
 		canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-42, 0), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, BRANCHES[b][1])
 
 func _on_input(event: InputEvent) -> void:
@@ -148,6 +169,20 @@ func _on_input(event: InputEvent) -> void:
 				drag_last = mb.position
 			else:
 				dragging = false
+	elif event is InputEventMouseMotion and not dragging:
+		var mm2 := event as InputEventMouseMotion
+		hover = -1
+		var best_d := 24.0
+		for node in nodes:
+			var d := _screen(node["pos"]).distance_to(mm2.position)
+			if d < best_d:
+				best_d = d
+				hover = node["id"]
+		if hover >= 0:
+			var n: Dictionary = nodes[hover]
+			tip.text = "%s [%s — Tầng %d]  %s%s" % [n["name"], BRANCHES[n["branch"]][0], int(n["tier"]) + 1, n["desc"], "  ✓ ĐÃ MỞ" if spent.has(hover) else ("  (bấm để mở)" if can_buy(n) else "  (chưa đủ điều kiện)")]
+		else:
+			tip.text = "Di chuột lên nút để xem chi tiết. Tổng chỉ số: DMG +%d%% | HP +%d | CK +%d | Tốc +%d%%" % [stat("dmg"), stat("hp"), stat("ck"), stat("speed")]
 	elif event is InputEventMouseMotion and dragging:
 		var mm := event as InputEventMouseMotion
 		pan += mm.position - drag_last

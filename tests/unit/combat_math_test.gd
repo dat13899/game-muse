@@ -1572,6 +1572,8 @@ func _test_unit(m: Node) -> void:
 	m.skill_tree.points = 3
 	if not Helpers.check(self, m.skill_tree.buy(0) and m.skill_tree.points == 2, "Sprint 120 buy tier1 node"): return
 	if not Helpers.check(self, not m.skill_tree.buy(29), "Sprint 120 apex must be tier-gated"): return
+	if not Helpers.check(self, m.skill_tree.stat("dmg") > 0.0, "Sprint 121 node stat must apply"): return
+	if not Helpers.check(self, m.skill_tree.nodes[0]["name"] == "Quyền Cước", "Sprint 121 unique node names"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false

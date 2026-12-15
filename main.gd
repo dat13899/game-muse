@@ -1267,7 +1267,7 @@ func _do_melee() -> void:
 	if enemies:
 		var lv_mult := 1.0 + float(lv - 1) * 0.12
 		var is_finisher := aname == "Attack_3"
-		var dmg := (34.0 if is_finisher else 22.0) * lv_mult * bijuu_dmg_mult()
+		var dmg: float = (34.0 if is_finisher else 22.0) * lv_mult * bijuu_dmg_mult() * (1.0 + skill_tree.stat("dmg") / 100.0)
 		var kb := 9.0 if is_finisher else 4.2
 		var s_dmg := 32.0 if is_finisher else 10.0
 		enemies.apply_melee_hit(char_pos, facing_dir, 4.2 if susanoo_t > 0.0 else 2.85, dmg * (1.6 if susanoo_t > 0.0 else 1.0), kb, is_finisher, s_dmg)
@@ -1787,7 +1787,7 @@ func _update_player(dt: float) -> void:
 	var world_dir := facing_dir
 	var sprinting := _is_key_held(KEY_SHIFT)
 	# Brisk run speed by default so exploring a 2km2 city feels snappy without holding Shift!
-	var speed := get_move_speed(sprinting) * (1.35 if bijuu_t > 0.0 else 1.0)
+	var speed: float = get_move_speed(sprinting) * (1.35 if bijuu_t > 0.0 else 1.0) * (1.0 + skill_tree.stat("speed") / 100.0)
 
 	var prev_blocking := is_blocking
 	is_blocking = (rmb_held or _is_key_held(KEY_B) or _is_key_held(KEY_CTRL)) and is_grounded and rasengan_state == 0
@@ -2041,7 +2041,7 @@ func _update_player(dt: float) -> void:
 	elif rasengan_state == 0:
 		ck = minf(max_ck, ck + get_ck_regen_rate(speed_norm >= 0.08) * dt)
 	if invuln_t <= 0.0 and hp < max_hp:
-		hp = minf(max_hp, hp + 1.8 * dt)
+		hp = minf(max_hp, hp + (1.8 + skill_tree.stat("regen")) * dt)
 
 	if hero:
 		hero.position = char_pos
