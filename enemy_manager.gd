@@ -1283,6 +1283,17 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		enemy_defeated.emit(defeated_count, total_enemies, e["pos"], e["is_boss"])
 		return
 
+	if e["is_boss"] and DisplayServer.get_name() != "headless" and not bool(e.get("summoned106", false)) and e["hp"] < e["max_hp"] * 0.66:
+		e["summoned106"] = true
+		for si in 6:
+			var sang := TAU * float(si) / 6.0
+			_spawn_swarm(Vector2(e["pos"].x + cos(sang) * 6.0, e["pos"].z + sin(sang) * 6.0), 950 + si)
+		total_enemies = enemies.size()
+	if e["is_boss"] and not bool(e.get("enraged106", false)) and e["hp"] < e["max_hp"] * 0.33:
+		e["enraged106"] = true
+		e["special_cd"] = 0.3
+		e["shuriken_cd"] = 0.4
+		boss_phase2_entered.emit(e["pos"], e["boss_title"])
 	if e["is_boss"] and not bool(e.get("phase2", false)) and e["hp"] < e["max_hp"] * 0.5:
 		e["phase2"] = true
 		e["special_cd"] = minf(float(e["special_cd"]), 0.6)

@@ -1533,7 +1533,7 @@ func _test_unit(m: Node) -> void:
 	m.bijuu_gauge = 100.0
 	m._do_bijuu()
 	if not Helpers.check(self, m.bijuu_t > 0.0 and m.bijuu_dmg_mult() == 1.5, "Sprint 97 activate gives 1.5x dmg"): return
-	m._do_bijuu()
+	m.bijuu_gauge = 40.0; m._do_bijuu()
 	if not Helpers.check(self, m.bijuu_t == 0.0 and m.bijuu_gauge == 0.0, "Sprint 97 bijuudama ends mode and drains gauge"): return
 	# Sprint 98: Akatsuki wave + brute/assassin kinds
 	if not Helpers.check(self, m.enemies.is_akatsuki_wave(6) and m.enemies.is_akatsuki_wave(9) and not m.enemies.is_akatsuki_wave(3) and not m.enemies.is_akatsuki_wave(7), "Sprint 98 akatsuki wave cadence"): return
@@ -1561,6 +1561,12 @@ func _test_unit(m: Node) -> void:
 	m.action_lock = 0.0
 	m._process(0.016)
 	if not Helpers.check(self, m.skill_cds["clones"] > 0.0, "Sprint 104 buffered skill must fire"): return
+	# Sprint 106-112: events module, daily, kurama
+	if not Helpers.check(self, m.events != null and m.events.daily_target > 0 and m.events.villagers.size() == 12, "Sprint 106-112 events/daily/villagers must exist"): return
+	m.bijuu_t = 5.0; m.bijuu_gauge = 100.0; m.kurama_t = 0.0
+	m._do_bijuu()
+	if not Helpers.check(self, m.kurama_t > 6.0, "Sprint 110 full gauge in Bijuu must trigger Kurama giant"): return
+	m.kurama_t = 0.0; m.bijuu_t = 0.0
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false

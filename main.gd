@@ -13,6 +13,7 @@ const VfxManager = preload("res://vfx_manager.gd")
 const PauseMenu = preload("res://pause_menu.gd")
 const QaCapture = preload("res://qa_capture.gd")
 const Updraft = preload("res://updraft.gd")
+const GameplayEvents = preload("res://gameplay_events.gd")
 const Records = preload("res://records.gd")
 const PhotoMode = preload("res://photo_mode.gd")
 
@@ -57,6 +58,11 @@ var _lmb_t := 0.0
 var _buffered_skill := ""
 var _buffer_t := 0.0
 var _fail_t := 0.0
+var events: Node
+var kurama_t := 0.0
+var _kurama_stomp_t := 0.0
+var _boss_summoned := false
+var _boss_enraged := false
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -310,6 +316,8 @@ func _ready() -> void:
 	pause_menu.set_language(lang_code)
 	_sync_settings_ui()
 	_apply_language(lang_code)
+	events = GameplayEvents.new(self)
+	add_child(events)
 	_connect_gameplay_signals()
 	if missions and cam:
 		missions.update_compass(cam)
@@ -661,6 +669,16 @@ func _do_susanoo() -> void:
 		missions.show_toast("Susanoo: -80% damage taken, wide heavy strikes!" if lang_code == "en" else "Susanoo: giảm 80% sát thương nhận, đòn đánh diện rộng!", Color(0.72, 0.48, 1.0))
 
 func _do_bijuu() -> void:
+	if bijuu_t > 0.0 and bijuu_gauge >= 100.0 and kurama_t <= 0.0:
+		kurama_t = 7.0
+		bijuu_gauge = 0.0
+		_trigger_impact_fx(0.45, 0.09)
+		if vfx:
+			vfx.spawn_shockwave(char_pos, Color(1.0, 0.45, 0.08), 8.0, 0.7)
+			vfx.spawn_damage_num(char_pos + Vector3(0.0, 3.2, 0.0), "KURAMA!", Color(1.0, 0.55, 0.12), 1.8)
+		if missions:
+			missions.show_toast("Kurama giant form: stomps crush nearby enemies!" if lang_code == "en" else "Kurama khổng lồ: giẫm nát địch xung quanh!", Color(1.0, 0.58, 0.14))
+		return
 	if bijuu_t > 0.0:
 		# Bijuudama: big blast ahead, ends the mode
 		var impact := char_pos + Vector3(facing_dir.x, 0.0, facing_dir.y) * 5.0
@@ -691,6 +709,15 @@ func _do_bijuu() -> void:
 
 func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
 	_gain_bijuu(8.0 if heavy else 4.0)
+	for z in _ama_zones:
+		if pos.distance_to(z["pos"]) < 3.6 and heavy:
+			_ama_zones.erase(z)
+			if enemies:
+				enemies.apply_aoe_hit(z["pos"], 4.5, 55.0, 10.0, true, 18.0)
+			if vfx:
+				vfx.spawn_shockwave(z["pos"], Color(0.55, 0.20, 0.90), 4.5, 0.5)
+				vfx.spawn_damage_num(z["pos"] + Vector3(0.0, 2.2, 0.0), "BLACK FLAME BURST!" if lang_code == "en" else "NỔ LỬA ĐEN!", Color(0.72, 0.42, 1.0), 1.4)
+			break
 	_trigger_impact_fx(0.28 if heavy else 0.13, 0.055 if heavy else 0.028)
 	combo_hits += 1
 	combo_decay_t = COMBO_DECAY_WINDOW
@@ -860,6 +887,7 @@ func _connect_gameplay_signals() -> void:
 	missions.drone_jump_requested.connect(jump_drone_to_waypoint)
 	enemies.enemy_damaged.connect(_on_hit_landed)
 	enemies.enemy_defeated.connect(func(done, total, pos, is_boss):
+		if events: events.on_enemy_defeated()
 		missions.set_enemy_counts(done, total)
 		score += int(roundf(float(250 if is_boss else (25 if enemies.last_defeated_kind == "swarm" else 100)) * _wave_score_mult()))
 		sfx.play("poof", 0.06, -5.0)
@@ -1816,6 +1844,21 @@ func _update_player(dt: float) -> void:
 					sfx.play("rasengan_burst", 0.05, -7.0)
 
 	_update_amaterasu(dt)
+	if events and cam_mode == 0 and DisplayServer.get_name() != "headless":
+		events.update(dt)
+	if kurama_t > 0.0:
+		kurama_t = maxf(0.0, kurama_t - dt)
+		_kurama_stomp_t -= dt
+		if _kurama_stomp_t <= 0.0:
+			_kurama_stomp_t = 0.8
+			if enemies:
+				enemies.apply_aoe_hit(char_pos, 5.5, 45.0, 12.0, true, 20.0)
+			if vfx:
+				vfx.spawn_shockwave(char_pos, Color(1.0, 0.50, 0.10), 5.5, 0.45)
+		if hero:
+			hero.scale = Vector3.ONE * (2.1 if kurama_t > 0.0 else 1.0)
+	elif hero and hero.scale.x > 1.01:
+		hero.scale = Vector3.ONE
 	if susanoo_t > 0.0:
 		susanoo_t = maxf(0.0, susanoo_t - dt)
 		if not _susanoo_shell:

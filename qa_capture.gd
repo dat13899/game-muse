@@ -67,7 +67,16 @@ func capture() -> void:
 		m.pause_menu.show_screen("pause", m.format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	if pose_env == "susanoo":
+	if pose_env == "chase106":
+		for _w in 14:
+			await get_tree().process_frame
+		m.events.start_chase()
+		m.events.chase_pos = m.char_pos + Vector3(3.5, 0.0, -4.5)
+		m.events.chase_node.position = m.events.chase_pos
+		m.cam_zoom = 1.3
+		for i in 4:
+			await get_tree().process_frame
+	elif pose_env == "susanoo":
 		for _w in 14:
 			await get_tree().process_frame
 		m.lv = 6; m.ck = 100.0
