@@ -636,10 +636,14 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 		var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
 		for vi in [0, 1, 2, 0, 2, 3]:
 			far_st.set_uv(uvs[vi]); far_st.add_vertex(corners[vi])
-	var mat_far := ShaderMaterial.new()
-	mat_far.shader = load("res://tree_far.gdshader")
-	var far_mesh := far_st.commit()
-	far_mesh.surface_set_material(0, mat_far)
+	var far_meshes: Array = []
+	for tex_path in ["res://textures/tree_far_anime.png", "res://textures/tree_far_leaf.png", "res://textures/tree_far_pine.png"]:
+		var mat_far := ShaderMaterial.new()
+		mat_far.shader = load("res://tree_far.gdshader")
+		mat_far.set_shader_parameter("albedo_tex", load(tex_path))
+		var fm := far_st.commit()
+		fm.surface_set_material(0, mat_far)
+		far_meshes.append(fm)
 	var mat_crown := ShaderMaterial.new()
 	mat_crown.shader = load("res://tree_crown.gdshader")
 	var crown_mesh := st.commit()
@@ -662,7 +666,10 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 		var items: Array = chunk_buckets[ck]
 		var mm_t := MultiMesh.new(); mm_t.transform_format = MultiMesh.TRANSFORM_3D; mm_t.mesh = cy; mm_t.instance_count = items.size()
 		var mm_c := MultiMesh.new(); mm_c.transform_format = MultiMesh.TRANSFORM_3D; mm_c.use_colors = true; mm_c.mesh = crown_mesh; mm_c.instance_count = items.size()
-		var mm_f := MultiMesh.new(); mm_f.transform_format = MultiMesh.TRANSFORM_3D; mm_f.use_colors = true; mm_f.mesh = far_mesh; mm_f.instance_count = items.size()
+		var far_buckets: Array = [[], [], []]
+		for j in items.size():
+			var fidx: int = items[j][0]
+			far_buckets[2 if fidx % 7 == 3 else fidx % 2].append(j)
 		for j in items.size():
 			var idx: int = items[j][0]
 			var tr: Array = items[j][1]
@@ -675,8 +682,8 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 			mm_c.set_instance_transform(j, Transform3D((Basis(Vector3.UP, float(idx) * 1.37) * tilt).scaled(Vector3(cs * rng.randf_range(0.9, 1.18), cs * rng.randf_range(0.92, 1.22), cs * rng.randf_range(0.9, 1.18))), Vector3(tx, trunk_h, tz)))
 			var col105 := Color(1.0, 0.62, 0.72) if idx % 9 == 4 else Color(rng.randf_range(0.82, 1.12), rng.randf_range(0.95, 1.18), rng.randf_range(0.78, 1.0))
 			mm_c.set_instance_color(j, col105)
-			mm_f.set_instance_color(j, col105)
-			mm_f.set_instance_transform(j, Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs * 2.1, th, cs * 2.1)), Vector3(tx, 0.0, tz)))
+			items[j].append(col105)
+			items[j].append(Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs * 2.1, th, cs * 2.1)), Vector3(tx, 0.0, tz)))
 		var mmi_t := MultiMeshInstance3D.new(); mmi_t.multimesh = mm_t
 		mmi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi_t.visibility_range_end = 160.0
@@ -685,11 +692,20 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 		mmi_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi_c.visibility_range_end = 130.0
 		parent.add_child(mmi_c)
-		var mmi_f := MultiMeshInstance3D.new(); mmi_f.multimesh = mm_f
-		mmi_f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_f.visibility_range_begin = 120.0
-		mmi_f.visibility_range_end = 520.0
-		parent.add_child(mmi_f)
+		for fb in 3:
+			var bucket: Array = far_buckets[fb]
+			if bucket.is_empty():
+				continue
+			var mm_f := MultiMesh.new(); mm_f.transform_format = MultiMesh.TRANSFORM_3D; mm_f.use_colors = true; mm_f.mesh = far_meshes[fb]; mm_f.instance_count = bucket.size()
+			for bj in bucket.size():
+				var item: Array = items[bucket[bj]]
+				mm_f.set_instance_color(bj, item[2])
+				mm_f.set_instance_transform(bj, item[3])
+			var mmi_f := MultiMeshInstance3D.new(); mmi_f.multimesh = mm_f
+			mmi_f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi_f.visibility_range_begin = 120.0
+			mmi_f.visibility_range_end = 520.0
+			parent.add_child(mmi_f)
 
 func _build_street_props(parent: Node3D, roads: Array) -> void:
 	# Streetlamps & stylized parked cars along major Hanoi streets (MultiMesh)
