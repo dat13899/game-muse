@@ -159,6 +159,8 @@ func setup(hud: CanvasLayer, place_init: String) -> void:
 		["4", "Chidori", "Chidori", Color(0.45, 0.92, 1.0), 45, "chidori"],
 		["Shift", "Lướt", "Dash", Color(0.56, 0.94, 0.66), 0, "dash"],
 		["5", "Vĩ Thú", "Bijuu", Color(1.0, 0.52, 0.10), 0, "bijuu"],
+		["6", "Amaterasu", "Amaterasu", Color(0.45, 0.20, 0.75), 50, "amaterasu"],
+		["7", "Susanoo", "Susanoo", Color(0.62, 0.38, 1.0), 60, "susanoo"],
 	]
 	for sp in specs:
 		var slot := _make_skill_slot(sp[0], sp[1], sp[2], sp[3], sp[4])
@@ -205,14 +207,14 @@ func _apply_static_texts() -> void:
 		if en:
 			help_label.text = (
 				"MOVE: WASD (Run)  |  Space x2 (Jump/Double Jump)  |  Run+Jump at wall: Auto Wall-Climb  |  Shift/F (Dash)  |  C (Slide)\n" +
-				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  5/T (Bijuu Lv.3+, full Kurama; again: Bijuudama)  |  Ctrl/B (Block)\n" +
+				"COMBAT (Soft Lock-On): Left Click / J (Attack)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Clones)  |  4 (Chidori Lv.2+)  |  5/T (Bijuu Lv.3+)  |  6 (Amaterasu Lv.4+)  |  7 (Susanoo Lv.5+)  |  Ctrl/B (Block)\n" +
 				"CAMERA: Drag Right Mouse or Mid Mouse (Look)  |  Wheel (Zoom)  |  Tab (Fly: WASD + E/Q Alt)  |  F5 (Reset)  |  H (Hide HUD)  |  P (Freeze)\nPHOTO: [T] Grid · [O] DoF · [K] Filter · [-/=] EV · [L] Bars · [V] Vignette · [J] Look · [1-3] Angle · [Y] Pose · [Q/E] Turn · [Arrows] Pan · [,/.] Sun · [;/'] Elev · [U] Mood  |  [Z/X] Tilt · [C] Level · [/] FOV  |  F12 (Screenshot)\n" +
 				"MAP: N (Minimap 210/420m)  |  V (Radar Focus)  |  G / Shift+G, RMB/Mid Map, Alt+Click (WP)  |  Alt+G / Alt+Click Card (Drone)"
 			)
 		else:
 			help_label.text = (
 				"DI CHUYỂN: WASD (Chạy)  |  Space x2 (Nhảy/Nhảy đôi)  |  Chạy+Nhảy vào tường: Tự leo nóc  |  Shift/F (Lướt né)  |  C (Trượt)\n" +
-				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  5/T (Vĩ Thú Lv.3+, đầy Kurama; bấm lại: Bom Vĩ Thú)  |  Ctrl/B (Đỡ)\n" +
+				"CHIẾN ĐẤU (Tự khóa mục tiêu): Chuột trái / J (Đánh)  |  E / 1 (Rasengan)  |  Q / 2 (Kunai, Qx2: Hiraishin)  |  R / 3 (Phân thân)  |  4 (Chidori Lv.2+)  |  5/T (Vĩ Thú Lv.3+)  |  6 (Amaterasu Lv.4+)  |  7 (Susanoo Lv.5+)  |  Ctrl/B (Đỡ)\n" +
 				"CAMERA: Kéo Chuột phải hoặc Chuột giữa (Xoay)  |  Lăn chuột (Zoom)  |  Tab (Bay: WASD + E/Q Cao độ)  |  F5 (Reset)  |  H (Ẩn HUD)  |  P (Đóng băng)\nẢNH: [T] Lưới · [O] DoF · [K] Màu · [-/=] EV · [L] Khung · [V] Tối góc · [J] Mẫu · [1-3] Góc · [Y] Dáng · [Q/E] Xoay · [Mũi tên] Dịch · [,/.] Nắng · [;/'] Cao nắng · [U] Ánh sáng  |  [Z/X] Nghiêng · [C] Cân · [/] FOV  |  F12 (Chụp ảnh)\n" +
 				"BẢN ĐỒ: N (Minimap 210/420m)  |  V (Lọc Radar)  |  G / Shift+G, Chuột P/Giữa Map, Alt+Click (Hẹn)  |  Alt+G / Alt+Click Thẻ (Bay tới)"
 			)
@@ -364,7 +366,13 @@ func update_stats(place: String, cam_mode: int, area_km2: float, muted: bool, hp
 		var cost: int = sl["cost"]
 		var cd_lbl: Label = sl["cd"]
 		var pan: PanelContainer = sl["panel"]
-		if k == "bijuu" and lv < 3:
+		if k == "amaterasu" and lv < 4:
+			cd_lbl.text = "Lock Lv.4" if en else "Khóa Lv.4"
+			pan.modulate = Color(0.78, 0.82, 0.92, 0.95)
+		elif k == "susanoo" and lv < 5:
+			cd_lbl.text = "Lock Lv.5" if en else "Khóa Lv.5"
+			pan.modulate = Color(0.78, 0.82, 0.92, 0.95)
+		elif k == "bijuu" and lv < 3:
 			cd_lbl.text = "Lock Lv.3" if en else "Khóa Lv.3"
 			pan.modulate = Color(0.78, 0.82, 0.92, 0.95)
 		elif k == "bijuu" and bijuu_t > 0.0:

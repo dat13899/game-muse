@@ -48,6 +48,10 @@ var bijuu_gauge := 0.0
 var bijuu_t := 0.0
 var _bijuu_fx_t := 0.0
 var _hud_t := 0.0
+var susanoo_t := 0.0
+var _susanoo_fx_t := 0.0
+var _ama_zones: Array = []
+var _susanoo_shell: MeshInstance3D
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -109,7 +113,7 @@ const MAX_BEST_COMBO := 9999
 const MAX_BEST_STREAK := 9999
 const MAX_BEST_WAVE := 999
 var lang_code := "vi"
-var skill_cds: Dictionary = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0}
+var skill_cds: Dictionary = {"rasengan": 0.0, "kunai": 0.0, "clones": 0.0, "chidori": 0.0, "dash": 0.0, "amaterasu": 0.0, "susanoo": 0.0}
 const SKILL_SHAVE_KEYS := ["rasengan", "chidori", "clones"]
 var hitstop_t := 0.0
 var cam_shake := 0.0
@@ -581,6 +585,51 @@ func _gain_bijuu(amount: float) -> void:
 	if bijuu_t <= 0.0:
 		bijuu_gauge = clampf(bijuu_gauge + amount, 0.0, 100.0)
 
+func _do_amaterasu() -> void:
+	if lv < 4 or skill_cds["amaterasu"] > 0.0 or ck < 50.0:
+		return
+	ck -= 50.0
+	skill_cds["amaterasu"] = 9.0
+	var tgt := _soft_lock(20.0)
+	var center: Vector3 = tgt["pos"] if not tgt.is_empty() else char_pos + Vector3(facing_dir.x, 0.0, facing_dir.y) * 7.0
+	_ama_zones.append({"pos": center, "t": 4.0, "tick": 0.0})
+	if vfx:
+		vfx.spawn_shockwave(center, Color(0.35, 0.10, 0.55), 4.2, 0.55)
+		vfx.spawn_burst(center + Vector3(0.0, 0.9, 0.0), Color(0.12, 0.05, 0.22, 0.98), 45, 5.0, 0.8, 0.11, 2.5)
+		vfx.spawn_burst(center + Vector3(0.0, 0.9, 0.0), Color(0.55, 0.20, 0.90, 0.9), 25, 3.5, 0.7, 0.08, 2.0)
+		vfx.spawn_damage_num(center + Vector3(0.0, 2.0, 0.0), "AMATERASU!", Color(0.72, 0.42, 1.0), 1.4)
+	if sfx: sfx.play("rasengan_burst", 0.10, -4.0)
+
+func _update_amaterasu(dt: float) -> void:
+	for i in range(_ama_zones.size() - 1, -1, -1):
+		var z: Dictionary = _ama_zones[i]
+		z["t"] = float(z["t"]) - dt
+		z["tick"] = float(z["tick"]) - dt
+		if float(z["tick"]) <= 0.0:
+			z["tick"] = 0.5
+			if enemies:
+				enemies.apply_aoe_hit(z["pos"], 3.4, 16.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult(), 1.5, false, 4.0)
+			if vfx:
+				vfx.spawn_burst(z["pos"] + Vector3(0.0, 0.6, 0.0), Color(0.16, 0.06, 0.28, 0.95), 16, 2.6, 0.55, 0.10, 3.0)
+		if float(z["t"]) <= 0.0:
+			_ama_zones.remove_at(i)
+
+func _do_susanoo() -> void:
+	if lv < 5 or skill_cds["susanoo"] > 0.0 or ck < 60.0 or susanoo_t > 0.0:
+		return
+	ck -= 60.0
+	skill_cds["susanoo"] = 18.0
+	susanoo_t = 10.0
+	_trigger_impact_fx(0.30, 0.06)
+	if hero: hero.trigger_action("Pose_Hokage")
+	if vfx:
+		vfx.spawn_shockwave(char_pos, Color(0.55, 0.30, 0.95), 5.0, 0.6)
+		vfx.spawn_burst(char_pos + Vector3(0.0, 1.2, 0.0), Color(0.60, 0.35, 1.0, 0.92), 50, 4.5, 0.8, 0.10, 2.0)
+		vfx.spawn_damage_num(char_pos + Vector3(0.0, 2.4, 0.0), "SUSANOO!", Color(0.72, 0.48, 1.0), 1.5)
+	if sfx: sfx.play("rasengan_charge", 0.08, -3.0)
+	if missions:
+		missions.show_toast("Susanoo: -80% damage taken, wide heavy strikes!" if lang_code == "en" else "Susanoo: giảm 80% sát thương nhận, đòn đánh diện rộng!", Color(0.72, 0.48, 1.0))
+
 func _do_bijuu() -> void:
 	if bijuu_t > 0.0:
 		# Bijuudama: big blast ahead, ends the mode
@@ -932,7 +981,7 @@ func _connect_gameplay_signals() -> void:
 			return
 		parry_streak = 0
 		parry_streak_t = 0.0
-		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0)
+		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0) * (0.2 if susanoo_t > 0.0 else 1.0)
 		hp = maxf(0.0, hp - actual_dmg)
 		_gain_bijuu(6.0)
 		wave_dmg_taken += actual_dmg
@@ -1153,7 +1202,7 @@ func _do_melee() -> void:
 		var dmg := (34.0 if is_finisher else 22.0) * lv_mult * bijuu_dmg_mult()
 		var kb := 9.0 if is_finisher else 4.2
 		var s_dmg := 32.0 if is_finisher else 10.0
-		enemies.apply_melee_hit(char_pos, facing_dir, 2.85, dmg, kb, is_finisher, s_dmg)
+		enemies.apply_melee_hit(char_pos, facing_dir, 4.2 if susanoo_t > 0.0 else 2.85, dmg * (1.6 if susanoo_t > 0.0 else 1.0), kb, is_finisher, s_dmg)
 	for cl in clones: cl["node"].trigger_action(aname)
 
 func shave_skill_cooldowns(amount: float = 1.5) -> Array:
@@ -1483,6 +1532,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_do_chidori()
 		elif (event.keycode == KEY_5 or event.keycode == KEY_T) and cam_mode == 0 and hud_visible:
 			_do_bijuu()
+		elif event.keycode == KEY_6 and cam_mode == 0 and hud_visible:
+			_do_amaterasu()
+		elif event.keycode == KEY_7 and cam_mode == 0 and hud_visible:
+			_do_susanoo()
 		elif event.keycode == KEY_Z and cam_mode == 0 and hud_visible:
 			if hero: hero.trigger_action("Pose_Hokage")
 		elif event.keycode == KEY_X and cam_mode == 0 and hud_visible:
@@ -1705,6 +1758,32 @@ func _update_player(dt: float) -> void:
 				if not rasengan_hit_done and sfx:
 					sfx.play("rasengan_burst", 0.05, -7.0)
 
+	_update_amaterasu(dt)
+	if susanoo_t > 0.0:
+		susanoo_t = maxf(0.0, susanoo_t - dt)
+		if not _susanoo_shell:
+			_susanoo_shell = MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = 1.35; sph.height = 2.9; sph.radial_segments = 20; sph.rings = 12
+			var smat := StandardMaterial3D.new()
+			smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			smat.albedo_color = Color(0.55, 0.30, 0.95, 0.30)
+			smat.emission_enabled = true
+			smat.emission = Color(0.50, 0.25, 0.90)
+			smat.emission_energy_multiplier = 0.7
+			smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			sph.material = smat
+			_susanoo_shell.mesh = sph
+			_susanoo_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_susanoo_shell)
+		_susanoo_shell.visible = true
+		_susanoo_shell.position = char_pos + Vector3(0.0, 1.35, 0.0)
+	elif _susanoo_shell:
+		_susanoo_shell.visible = false
+		_susanoo_fx_t -= dt
+		if _susanoo_fx_t <= 0.0 and vfx:
+			_susanoo_fx_t = 0.18
+			vfx.spawn_burst(char_pos + Vector3(0.0, 1.3, 0.0), Color(0.60, 0.35, 1.0, 0.85), 12, 2.0, 0.5, 0.11, 1.5)
 	if bijuu_t > 0.0:
 		bijuu_t = maxf(0.0, bijuu_t - dt)
 		bijuu_gauge = clampf(bijuu_t / 12.0 * 100.0, 0.0, 100.0)

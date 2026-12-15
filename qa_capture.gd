@@ -67,7 +67,22 @@ func capture() -> void:
 		m.pause_menu.show_screen("pause", m.format_records_summary("pause", "S"))
 		for _w2 in 6:
 			await get_tree().process_frame
-	if pose_env == "swarm":
+	if pose_env == "susanoo":
+		for _w in 14:
+			await get_tree().process_frame
+		m.lv = 6; m.ck = 100.0
+		var i103 := 0
+		for e103 in m.enemies.enemies:
+			if e103.get("kind", "") == "swarm" and i103 < 10:
+				e103["pos"] = m.char_pos + Vector3(-4.0 + float(i103) * 0.9, 0.0, -4.5)
+				e103["node"].position = e103["pos"]
+				i103 += 1
+		m._do_susanoo()
+		m._do_amaterasu()
+		m.cam_zoom = 1.35
+		for i in 5:
+			await get_tree().process_frame
+	elif pose_env == "swarm":
 		for _w in 14:
 			await get_tree().process_frame
 		var i102 := 0

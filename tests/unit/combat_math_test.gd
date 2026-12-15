@@ -1546,6 +1546,14 @@ func _test_unit(m: Node) -> void:
 	# Sprint 102: swarm x10
 	var swarm102: int = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "swarm").size()
 	if not Helpers.check(self, m.enemies.total_enemies == 60 and swarm102 == 54, "Sprint 102 must spawn 6 elites + 54 swarm = 60"): return
+	# Sprint 103: Amaterasu + Susanoo
+	m.lv = 6; m.ck = 100.0; m.skill_cds["amaterasu"] = 0.0; m.skill_cds["susanoo"] = 0.0; m.susanoo_t = 0.0
+	m._do_amaterasu()
+	if not Helpers.check(self, m._ama_zones.size() == 1 and m.ck == 50.0, "Sprint 103 Amaterasu must ignite zone for 50 CK"): return
+	m.ck = 100.0
+	m._do_susanoo()
+	if not Helpers.check(self, m.susanoo_t > 9.0 and m.ck == 40.0, "Sprint 103 Susanoo must armor for 60 CK"): return
+	m.susanoo_t = 0.0
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false
@@ -2715,6 +2723,8 @@ func _test_unit(m: Node) -> void:
 	m.missions.clear_waypoint()
 
 	# Sprint 92: Updraft Mid-Air Wind-Dash Boost (0.72x fall gravity, 1.25x air-dash + WIND GLIDE!, landing reset)
+	for sw92 in m.enemies.enemies:
+		sw92["pos"] = Vector3(400.0 + float(sw92.get("idx", 0)) * 12.0, 0.3, 700.0)
 	m.pause_menu.set_language("en")
 	var pad92: Dictionary = m._updraft_pads[0]
 	var p92: Vector3 = pad92["pos"]
