@@ -238,6 +238,42 @@ func _build_3d() -> void:
 				tip.rotation_degrees = Vector3(180, 0, 0)
 			tip.material_override = red_mat
 			root3d.add_child(tip)
+	# OVER THE TOP: gold dragon spiral, gems, halos
+	var gem_cols := [Color(0.2, 0.9, 1.0), Color(1.0, 0.25, 0.45), Color(0.45, 1.0, 0.55), Color(0.75, 0.45, 1.0)]
+	for sx in [-5.85, 5.85]:
+		for i in 90:
+			var t := float(i) / 89.0
+			var ang := t * TAU * 7.0
+			var seg := MeshInstance3D.new()
+			var sm2 := SphereMesh.new()
+			sm2.radius = 0.085; sm2.height = 0.17; sm2.radial_segments = 12; sm2.rings = 8
+			seg.mesh = sm2
+			seg.position = Vector3(sx + cos(ang) * 0.42, lerpf(-3.5, 3.5, t), -1.12 + sin(ang) * 0.42)
+			seg.material_override = gold_mat
+			root3d.add_child(seg)
+		for gi in 8:
+			var gem := MeshInstance3D.new()
+			var gm2 := SphereMesh.new()
+			gm2.radius = 0.16; gm2.height = 0.32; gm2.radial_segments = 16; gm2.rings = 12
+			gem.mesh = gm2
+			var gang := float(gi) * TAU / 8.0
+			gem.position = Vector3(sx + cos(gang) * 0.48, -3.15 + gi * 0.9, -1.12 + sin(gang) * 0.48)
+			var gmat := StandardMaterial3D.new()
+			gmat.albedo_color = gem_cols[gi % 4]
+			gmat.emission_enabled = true
+			gmat.emission = gem_cols[gi % 4]
+			gmat.emission_energy_multiplier = 1.6
+			gem.material_override = gmat
+			root3d.add_child(gem)
+		for sy in [-1.0, 1.0]:
+			var halo := MeshInstance3D.new()
+			var hm := TorusMesh.new()
+			hm.inner_radius = 0.62; hm.outer_radius = 0.72; hm.rings = 48; hm.ring_segments = 10
+			halo.mesh = hm
+			halo.position = Vector3(sx, sy * 4.28, -1.12)
+			halo.rotation_degrees = Vector3(90, 0, 0)
+			halo.material_override = gold_mat
+			root3d.add_child(halo)
 
 func toggle() -> void:
 	open = not open
