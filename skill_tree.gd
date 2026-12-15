@@ -14,6 +14,7 @@ var canvas: Control
 var info: Label
 var tip: Label
 var hover := -1
+var sel_branch := 0
 const Data = preload("res://skill_data.gd")
 const BRANCHES := [
 	["Thể Thuật", Color(0.95, 0.45, 0.25)], ["Nhẫn Thuật", Color(0.30, 0.60, 1.0)],
@@ -132,69 +133,44 @@ func _screen(p: Vector2) -> Vector2:
 	return canvas.size * 0.5 + pan + p * zoom
 
 func _draw_tree() -> void:
-	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.05, 0.06, 0.12, 0.96))
-	info.text = "CÂY KỸ NĂNG VŨ TRỤ — Điểm: %d | Đã mở: %d/360 | Kéo chuột di chuyển, lăn chuột phóng, K đóng" % [points, spent.size()]
+	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.05, 0.06, 0.12, 0.98))
+	info.text = "CÂY KỸ NĂNG — Điểm: %d | Đã mở: %d/360 | Bấm tab chọn nhánh, bấm thẻ để mở, K đóng" % [points, spent.size()]
+	var tw := canvas.size.x / 12.0
+	for b in 12:
+		var r := Rect2(b * tw + 3, 38, tw - 6, 44)
+		canvas.draw_rect(r, Color(BRANCHES[b][1], 0.95) if b == sel_branch else Color(0.16, 0.18, 0.26))
+		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(8, 20), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.05, 0.05, 0.08) if b == sel_branch else BRANCHES[b][1])
+		canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(8, 38), "%d/30" % branch_spent(b), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.05, 0.05, 0.08) if b == sel_branch else Color(0.8, 0.85, 0.95))
+	var col: Color = BRANCHES[sel_branch][1]
 	for tier in 5:
-		var y := _screen(Vector2(0, (float(tier * 6) - 15.0) * 34.0)).y
-		canvas.draw_line(Vector2(60, y), Vector2(canvas.size.x - 60, y), Color(1, 1, 1, 0.14), 1.5)
-		canvas.draw_string(ThemeDB.fallback_font, Vector2(66, y + 20), "Tầng %d" % (tier + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.75, 0.8, 0.9))
-	for b in 12:
-		for i in 29:
-			canvas.draw_line(_screen(nodes[b * 30 + i]["pos"]), _screen(nodes[b * 30 + i + 1]["pos"]), Color(BRANCHES[b][1], 0.35), 2.0)
-	for node in nodes:
-		var p := _screen(node["pos"])
-		if p.x < -30 or p.y < -30 or p.x > canvas.size.x + 30 or p.y > canvas.size.y + 30:
-			continue
-		var col: Color = BRANCHES[node["branch"]][1]
-		var owned: bool = spent.has(node["id"])
-		var r := (13.0 if int(node["tier"]) == 4 else 8.0) * clampf(zoom + 0.45, 0.6, 1.6)
-		canvas.draw_circle(p, r + 2.5, Color(1, 1, 1, 0.9) if owned else Color(0.35, 0.38, 0.48))
-		canvas.draw_circle(p, r, col if owned or can_buy(node) else col.darkened(0.65))
-	for b in 12:
-		var p := _screen(Vector2((float(b) - 5.5) * 150.0, -545.0))
-		canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-44, 0), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, BRANCHES[b][1])
-		canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-44, 22), "%d/30" % branch_spent(b), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.85, 0.95))
+		var y := 104.0 + tier * 108.0
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(18, y + 34), "Tầng\n%d" % (tier + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.88, 0.95))
+		for i in 6:
+			var id := sel_branch * 30 + tier * 6 + i
+			var node: Dictionary = nodes[id]
+			var r := Rect2(86 + i * 196, y, 186, 96)
+			var owned: bool = spent.has(id)
+			var avail := can_buy(node)
+			canvas.draw_rect(r, Color(col, 0.92) if owned else (Color(0.20, 0.24, 0.36) if avail else Color(0.11, 0.12, 0.18)))
+			canvas.draw_rect(r, Color(1, 1, 1, 0.85) if owned else Color(col, 0.55), false, 2.0)
+			var tc := Color(0.05, 0.05, 0.08) if owned else Color(0.92, 0.94, 0.98)
+			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(10, 26), node["name"], HORIZONTAL_ALIGNMENT_LEFT, 168, 18, tc)
+			canvas.draw_multiline_string(ThemeDB.fallback_font, r.position + Vector2(10, 50), node["desc"], HORIZONTAL_ALIGNMENT_LEFT, 168, 14, -1, tc)
+			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(10, 88), "✓ ĐÃ MỞ" if owned else ("Bấm để mở" if avail else "Cần %d điểm nhánh" % (tier * 6)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tc)
 
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			zoom = clampf(zoom * 1.12, 0.25, 1.8)
-			canvas.queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			zoom = clampf(zoom / 1.12, 0.25, 1.8)
-			canvas.queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				var best := -1
-				var best_d := 22.0
-				for node in nodes:
-					var d := _screen(node["pos"]).distance_to(mb.position)
-					if d < best_d:
-						best_d = d
-						best = node["id"]
-				if best >= 0:
-					buy(best)
-				dragging = true
-				drag_last = mb.position
-			else:
-				dragging = false
-	elif event is InputEventMouseMotion and not dragging:
-		var mm2 := event as InputEventMouseMotion
-		hover = -1
-		var best_d := 24.0
-		for node in nodes:
-			var d := _screen(node["pos"]).distance_to(mm2.position)
-			if d < best_d:
-				best_d = d
-				hover = node["id"]
-		if hover >= 0:
-			var n: Dictionary = nodes[hover]
-			tip.text = "%s [%s — Tầng %d]  %s%s" % [n["name"], BRANCHES[n["branch"]][0], int(n["tier"]) + 1, n["desc"], "  ✓ ĐÃ MỞ" if spent.has(hover) else ("  (bấm để mở)" if can_buy(n) else "  (chưa đủ điều kiện)")]
-		else:
-			tip.text = "DMG +%d%% HP +%d CK +%d Tốc +%d%% Chí mạng +%d%% Giáp +%d%% Hồi chiêu %d%% EXP +%d%% Kurama +%d%% Dash %d%% Điểm +%d%% Hồi máu +%.1f/s" % [stat("dmg"), stat("hp"), stat("ck"), stat("speed"), stat("crit"), stat("armor"), stat("cdr"), stat("exp"), stat("bijuu"), stat("dash"), stat("score"), stat("regen")]
-	elif event is InputEventMouseMotion and dragging:
-		var mm := event as InputEventMouseMotion
-		pan += mm.position - drag_last
-		drag_last = mm.position
-		canvas.queue_redraw()
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			var tw := canvas.size.x / 12.0
+			if mb.position.y >= 38 and mb.position.y <= 82:
+				sel_branch = clampi(int(mb.position.x / tw), 0, 11)
+				canvas.queue_redraw()
+				return
+			for tier in 5:
+				for i in 6:
+					var r := Rect2(86 + i * 196, 104.0 + tier * 108.0, 186, 96)
+					if r.has_point(mb.position):
+						buy(sel_branch * 30 + tier * 6 + i)
+						canvas.queue_redraw()
+						return
