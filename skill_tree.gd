@@ -208,7 +208,6 @@ func toggle() -> void:
 	root3d.visible = open
 	cam3d.current = open
 	if m.rpg_hud: m.rpg_hud.visible = not open
-	if m.missions: m.missions.visible = not open
 	get_tree().paused = open
 	if open:
 		canvas.queue_redraw()
@@ -231,30 +230,8 @@ func _screen(p: Vector2) -> Vector2:
 	return canvas.size * 0.5 + pan + p * zoom
 
 func _draw_tree() -> void:
-	# Scroll (cuon bi kip) theme
-	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.16, 0.10, 0.07))
-	for gy in 24:
-		canvas.draw_rect(Rect2(70, 30 + gy * (canvas.size.y - 60) / 24.0, canvas.size.x - 140, (canvas.size.y - 60) / 24.0 + 1), Color(0.95, 0.88, 0.72).lerp(Color(0.88, 0.78, 0.58), float(gy) / 24.0))
-	for cx in [86.0, canvas.size.x - 86.0]:
-		for cy in [46.0, canvas.size.y - 46.0]:
-			canvas.draw_circle(Vector2(cx, cy), 9, Color(0.62, 0.16, 0.14))
-			canvas.draw_circle(Vector2(cx, cy), 4.5, Color(0.85, 0.65, 0.28))
-	canvas.draw_rect(Rect2(70, 30, canvas.size.x - 140, canvas.size.y - 60), Color(0.55, 0.38, 0.20), false, 3.0)
-	# gentle 3D curve shading at paper edges
-	for i in 26:
-		var t := float(i) / 26.0
-		var shade := Color(0.45, 0.32, 0.16, 0.34 * (1.0 - t))
-		canvas.draw_rect(Rect2(70 + i * 2.2, 30, 2.4, canvas.size.y - 60), shade)
-		canvas.draw_rect(Rect2(canvas.size.x - 70 - (i + 1) * 2.2, 30, 2.4, canvas.size.y - 60), shade)
-	for x in [40.0, canvas.size.x - 80.0]:
-		for i in 20:
-			var t := float(i) / 19.0
-			var c := Color(0.38, 0.08, 0.07).lerp(Color(0.85, 0.30, 0.24), sin(t * PI))
-			canvas.draw_rect(Rect2(x + i * 2.0, 14, 2.2, canvas.size.y - 28), c)
-		canvas.draw_circle(Vector2(x + 20, 14), 20, Color(0.62, 0.44, 0.16))
-		canvas.draw_circle(Vector2(x + 15, 9), 13, Color(0.90, 0.70, 0.32))
-		canvas.draw_circle(Vector2(x + 20, canvas.size.y - 14), 20, Color(0.62, 0.44, 0.16))
-		canvas.draw_circle(Vector2(x + 15, canvas.size.y - 19), 13, Color(0.90, 0.70, 0.32))
+	# Plain parchment only; the 3D mesh provides rollers/curve (no nested scroll)
+	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.93, 0.85, 0.68))
 	info.position = Vector2(100, 40)
 	info.add_theme_color_override("font_color", Color(0.25, 0.14, 0.06))
 	info.text = "CUỘN BÍ KÍP — Điểm: %d | Đã mở: %d/360 | K đóng" % [points, spent.size()]
