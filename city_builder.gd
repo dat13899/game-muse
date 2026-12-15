@@ -669,7 +669,7 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 		var far_buckets: Array = [[], [], []]
 		for j in items.size():
 			var fidx: int = items[j][0]
-			far_buckets[2 if fidx % 7 == 3 else fidx % 2].append(j)
+			far_buckets[1].append(j)
 		for j in items.size():
 			var idx: int = items[j][0]
 			var tr: Array = items[j][1]
