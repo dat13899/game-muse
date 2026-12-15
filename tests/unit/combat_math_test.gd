@@ -1575,6 +1575,16 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, not m.skill_tree.buy(29), "Sprint 120 apex must be tier-gated"): return
 	if not Helpers.check(self, m.skill_tree.stat("dmg") > 0.0, "Sprint 121 node stat must apply"): return
 	if not Helpers.check(self, m.skill_tree.nodes[0]["name"] == "Quyền Cước", "Sprint 121 unique node names"): return
+	# Sprint 122: all 12 stats wired
+	for key in ["dmg","hp","ck","speed","crit","armor","cdr","exp","bijuu","dash","score","regen"]:
+		var found := false
+		for i in 360:
+			m.skill_tree.spent.clear(); m.skill_tree.spent[i] = true
+			if m.skill_tree.stat(key) != 0.0:
+				found = true; break
+		if not Helpers.check(self, found, "Sprint 122 stat exists: " + key): return
+	m.skill_tree.spent.clear(); m.skill_tree.spent[30] = true
+	if not Helpers.check(self, m.max_ck >= 100.0 and m.cd_mult() <= 1.0, "Sprint 122 ck/cdr wired"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false

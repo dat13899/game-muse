@@ -88,6 +88,12 @@ func buy(id: int) -> bool:
 		return false
 	points -= 1
 	spent[id] = true
+	var d: Dictionary = Data.NODES[id]
+	for pair in [[d["stat"], d["val"]], [d["stat2"], d["val2"]]]:
+		if pair[0] == "hp":
+			m.max_hp += float(pair[1]); m.hp += float(pair[1])
+		elif pair[0] == "ck":
+			m.max_ck += float(pair[1]); m.ck += float(pair[1])
 	_save()
 	canvas.queue_redraw()
 	return true
@@ -182,7 +188,7 @@ func _on_input(event: InputEvent) -> void:
 			var n: Dictionary = nodes[hover]
 			tip.text = "%s [%s — Tầng %d]  %s%s" % [n["name"], BRANCHES[n["branch"]][0], int(n["tier"]) + 1, n["desc"], "  ✓ ĐÃ MỞ" if spent.has(hover) else ("  (bấm để mở)" if can_buy(n) else "  (chưa đủ điều kiện)")]
 		else:
-			tip.text = "Di chuột lên nút để xem chi tiết. Tổng chỉ số: DMG +%d%% | HP +%d | CK +%d | Tốc +%d%%" % [stat("dmg"), stat("hp"), stat("ck"), stat("speed")]
+			tip.text = "DMG +%d%% HP +%d CK +%d Tốc +%d%% Chí mạng +%d%% Giáp +%d%% Hồi chiêu %d%% EXP +%d%% Kurama +%d%% Dash %d%% Điểm +%d%% Hồi máu +%.1f/s" % [stat("dmg"), stat("hp"), stat("ck"), stat("speed"), stat("crit"), stat("armor"), stat("cdr"), stat("exp"), stat("bijuu"), stat("dash"), stat("score"), stat("regen")]
 	elif event is InputEventMouseMotion and dragging:
 		var mm := event as InputEventMouseMotion
 		pan += mm.position - drag_last

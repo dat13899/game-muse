@@ -323,6 +323,9 @@ func _ready() -> void:
 	add_child(events)
 	skill_tree = SkillTree.new(self)
 	add_child(skill_tree)
+	max_hp += skill_tree.stat("hp")
+	max_ck += skill_tree.stat("ck")
+	hp = max_hp; ck = max_ck
 	_connect_gameplay_signals()
 	if missions and cam:
 		missions.update_compass(cam)
@@ -525,7 +528,7 @@ func compute_parry_reward(streak: int) -> Dictionary:
 	return {"ck": 15.0 + extra_ck, "score": pts}
 
 func _gain_exp(amount: int, pos: Vector3) -> void:
-	exp_cur += amount
+	exp_cur += int(roundf(amount * st_mult("exp")))
 	if vfx:
 		vfx.spawn_damage_num(pos + Vector3(0.0, 0.4, 0.0), "+%d EXP" % amount, Color(0.55, 0.96, 0.65), 0.9)
 	while exp_cur >= exp_next:
@@ -597,12 +600,16 @@ func _trigger_impact_fx(shake_amt: float, hitstop_sec: float = 0.0) -> void:
 	if shake_amt > 0.0:
 		cam_shake = maxf(cam_shake, shake_amt)
 
+func st_mult(key: String) -> float:
+	return 1.0 + skill_tree.stat(key) / 100.0
+func cd_mult() -> float:
+	return clampf(1.0 + skill_tree.stat("cdr") / 100.0, 0.4, 1.0)
 func bijuu_dmg_mult() -> float:
 	return 1.5 if bijuu_t > 0.0 else 1.0
 
 func _gain_bijuu(amount: float) -> void:
 	if bijuu_t <= 0.0:
-		bijuu_gauge = clampf(bijuu_gauge + amount, 0.0, 100.0)
+		bijuu_gauge = clampf(bijuu_gauge + amount * st_mult("bijuu"), 0.0, 100.0)
 
 func _skill_fail(reason_vi: String, reason_en: String) -> void:
 	if _fail_t > 0.0:
@@ -631,7 +638,7 @@ func _do_amaterasu() -> void:
 	if skill_cds["amaterasu"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
 	if ck < 50.0: _skill_fail("Thiếu CK (50)", "Need 50 CK"); return
 	ck -= 50.0
-	skill_cds["amaterasu"] = 9.0
+	skill_cds["amaterasu"] = 9.0 * cd_mult()
 	var tgt := _soft_lock(20.0)
 	var center: Vector3 = tgt["pos"] if not tgt.is_empty() else char_pos + Vector3(facing_dir.x, 0.0, facing_dir.y) * 7.0
 	_ama_zones.append({"pos": center, "t": 4.0, "tick": 0.0})
@@ -662,7 +669,7 @@ func _do_susanoo() -> void:
 	if skill_cds["susanoo"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
 	if ck < 60.0: _skill_fail("Thiếu CK (60)", "Need 60 CK"); return
 	ck -= 60.0
-	skill_cds["susanoo"] = 18.0
+	skill_cds["susanoo"] = 18.0 * cd_mult()
 	susanoo_t = 10.0
 	_trigger_impact_fx(0.30, 0.06)
 	if hero: hero.trigger_action("Pose_Hokage")
@@ -895,7 +902,7 @@ func _connect_gameplay_signals() -> void:
 	enemies.enemy_defeated.connect(func(done, total, pos, is_boss):
 		if events: events.on_enemy_defeated()
 		missions.set_enemy_counts(done, total)
-		score += int(roundf(float(250 if is_boss else (25 if enemies.last_defeated_kind == "swarm" else 100)) * _wave_score_mult()))
+		score += int(roundf(float(250 if is_boss else (25 if enemies.last_defeated_kind == "swarm" else 100)) * _wave_score_mult() * st_mult("score")))
 		sfx.play("poof", 0.06, -5.0)
 		_gain_exp(90 if is_boss else (8 if enemies.last_defeated_kind == "swarm" else 35), pos)
 		var wave_cleared: bool = done >= total and total > 0
@@ -1049,7 +1056,7 @@ func _connect_gameplay_signals() -> void:
 			return
 		parry_streak = 0
 		parry_streak_t = 0.0
-		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0) * (0.2 if susanoo_t > 0.0 else 1.0)
+		var actual_dmg: float = dmg * (0.25 if is_blocking else 1.0) * (0.2 if susanoo_t > 0.0 else 1.0) * (1.0 - clampf(skill_tree.stat("armor"), 0.0, 60.0) / 100.0)
 		hp = maxf(0.0, hp - actual_dmg)
 		_gain_bijuu(6.0)
 		wave_dmg_taken += actual_dmg
@@ -1227,8 +1234,8 @@ func _do_dash() -> void:
 	if dash_cd > 0.0:
 		return
 	dash_timer = 0.24
-	dash_cd = 0.50
-	skill_cds["dash"] = 0.50
+	dash_cd = maxf(0.25, 0.50 * (1.0 + skill_tree.stat("dash") / 100.0))
+	skill_cds["dash"] = dash_cd
 	dash_dir = facing_dir
 	if not is_grounded and updraft_glide_t > 0.0 and not updraft_wind_dash_used:
 		updraft_wind_dash_used = true
@@ -1267,7 +1274,9 @@ func _do_melee() -> void:
 	if enemies:
 		var lv_mult := 1.0 + float(lv - 1) * 0.12
 		var is_finisher := aname == "Attack_3"
-		var dmg: float = (34.0 if is_finisher else 22.0) * lv_mult * bijuu_dmg_mult() * (1.0 + skill_tree.stat("dmg") / 100.0)
+		var dmg: float = (34.0 if is_finisher else 22.0) * lv_mult * bijuu_dmg_mult() * st_mult("dmg")
+		if randf() * 100.0 < skill_tree.stat("crit"):
+			dmg *= 1.5
 		var kb := 9.0 if is_finisher else 4.2
 		var s_dmg := 32.0 if is_finisher else 10.0
 		enemies.apply_melee_hit(char_pos, facing_dir, 4.2 if susanoo_t > 0.0 else 2.85, dmg * (1.6 if susanoo_t > 0.0 else 1.0), kb, is_finisher, s_dmg)
@@ -1295,7 +1304,7 @@ func _do_rasengan() -> void:
 	if ck < 30.0: _skill_fail("Thiếu CK (30)", "Need 30 CK"); return
 	_soft_lock(12.0)
 	ck -= 30.0
-	skill_cds["rasengan"] = maxf(2.2, 3.5 - float(lv - 1) * 0.25)
+	skill_cds["rasengan"] = maxf(1.2, 3.5 - float(lv - 1) * 0.25) * cd_mult()
 	rasengan_state = 1
 	rasengan_timer = 0.48
 	rasengan_hit_done = false
@@ -1330,7 +1339,7 @@ func _do_kunai() -> void:
 		return
 	var tgt := _soft_lock(24.0)
 	ck -= 8.0
-	skill_cds["kunai"] = get_kunai_cooldown()
+	skill_cds["kunai"] = get_kunai_cooldown() * cd_mult()
 	action_lock = 0.18
 	if hero: hero.trigger_action("Throw")
 	if sfx: sfx.play("kunai", 0.06, -8.0)
@@ -1348,7 +1357,7 @@ func _do_chidori() -> void:
 	if ck < 45.0: _skill_fail("Thiếu CK (45)", "Need 45 CK"); return
 	_soft_lock(14.0)
 	ck -= 45.0
-	skill_cds["chidori"] = 4.5
+	skill_cds["chidori"] = 4.5 * cd_mult()
 	action_lock = 0.25
 	invuln_t = 0.35
 	var lunge_m := 3.5
@@ -1367,14 +1376,14 @@ func _do_chidori() -> void:
 	if sfx:
 		sfx.play("rasengan_burst", 0.16, -4.0)
 	if enemies:
-		var dmg := 68.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult()
+		var dmg: float = 68.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult() * st_mult("dmg")
 		enemies.apply_aoe_hit(impact, 3.1, dmg, 12.0, true, 48.0)
 
 func _do_clones() -> void:
 	if skill_cds["clones"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
 	if ck < 35.0: _skill_fail("Thiếu CK (35)", "Need 35 CK"); return
 	ck -= 35.0
-	skill_cds["clones"] = 8.0
+	skill_cds["clones"] = 8.0 * cd_mult()
 	if hero:
 		hero.trigger_action("KageBunshin")
 		hero.trigger_smoke_burst()
@@ -1837,7 +1846,7 @@ func _update_player(dt: float) -> void:
 		speed = 19.0
 		if not rasengan_hit_done and enemies:
 			var impact_pos := char_pos + Vector3(dash_dir.x, 0.0, dash_dir.y) * 0.9
-			var rdmg := 58.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult()
+			var rdmg: float = 58.0 * (1.0 + float(lv - 1) * 0.12) * bijuu_dmg_mult() * st_mult("dmg")
 			if enemies.apply_aoe_hit(impact_pos, 3.2, rdmg, 14.0, true, 42.0) > 0:
 				rasengan_hit_done = true
 				if hero: hero.trigger_smoke_burst()
