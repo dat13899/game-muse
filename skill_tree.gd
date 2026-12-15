@@ -15,6 +15,9 @@ var info: Label
 var tip: Label
 var hover := -1
 var sel_branch := 0
+var vp: SubViewport
+var root3d: Node3D
+var cam3d: Camera3D
 const Data = preload("res://skill_data.gd")
 const BRANCHES := [
 	["Thể Thuật", Color(0.95, 0.45, 0.25)], ["Nhẫn Thuật", Color(0.30, 0.60, 1.0)],
@@ -45,11 +48,15 @@ func _init(main_ref: Node) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	vp = SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	vp.transparent_bg = false
+	add_child(vp)
 	canvas = Control.new()
-	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
-	canvas.visible = false
+	canvas.size = Vector2(1280, 720)
 	canvas.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(canvas)
+	vp.add_child(canvas)
+	_build_3d()
 	canvas.draw.connect(_draw_tree)
 	canvas.gui_input.connect(_on_input)
 	info = Label.new()
@@ -107,10 +114,101 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_K and open:
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif open and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var from := cam3d.project_ray_origin(event.position)
+		var dir := cam3d.project_ray_normal(event.position)
+		var t := 11.5
+		for i in 24:
+			var p := from + dir * t
+			var surf_z := -1.05 * pow(clampf(absf(p.x) / 5.6, 0.0, 1.4), 2.2)
+			t += (surf_z - p.z) / dir.z
+		var p := from + dir * t
+		if absf(p.x) <= 5.6 and absf(p.y) <= 3.15:
+			var uv := Vector2((p.x + 5.6) / 11.2, (3.15 - p.y) / 6.3)
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = true
+			ev.position = uv * Vector2(1280, 720)
+			vp.push_input(ev)
+			canvas.queue_redraw()
+
+func _build_3d() -> void:
+	root3d = Node3D.new()
+	root3d.visible = false
+	root3d.process_mode = Node.PROCESS_MODE_ALWAYS
+	root3d.position = Vector3(0, 600, 0)
+	add_child(root3d)
+	cam3d = Camera3D.new()
+	cam3d.position = Vector3(0, 0.4, 11.5)
+	cam3d.fov = 42.0
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.04, 0.04, 0.08)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.9, 0.85, 0.8)
+	env.ambient_light_energy = 0.85
+	cam3d.environment = env
+	root3d.add_child(cam3d)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, -25, 0)
+	sun.light_energy = 0.7
+	root3d.add_child(sun)
+	# curved parchment mesh with UI texture
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg_x := 40
+	var seg_y := 8
+	for ix in seg_x:
+		for iy in seg_y:
+			var quad: Array = []
+			for d in [[0, 0], [1, 0], [1, 1], [0, 1]]:
+				var fx := float(ix + d[0]) / seg_x
+				var fy := float(iy + d[1]) / seg_y
+				var x := lerpf(-5.6, 5.6, fx)
+				var y := lerpf(3.15, -3.15, fy)
+				var z := -1.05 * pow(absf(x) / 5.6, 2.2)
+				quad.append([Vector3(x, y, z), Vector2(fx, fy)])
+			for idx in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(quad[idx][1])
+				st.set_normal(Vector3(0, 0, 1))
+				st.add_vertex(quad[idx][0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = vp.get_texture()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = mat
+	root3d.add_child(mi)
+	# rollers + gold caps
+	for sx in [-5.85, 5.85]:
+		var cyl := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.30; cm.bottom_radius = 0.30; cm.height = 7.3
+		cyl.mesh = cm
+		cyl.position = Vector3(sx, 0, -1.12)
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color(0.55, 0.12, 0.10)
+		rm.roughness = 0.45
+		cyl.material_override = rm
+		root3d.add_child(cyl)
+		for sy in [-3.85, 3.85]:
+			var cap := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.42; sm.height = 0.84
+			cap.mesh = sm
+			cap.position = Vector3(sx, sy, -1.12)
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = Color(0.92, 0.68, 0.25)
+			gm.metallic = 0.6; gm.roughness = 0.3
+			cap.material_override = gm
+			root3d.add_child(cap)
 
 func toggle() -> void:
 	open = not open
-	canvas.visible = open
+	root3d.visible = open
+	cam3d.current = open
+	if m.rpg_hud: m.rpg_hud.visible = not open
+	if m.missions: m.missions.visible = not open
 	get_tree().paused = open
 	if open:
 		canvas.queue_redraw()
