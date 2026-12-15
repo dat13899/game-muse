@@ -1567,6 +1567,11 @@ func _test_unit(m: Node) -> void:
 	m._do_bijuu()
 	if not Helpers.check(self, m.kurama_t > 6.0, "Sprint 110 full gauge in Bijuu must trigger Kurama giant"): return
 	m.kurama_t = 0.0; m.bijuu_t = 0.0
+	# Sprint 120: universe skill tree framework
+	if not Helpers.check(self, m.skill_tree.nodes.size() == 360, "Sprint 120 skill tree must have 360 nodes"): return
+	m.skill_tree.points = 3
+	if not Helpers.check(self, m.skill_tree.buy(0) and m.skill_tree.points == 2, "Sprint 120 buy tier1 node"): return
+	if not Helpers.check(self, not m.skill_tree.buy(29), "Sprint 120 apex must be tier-gated"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false

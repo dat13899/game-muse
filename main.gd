@@ -14,6 +14,7 @@ const PauseMenu = preload("res://pause_menu.gd")
 const QaCapture = preload("res://qa_capture.gd")
 const Updraft = preload("res://updraft.gd")
 const GameplayEvents = preload("res://gameplay_events.gd")
+const SkillTree = preload("res://skill_tree.gd")
 const Records = preload("res://records.gd")
 const PhotoMode = preload("res://photo_mode.gd")
 
@@ -59,6 +60,7 @@ var _buffered_skill := ""
 var _buffer_t := 0.0
 var _fail_t := 0.0
 var events: Node
+var skill_tree: Node
 var kurama_t := 0.0
 var _kurama_stomp_t := 0.0
 var _boss_summoned := false
@@ -319,6 +321,8 @@ func _ready() -> void:
 	_apply_language(lang_code)
 	events = GameplayEvents.new(self)
 	add_child(events)
+	skill_tree = SkillTree.new(self)
+	add_child(skill_tree)
 	_connect_gameplay_signals()
 	if missions and cam:
 		missions.update_compass(cam)
@@ -527,6 +531,7 @@ func _gain_exp(amount: int, pos: Vector3) -> void:
 	while exp_cur >= exp_next:
 		exp_cur -= exp_next
 		lv += 1
+		if skill_tree: skill_tree.grant(1)
 		exp_next = int(exp_next * 1.35)
 		max_hp += 15.0; max_ck += 15.0
 		hp = max_hp; ck = max_ck
@@ -1451,6 +1456,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					pause_menu.show_screen("pause", format_records_summary("pause"))
 					if save_tamper_detected:
 						_show_tamper_notice()
+		elif event.keycode == KEY_K and cam_mode == 0:
+			skill_tree.toggle()
 		elif event.keycode == KEY_V and not get_tree().paused:
 			if not hud_visible:
 				set_photo_vignette(not photo_vignette)
@@ -1594,7 +1601,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				for cl in clones: cl["node"].trigger_action("Slide")
 		elif event.keycode == KEY_J and cam_mode == 0:
 			_do_melee()
-		elif (event.keycode == KEY_E or event.keycode == KEY_K) and cam_mode == 0 and hud_visible:
+		elif event.keycode == KEY_E and cam_mode == 0 and hud_visible:
 			_try_skill("rasengan")
 		elif (event.keycode == KEY_Q or event.keycode == KEY_L) and cam_mode == 0 and hud_visible:
 			_try_skill("kunai")

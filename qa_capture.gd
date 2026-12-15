@@ -73,6 +73,12 @@ func capture() -> void:
 		m.cam_zoom = 0.55
 		for i in 4:
 			await get_tree().process_frame
+	elif pose_env == "skilltree":
+		for _w in 14:
+			await get_tree().process_frame
+		m.skill_tree.toggle()
+		for i in 4:
+			await get_tree().process_frame
 	elif pose_env == "chase106":
 		for _w in 14:
 			await get_tree().process_frame
