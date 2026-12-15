@@ -175,7 +175,6 @@ func build_all(parent: Node3D) -> void:
 	_build_street_labels(parent, data.get("roads", []))
 	_build_steles(parent, data.get("steles", []))
 	_build_ichiraku_ramen(parent)
-	_build_leaf_village(parent)
 	_build_minimap_texture(data)
 
 func _build_ground(parent: Node3D) -> void:
@@ -989,94 +988,6 @@ func find_clear_ground(target: Vector2, min_r: float = 0.0, max_r: float = 40.0)
 				return p
 		r += 3.5
 	return spawn_xz
-
-func _mat(col: Color, rough: float = 0.85) -> StandardMaterial3D:
-	var mm := StandardMaterial3D.new()
-	mm.albedo_color = col
-	mm.roughness = rough
-	return mm
-
-func _box(parent: Node3D, pos: Vector3, size: Vector3, col: Color, yaw: float = 0.0) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new(); bm.size = size; bm.material = _mat(col)
-	mi.mesh = bm; mi.position = pos; mi.rotation.y = yaw
-	parent.add_child(mi)
-	return mi
-
-func _build_leaf_village(parent: Node3D) -> void:
-	# Hokage Rock: cliff with 4 carved faces at north edge
-	var rock := Node3D.new()
-	var half := get_map_half_bound()
-	rock.position = Vector3(0.0, 0.0, -half + 55.0)
-	parent.add_child(rock)
-	var cliff := MeshInstance3D.new()
-	var cm := BoxMesh.new(); cm.size = Vector3(340.0, 95.0, 45.0); cm.material = _mat(Color(0.72, 0.58, 0.45), 0.95)
-	cliff.mesh = cm; cliff.position = Vector3(0.0, 42.0, 0.0)
-	rock.add_child(cliff)
-	for fi in 4:
-		var fx := -105.0 + float(fi) * 70.0
-		var face := MeshInstance3D.new()
-		var sph := SphereMesh.new(); sph.radius = 17.0; sph.height = 40.0; sph.radial_segments = 14; sph.rings = 8
-		sph.material = _mat(Color(0.80, 0.66, 0.52), 0.95)
-		face.mesh = sph
-		face.scale = Vector3(1.0, 1.0, 0.45)
-		face.position = Vector3(fx, 52.0, 20.0)
-		rock.add_child(face)
-		_box(rock, Vector3(fx - 6.0, 56.0, 27.5), Vector3(4.5, 1.6, 1.0), Color(0.30, 0.22, 0.16))
-		_box(rock, Vector3(fx + 6.0, 56.0, 27.5), Vector3(4.5, 1.6, 1.0), Color(0.30, 0.22, 0.16))
-		_box(rock, Vector3(fx, 44.0, 27.5), Vector3(7.0, 1.4, 1.0), Color(0.30, 0.22, 0.16))
-		_box(rock, Vector3(fx, 74.0, 24.0), Vector3(30.0, 7.0, 6.0), Color(0.62, 0.48, 0.36))
-	# Torii gates + round towers near spawn/ramen
-	var torii_spots := [spawn_xz + Vector2(0.0, -18.0), spawn_xz + Vector2(26.0, 10.0), spawn_xz + Vector2(-26.0, 10.0)]
-	for ti in torii_spots.size():
-		var xz := find_clear_ground(torii_spots[ti], 2.0, 30.0)
-		var fy := get_floor_height(xz.x, xz.y, 0.3)
-		var gate := Node3D.new()
-		gate.position = Vector3(xz.x, fy, xz.y)
-		gate.rotation.y = float(ti) * 0.8
-		parent.add_child(gate)
-		var red := Color(0.82, 0.20, 0.16)
-		_box(gate, Vector3(-3.2, 3.4, 0.0), Vector3(0.55, 6.8, 0.55), red)
-		_box(gate, Vector3(3.2, 3.4, 0.0), Vector3(0.55, 6.8, 0.55), red)
-		_box(gate, Vector3(0.0, 7.1, 0.0), Vector3(9.2, 0.7, 0.9), red)
-		_box(gate, Vector3(0.0, 5.6, 0.0), Vector3(7.6, 0.5, 0.7), red)
-		_box(gate, Vector3(0.0, 6.35, 0.0), Vector3(0.5, 1.6, 0.5), red)
-	for ti in 5:
-		var ang := TAU * float(ti) / 5.0 + 0.4
-		var xz2 := find_clear_ground(spawn_xz + Vector2(cos(ang) * 85.0, sin(ang) * 85.0), 4.0, 60.0)
-		var fy2 := get_floor_height(xz2.x, xz2.y, 0.3)
-		var tower := MeshInstance3D.new()
-		var cyl := CylinderMesh.new(); cyl.top_radius = 5.2; cyl.bottom_radius = 6.0; cyl.height = 17.0; cyl.radial_segments = 14
-		cyl.material = _mat(Color(0.94, 0.82, 0.66))
-		tower.mesh = cyl; tower.position = Vector3(xz2.x, fy2 + 8.5, xz2.y)
-		parent.add_child(tower)
-		var roof := MeshInstance3D.new()
-		var cone := CylinderMesh.new(); cone.top_radius = 0.4; cone.bottom_radius = 7.6; cone.height = 4.6; cone.radial_segments = 14
-		cone.material = _mat(Color(0.78, 0.26, 0.20))
-		roof.mesh = cone; roof.position = Vector3(xz2.x, fy2 + 19.3, xz2.y)
-		parent.add_child(roof)
-	# Lanterns: warm glowing spheres along spawn streets
-	var lxf: Array = []
-	var rng := RandomNumberGenerator.new(); rng.seed = 117117
-	for i in 90:
-		var p := spawn_xz + Vector2(rng.randf_range(-130.0, 130.0), rng.randf_range(-130.0, 130.0))
-		if is_blocked(p.x, p.y, 0.4) or is_in_water(p.x, p.y):
-			continue
-		lxf.append(Transform3D(Basis().scaled(Vector3(1.0, 1.25, 1.0)), Vector3(p.x, 3.6, p.y)))
-	if not lxf.is_empty():
-		var sph2 := SphereMesh.new(); sph2.radius = 0.42; sph2.height = 0.84; sph2.radial_segments = 10; sph2.rings = 6
-		var lmat := StandardMaterial3D.new()
-		lmat.albedo_color = Color(1.0, 0.62, 0.25)
-		lmat.emission_enabled = true; lmat.emission = Color(1.0, 0.55, 0.18); lmat.emission_energy_multiplier = 1.6
-		sph2.material = lmat
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = sph2; mm.instance_count = lxf.size()
-		for j in lxf.size():
-			mm.set_instance_transform(j, lxf[j])
-		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = 300.0
-		parent.add_child(mmi)
-	print("LEAF lanterns=", lxf.size())
 
 func _build_minimap_texture(data: Dictionary) -> void:
 	const SZ := 320
