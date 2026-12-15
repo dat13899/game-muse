@@ -380,6 +380,55 @@ func _build_roads(parent: Node3D, roads: Array) -> void:
 			_add_ribbon_strip(st_curb, pts, w * 0.5 + 0.7, cy, Color(0.76, 0.75, 0.72, 1.0))
 			_add_ribbon_strip(st_road, pts, w * 0.5, ry, Color(0.15, 0.57, 0.60, 1.0))
 
+	# Sprint 119b: junction discs cover crossing lane markings
+	var segs: Array = []
+	for r in roads:
+		if r["foot"] == 1:
+			continue
+		var pts2: Array = r["pts"]
+		for i in pts2.size() - 1:
+			segs.append([Vector2(pts2[i][0], pts2[i][1]), Vector2(pts2[i + 1][0], pts2[i + 1][1]), float(r["w"])])
+	var grid: Dictionary = {}
+	for si in segs.size():
+		var mid: Vector2 = (segs[si][0] + segs[si][1]) * 0.5
+		var key := Vector2i(int(mid.x / 60.0), int(mid.y / 60.0))
+		if not grid.has(key):
+			grid[key] = []
+		grid[key].append(si)
+	var junctions: Dictionary = {}
+	for key in grid:
+		var idxs: Array = []
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				idxs.append_array(grid.get(key + Vector2i(dx, dz), []))
+		for a_i in idxs.size():
+			for b_i in range(a_i + 1, idxs.size()):
+				var s1: Array = segs[idxs[a_i]]
+				var s2: Array = segs[idxs[b_i]]
+				var hit: Variant = Geometry2D.segment_intersects_segment(s1[0], s1[1], s2[0], s2[1])
+				if hit != null:
+					var jk := Vector2i(int(hit.x / 3.0), int(hit.y / 3.0))
+					var rad := maxf(s1[2], s2[2]) * 0.62 + 0.8
+					if not junctions.has(jk) or junctions[jk][1] < rad:
+						junctions[jk] = [hit, rad]
+	var st_j := SurfaceTool.new(); st_j.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for jk in junctions:
+		var c: Vector2 = junctions[jk][0]
+		var rad2: float = junctions[jk][1]
+		for k in 14:
+			var a0 := TAU * float(k) / 14.0
+			var a1 := TAU * float(k + 1) / 14.0
+			for v in [Vector3(c.x, 0.245, c.y), Vector3(c.x + cos(a0) * rad2, 0.245, c.y + sin(a0) * rad2), Vector3(c.x + cos(a1) * rad2, 0.245, c.y + sin(a1) * rad2)]:
+				st_j.set_color(Color(0.55, 0.57, 0.60, 1.0))
+				st_j.set_uv(Vector2(0.5, 0.0))
+				st_j.add_vertex(v)
+	var mi_j := MeshInstance3D.new(); mi_j.mesh = st_j.commit()
+	mi_j.material_override = ShaderMaterial.new()
+	(mi_j.material_override as ShaderMaterial).shader = load("res://road_diorama.gdshader")
+	mi_j.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi_j)
+	print("JUNCTIONS discs=", junctions.size())
+
 	var mat_curb := StandardMaterial3D.new()
 	mat_curb.vertex_color_use_as_albedo = true; mat_curb.roughness = 0.94; mat_curb.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi_c := MeshInstance3D.new(); mi_c.mesh = st_curb.commit(); mi_c.material_override = mat_curb
