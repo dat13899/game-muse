@@ -649,7 +649,7 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 	crown_mesh.surface_set_material(0, mat_crown)
 
 	# 4x4 spatial chunking for trees so off-screen & distant tree shadows are frustum-culled
-	const TCHUNKS := 4
+	const TCHUNKS := 12
 	var half_sz := maxf(400.0, map_size_m * 0.52)
 	var chunk_buckets: Dictionary = {}
 	for i in trees.size():
@@ -682,14 +682,14 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 			var col105 := Color(1.0, 0.62, 0.72) if idx % 9 == 4 else Color(rng.randf_range(0.82, 1.12), rng.randf_range(0.95, 1.18), rng.randf_range(0.78, 1.0))
 			mm_c.set_instance_color(j, col105)
 			items[j].append(col105)
-			items[j].append(Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs * 2.1, th, cs * 2.1)), Vector3(tx, 0.0, tz)))
+			items[j].append(Transform3D(Basis(Vector3.UP, float(idx) * 1.37).scaled(Vector3(cs * 1.55, th, cs * 1.55)), Vector3(tx, 0.0, tz)))
 		var mmi_t := MultiMeshInstance3D.new(); mmi_t.multimesh = mm_t
 		mmi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi_t.visibility_range_end = 160.0
 		parent.add_child(mmi_t)
 		var mmi_c := MultiMeshInstance3D.new(); mmi_c.multimesh = mm_c
 		mmi_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi_c.visibility_range_end = 130.0
+		mmi_c.visibility_range_end = 150.0
 		parent.add_child(mmi_c)
 		for fb in 3:
 			var bucket: Array = far_buckets[fb]
@@ -702,7 +702,7 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 				mm_f.set_instance_transform(bj, item[3])
 			var mmi_f := MultiMeshInstance3D.new(); mmi_f.multimesh = mm_f
 			mmi_f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi_f.visibility_range_begin = 120.0
+			mmi_f.visibility_range_begin = 140.0
 			mmi_f.visibility_range_end = 520.0
 			parent.add_child(mmi_f)
 
