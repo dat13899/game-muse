@@ -1571,7 +1571,7 @@ func _process(delta: float) -> void:
 		missions.update_missions(dt, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
 	_update_photo_camera_adjust(dt)
 	_update_camera(dt)
-_update_hud()
+	_update_hud()
 	if photo_grid:
 		_sync_photo_lens()
 
