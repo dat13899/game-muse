@@ -1,5 +1,5 @@
 # Infinite Loop State
-- **Version**: v2.6.0
+- **Version**: v2.7.0
 - **Stage**: Release / Live Evolution
 - **Current Sprint**: Sprint 93 -> COMPLETE | Sprint 94 -> STOPPED_BY_USER
 - **Status**: STOPPED_BY_USER

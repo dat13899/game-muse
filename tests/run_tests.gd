@@ -550,13 +550,13 @@ func _run_suite(m: Node) -> void:
 	m.action_lock = 0.0
 
 	# MouseMotion with cam_sens -> camera yaw scales by cam_sens
-	m.rmb_held = true; m.cam_sens = 2.0
+	m.mouse_look = true; m.cam_sens = 2.0
 	var yaw_before: float = m.cam_yaw
 	var mm_ev := InputEventMouseMotion.new()
 	mm_ev.relative = Vector2(20.0, 0.0)
 	root.push_input(mm_ev)
 	await process_frame
-	m.rmb_held = false
+	m.mouse_look = false
 	if not Helpers.check(self, absf(wrapf(m.cam_yaw - yaw_before, -PI, PI)) > 0.15, "E2E MouseMotion should rotate cam_yaw scaled by cam_sens"): return
 
 	# KEY_R -> Kage Bunshin clones + gold shockwave + AI frames + F5 cleanup
@@ -609,7 +609,7 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.cam_mode == 0 and "(Hokage)" in m.rpg_hud.help_hint.text, "E2E KEY_TAB #2 should exit Drone mode and restore help_hint"): return
 
 	# Invert Y MouseMotion pitch direction
-	m.rmb_held = true; m.cam_sens = 1.0
+	m.mouse_look = true; m.cam_sens = 1.0
 	m.cam_pitch = 0.60; m.invert_y = false
 	var mm_y := InputEventMouseMotion.new()
 	mm_y.relative = Vector2(0.0, 40.0)
@@ -620,7 +620,7 @@ func _run_suite(m: Node) -> void:
 	root.push_input(mm_y)
 	await process_frame
 	var pitch_inv: float = m.cam_pitch
-	m.rmb_held = false; m.invert_y = false
+	m.mouse_look = false; m.invert_y = false
 	if not Helpers.check(self, pitch_norm > 0.60 and pitch_inv < 0.60, "E2E MouseMotion should invert cam_pitch direction when invert_y=true"): return
 
 	# Audio Volume + [M] mute sync
@@ -2273,12 +2273,12 @@ func _run_suite(m: Node) -> void:
 	m._process(0.1)
 	if not Helpers.check(self, is_equal_approx(m.combo_decay_t, 3.0) and is_equal_approx(m.ramen_buff_t, 5.0) and m.enemies.enemies[0]["pos"].is_equal_approx(e_pos_before), "E2E Sprint 46 frozen _process must not advance timers or enemy positions"): return
 	var yaw_before_s46: float = m.cam_yaw
-	m.rmb_held = true
+	m.mouse_look = true
 	var mm_s46 := InputEventMouseMotion.new()
 	mm_s46.relative = Vector2(30.0, 0.0)
 	root.push_input(mm_s46)
 	await process_frame
-	m.rmb_held = false
+	m.mouse_look = false
 	if not Helpers.check(self, not is_equal_approx(m.cam_yaw, yaw_before_s46), "E2E Sprint 46 camera orbit must still work while frozen"): return
 	for _i in 8:
 		send_wheel_s45.call(MOUSE_BUTTON_WHEEL_UP)
@@ -2666,9 +2666,9 @@ func _run_suite(m: Node) -> void:
 	m.skill_cds["rasengan"] = 0.0
 	m.skill_cds["kunai"] = 0.0
 	m.skill_cds["clones"] = 0.0
-	send_key_state.call(KEY_1, true)
+	send_key_state.call(KEY_E, true)
 	await process_frame
-	if not Helpers.check(self, (m.action_lock > 0.0 or m.ck < m.max_ck) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 56 KEY_1 while HUD visible must trigger Rasengan and keep FOV/Roll unchanged"): return
+	if not Helpers.check(self, (m.action_lock > 0.0 or m.ck < m.max_ck) and is_equal_approx(m.cam_fov_deg, m.CAM_DEFAULT_FOV) and is_equal_approx(m.cam_roll_deg, 0.0), "E2E Sprint 56 KEY_E while HUD visible must trigger Rasengan and keep FOV/Roll unchanged"): return
 	m.action_lock = 0.0
 	m.rasengan_state = 0
 	m.ck = m.max_ck
@@ -2764,6 +2764,7 @@ func _run_suite(m: Node) -> void:
 	await process_frame
 	if not Helpers.check(self, m.hud_visible and m.ck < ck_before_q - 5.0 and m.skill_cds["kunai"] > 0.0, "E2E Sprint 58 KEY_Q while HUD visible must throw Kunai normally"): return
 	var ck_before_e: float = m.ck
+	m.action_lock = 0.0
 	send_key_state.call(KEY_E, true)
 	await process_frame
 	send_key_state.call(KEY_E, false)

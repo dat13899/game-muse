@@ -52,6 +52,11 @@ var susanoo_t := 0.0
 var _susanoo_fx_t := 0.0
 var _ama_zones: Array = []
 var _susanoo_shell: MeshInstance3D
+var _lmb_held := false
+var _lmb_t := 0.0
+var _buffered_skill := ""
+var _buffer_t := 0.0
+var _fail_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -585,9 +590,32 @@ func _gain_bijuu(amount: float) -> void:
 	if bijuu_t <= 0.0:
 		bijuu_gauge = clampf(bijuu_gauge + amount, 0.0, 100.0)
 
-func _do_amaterasu() -> void:
-	if lv < 4 or skill_cds["amaterasu"] > 0.0 or ck < 50.0:
+func _skill_fail(reason_vi: String, reason_en: String) -> void:
+	if _fail_t > 0.0:
 		return
+	_fail_t = 0.8
+	if vfx:
+		vfx.spawn_damage_num(char_pos + Vector3(0.0, 2.1, 0.0), reason_en if lang_code == "en" else reason_vi, Color(1.0, 0.55, 0.40), 1.0)
+	if sfx: sfx.play("kunai", 0.04, -10.0, 0.7)
+
+func _try_skill(name: String) -> void:
+	if name != "kunai" and (action_lock > 0.05 or rasengan_state != 0):
+		_buffered_skill = name
+		_buffer_t = 0.25
+		return
+	match name:
+		"rasengan": _do_rasengan()
+		"kunai": _do_kunai()
+		"clones": _do_clones()
+		"chidori": _do_chidori()
+		"bijuu": _do_bijuu()
+		"amaterasu": _do_amaterasu()
+		"susanoo": _do_susanoo()
+
+func _do_amaterasu() -> void:
+	if lv < 4: _skill_fail("Khóa Lv.4", "Lock Lv.4"); return
+	if skill_cds["amaterasu"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
+	if ck < 50.0: _skill_fail("Thiếu CK (50)", "Need 50 CK"); return
 	ck -= 50.0
 	skill_cds["amaterasu"] = 9.0
 	var tgt := _soft_lock(20.0)
@@ -615,8 +643,10 @@ func _update_amaterasu(dt: float) -> void:
 			_ama_zones.remove_at(i)
 
 func _do_susanoo() -> void:
-	if lv < 5 or skill_cds["susanoo"] > 0.0 or ck < 60.0 or susanoo_t > 0.0:
-		return
+	if lv < 5: _skill_fail("Khóa Lv.5", "Lock Lv.5"); return
+	if susanoo_t > 0.0: return
+	if skill_cds["susanoo"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
+	if ck < 60.0: _skill_fail("Thiếu CK (60)", "Need 60 CK"); return
 	ck -= 60.0
 	skill_cds["susanoo"] = 18.0
 	susanoo_t = 10.0
@@ -646,8 +676,8 @@ func _do_bijuu() -> void:
 			enemies.apply_aoe_hit(impact, 5.0, 120.0 * (1.0 + float(lv - 1) * 0.12), 16.0, true, 60.0)
 		bijuu_gauge = 0.0
 		return
-	if lv < 3 or bijuu_gauge < 100.0:
-		return
+	if lv < 3: _skill_fail("Khóa Lv.3", "Lock Lv.3"); return
+	if bijuu_gauge < 100.0: _skill_fail("Kurama %d%%" % int(bijuu_gauge), "Kurama %d%%" % int(bijuu_gauge)); return
 	bijuu_t = 12.0
 	_trigger_impact_fx(0.35, 0.07)
 	if hero: hero.trigger_action("Pose_Hokage")
@@ -657,7 +687,7 @@ func _do_bijuu() -> void:
 		vfx.spawn_damage_num(char_pos + Vector3(0.0, 2.0, 0.0), "BIJUU MODE!" if lang_code == "en" else "CHẾ ĐỘ VĨ THÚ!", Color(1.0, 0.58, 0.14), 1.5)
 	if sfx: sfx.play("rasengan_charge", 0.05, -3.0)
 	if missions:
-		missions.show_toast("Bijuu Mode: +50% DMG, +35% speed! [5] Bijuudama" if lang_code == "en" else "Chế độ Vĩ Thú: +50% sát thương, +35% tốc độ! [5] Bom Vĩ Thú", Color(1.0, 0.58, 0.14))
+		missions.show_toast("Bijuu Mode: +50% DMG, +35% speed! [1] Bijuudama" if lang_code == "en" else "Chế độ Vĩ Thú: +50% sát thương, +35% tốc độ! [1] Bom Vĩ Thú", Color(1.0, 0.58, 0.14))
 
 func _on_hit_landed(pos: Vector3, dmg: float, heavy: bool) -> void:
 	_gain_bijuu(8.0 if heavy else 4.0)
@@ -770,6 +800,8 @@ func _connect_gameplay_signals() -> void:
 			sfx.play("pickup", 0.0, -6.0)
 	)
 	pause_menu.opened.connect(func():
+		_set_mouse_look(false)
+		_lmb_held = false; rmb_held = false
 		if rpg_hud: rpg_hud.set_visible_all(false)
 		if missions: missions.set_hud_visible(false)
 		photo_look_idx = -1
@@ -790,6 +822,8 @@ func _connect_gameplay_signals() -> void:
 			sfx.set_menu_ducked(true)
 	)
 	pause_menu.resumed.connect(func():
+		if hud_visible and not is_capture_mode and DisplayServer.get_name() != "headless":
+			_set_mouse_look(true)
 		if rpg_hud: rpg_hud.set_visible_all(hud_visible)
 		if missions: missions.set_hud_visible(hud_visible)
 		save_tamper_detected = false
@@ -1222,8 +1256,9 @@ static func format_cd_shave_suffix(shaved: Array, lang: String = "en") -> String
 	return " · -1.5s CD" if lang == "en" else " · -1.5s HỒI CHIÊU"
 
 func _do_rasengan() -> void:
-	if rasengan_state != 0 or skill_cds["rasengan"] > 0.0 or ck < 30.0:
-		return
+	if rasengan_state != 0: return
+	if skill_cds["rasengan"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
+	if ck < 30.0: _skill_fail("Thiếu CK (30)", "Need 30 CK"); return
 	_soft_lock(12.0)
 	ck -= 30.0
 	skill_cds["rasengan"] = maxf(2.2, 3.5 - float(lv - 1) * 0.25)
@@ -1273,8 +1308,10 @@ func _do_kunai() -> void:
 	_spawn_kunai(aim3)
 
 func _do_chidori() -> void:
-	if lv < 2 or rasengan_state != 0 or skill_cds["chidori"] > 0.0 or ck < 45.0:
-		return
+	if lv < 2: _skill_fail("Khóa Lv.2", "Lock Lv.2"); return
+	if rasengan_state != 0: return
+	if skill_cds["chidori"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
+	if ck < 45.0: _skill_fail("Thiếu CK (45)", "Need 45 CK"); return
 	_soft_lock(14.0)
 	ck -= 45.0
 	skill_cds["chidori"] = 4.5
@@ -1300,8 +1337,8 @@ func _do_chidori() -> void:
 		enemies.apply_aoe_hit(impact, 3.1, dmg, 12.0, true, 48.0)
 
 func _do_clones() -> void:
-	if skill_cds["clones"] > 0.0 or ck < 35.0:
-		return
+	if skill_cds["clones"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
+	if ck < 35.0: _skill_fail("Thiếu CK (35)", "Need 35 CK"); return
 	ck -= 35.0
 	skill_cds["clones"] = 8.0
 	if hero:
@@ -1341,19 +1378,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				var step := 0.12 if cam_zoom < 2.0 else 0.25
 				var min_zoom: float = PLAY_ZOOM_MIN if hud_visible else PHOTO_ZOOM_MIN
 				cam_zoom = clampf(cam_zoom + step, min_zoom, PLAY_ZOOM_MAX)
-		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
-			if not mb.pressed:
-				if mb.button_index == MOUSE_BUTTON_RIGHT:
-					rmb_held = false
-			elif cam_mode == 1 or mb.alt_pressed:
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if cam_mode == 1 or mb.alt_pressed:
+				if mb.pressed:
+					_try_world_quick_ping(mb.position)
+			else:
+				rmb_held = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
+			if cam_mode == 1 or mb.alt_pressed:
 				_try_world_quick_ping(mb.position)
-			elif mb.button_index == MOUSE_BUTTON_RIGHT:
-				rmb_held = true
 			else:
 				_set_mouse_look(not mouse_look)
-		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and cam_mode == 0 and not photo_frozen:
-			_do_melee()
-	elif event is InputEventMouseMotion and (rmb_held or mouse_look):
+		elif mb.button_index == MOUSE_BUTTON_LEFT and cam_mode == 0 and not photo_frozen:
+			_lmb_held = mb.pressed
+			if mb.pressed:
+				if not mouse_look and hud_visible and not get_tree().paused:
+					_set_mouse_look(true)
+				_do_melee()
+				_lmb_t = 0.34
+	elif event is InputEventMouseMotion and mouse_look:
 		var mm := event as InputEventMouseMotion
 		cam_yaw = wrapf(cam_yaw - mm.relative.x * 0.0045 * cam_sens, -PI, PI)
 		var y_sign: float = -1.0 if invert_y else 1.0
@@ -1511,7 +1554,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if hero: hero.trigger_action("DoubleJump")
 				if sfx: sfx.play("jump", 0.10, -8.0)
 				for cl in clones: cl["node"].trigger_action("DoubleJump")
-		elif (event.keycode == KEY_SHIFT or event.keycode == KEY_F) and cam_mode == 0:
+		elif event.keycode == KEY_SHIFT and cam_mode == 0:
 			_do_dash()
 		elif event.keycode == KEY_C and cam_mode == 0 and is_grounded and slide_timer <= 0.0:
 			if was_sprinting > 0.05 or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D):
@@ -1522,20 +1565,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				for cl in clones: cl["node"].trigger_action("Slide")
 		elif event.keycode == KEY_J and cam_mode == 0:
 			_do_melee()
-		elif (event.keycode == KEY_E or event.keycode == KEY_1 or event.keycode == KEY_K) and cam_mode == 0 and hud_visible:
-			_do_rasengan()
-		elif (event.keycode == KEY_Q or event.keycode == KEY_2 or event.keycode == KEY_L) and cam_mode == 0 and hud_visible:
-			_do_kunai()
-		elif (event.keycode == KEY_R or event.keycode == KEY_3 or event.keycode == KEY_U) and cam_mode == 0:
-			_do_clones()
-		elif event.keycode == KEY_4 and cam_mode == 0:
-			_do_chidori()
-		elif (event.keycode == KEY_5 or event.keycode == KEY_T) and cam_mode == 0 and hud_visible:
-			_do_bijuu()
-		elif event.keycode == KEY_6 and cam_mode == 0 and hud_visible:
-			_do_amaterasu()
-		elif event.keycode == KEY_7 and cam_mode == 0 and hud_visible:
-			_do_susanoo()
+		elif (event.keycode == KEY_E or event.keycode == KEY_K) and cam_mode == 0 and hud_visible:
+			_try_skill("rasengan")
+		elif (event.keycode == KEY_Q or event.keycode == KEY_L) and cam_mode == 0 and hud_visible:
+			_try_skill("kunai")
+		elif (event.keycode == KEY_R or event.keycode == KEY_U) and cam_mode == 0:
+			_try_skill("clones")
+		elif (event.keycode == KEY_F or event.keycode == KEY_4) and cam_mode == 0 and hud_visible:
+			_try_skill("chidori")
+		elif (event.keycode == KEY_1 or event.keycode == KEY_5 or event.keycode == KEY_T) and cam_mode == 0 and hud_visible:
+			_try_skill("bijuu")
+		elif (event.keycode == KEY_2 or event.keycode == KEY_6) and cam_mode == 0 and hud_visible:
+			_try_skill("amaterasu")
+		elif (event.keycode == KEY_3 or event.keycode == KEY_7) and cam_mode == 0 and hud_visible:
+			_try_skill("susanoo")
 		elif event.keycode == KEY_Z and cam_mode == 0 and hud_visible:
 			if hero: hero.trigger_action("Pose_Hokage")
 		elif event.keycode == KEY_X and cam_mode == 0 and hud_visible:
@@ -1711,7 +1754,7 @@ func _update_player(dt: float) -> void:
 	var speed := get_move_speed(sprinting) * (1.35 if bijuu_t > 0.0 else 1.0)
 
 	var prev_blocking := is_blocking
-	is_blocking = (_is_key_held(KEY_B) or _is_key_held(KEY_CTRL)) and is_grounded and rasengan_state == 0
+	is_blocking = (rmb_held or _is_key_held(KEY_B) or _is_key_held(KEY_CTRL)) and is_grounded and rasengan_state == 0
 	if is_blocking and not prev_blocking:
 		parry_window_t = get_parry_window()
 	elif not is_blocking:
@@ -1727,6 +1770,20 @@ func _update_player(dt: float) -> void:
 			combo_step = 0
 	if action_lock > 0.0:
 		action_lock = maxf(0.0, action_lock - dt)
+	_fail_t = maxf(0.0, _fail_t - dt)
+	if _buffer_t > 0.0:
+		_buffer_t -= dt
+		if _buffer_t <= 0.0:
+			_buffered_skill = ""
+		elif action_lock <= 0.05 and rasengan_state == 0 and _buffered_skill != "":
+			var bs := _buffered_skill
+			_buffered_skill = ""; _buffer_t = 0.0
+			_try_skill(bs)
+	if _lmb_held and cam_mode == 0 and hud_visible and not get_tree().paused:
+		_lmb_t -= dt
+		if _lmb_t <= 0.0:
+			_lmb_t = 0.34
+			_do_melee()
 
 	# Rasengan state machine (1 = Charge -> 2 = Dash Burst)
 	if rasengan_state == 1:

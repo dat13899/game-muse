@@ -1554,6 +1554,13 @@ func _test_unit(m: Node) -> void:
 	m._do_susanoo()
 	if not Helpers.check(self, m.susanoo_t > 9.0 and m.ck == 40.0, "Sprint 103 Susanoo must armor for 60 CK"): return
 	m.susanoo_t = 0.0
+	# Sprint 104: input buffer fires when action lock ends
+	m.action_lock = 0.20; m.rasengan_state = 0; m.ck = 100.0; m.skill_cds["clones"] = 0.0
+	m._try_skill("clones")
+	if not Helpers.check(self, m._buffered_skill == "clones", "Sprint 104 skill during action lock must buffer"): return
+	m.action_lock = 0.0
+	m._process(0.016)
+	if not Helpers.check(self, m.skill_cds["clones"] > 0.0, "Sprint 104 buffered skill must fire"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false
