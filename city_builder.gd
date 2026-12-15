@@ -642,6 +642,7 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 		mmi_t.visibility_range_end = 260.0
 		parent.add_child(mmi_t)
 		var mmi_c := MultiMeshInstance3D.new(); mmi_c.multimesh = mm_c
+		mmi_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi_c.visibility_range_end = 400.0
 		parent.add_child(mmi_c)
 
