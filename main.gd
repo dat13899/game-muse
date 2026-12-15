@@ -778,9 +778,9 @@ func _connect_gameplay_signals() -> void:
 	enemies.enemy_damaged.connect(_on_hit_landed)
 	enemies.enemy_defeated.connect(func(done, total, pos, is_boss):
 		missions.set_enemy_counts(done, total)
-		score += int(roundf(float(250 if is_boss else 100) * _wave_score_mult()))
+		score += int(roundf(float(250 if is_boss else (25 if enemies.last_defeated_kind == "swarm" else 100)) * _wave_score_mult()))
 		sfx.play("poof", 0.06, -5.0)
-		_gain_exp(90 if is_boss else 35, pos)
+		_gain_exp(90 if is_boss else (8 if enemies.last_defeated_kind == "swarm" else 35), pos)
 		var wave_cleared: bool = done >= total and total > 0
 		if missions and (is_boss or wave_cleared):
 			missions.trigger_radar_ping(pos, Color(1.0, 0.85, 0.25), 1.4)
@@ -796,7 +796,7 @@ func _connect_gameplay_signals() -> void:
 			_play_fanfare("mission_done", 0.9, -3.0, -3.5)
 			if not is_capture_mode and DisplayServer.get_name() != "headless":
 				pause_menu.show_screen("victory", format_records_summary("victory", rnk))
-		else:
+		elif enemies.last_defeated_kind != "swarm":
 			var e_lbl := ("Boss" if is_boss else "Rogue Ninja") if lang_code == "en" else ("Thủ Lĩnh" if is_boss else "Ninja Lưu Vong")
 			missions.show_toast(("Defeated %s (%d/%d)!" if lang_code == "en" else "Hạ gục %s (%d/%d)!") % [e_lbl, done, total], Color(1.0, 0.56, 0.48))
 	)

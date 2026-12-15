@@ -1543,6 +1543,9 @@ func _test_unit(m: Node) -> void:
 	if not Helpers.check(self, "brute" in kinds98 and "assassin" in kinds98, "Sprint 98 wave 6 must spawn brute+assassin"): return
 	var brute98: Dictionary = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "brute")[0]
 	if not Helpers.check(self, float(brute98["max_hp"]) > 200.0, "Sprint 98 brute must be tanky"): return
+	# Sprint 102: swarm x10
+	var swarm102: int = m.enemies.enemies.filter(func(x): return x.get("kind", "") == "swarm").size()
+	if not Helpers.check(self, m.enemies.total_enemies == 60 and swarm102 == 54, "Sprint 102 must spawn 6 elites + 54 swarm = 60"): return
 
 	# Sprint 42: FPS/Perf Telemetry Toggle
 	m.is_capture_mode = false

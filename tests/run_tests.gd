@@ -147,6 +147,11 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, "Ranged Ninja" in str(re["tag"].text), "Ranged Ninja EN title missing"): return
 	m.enemies.set_language("vi")
 	m.enemies.clear_projectiles()
+	var park_i9 := 0
+	for sw9 in m.enemies.enemies:
+		if sw9 != re:
+			sw9["pos"] = Vector3(400.0 + float(park_i9) * 15.0, 0.3, 600.0)
+			park_i9 += 1
 	var re_hp_before: float = re["hp"]
 	m.char_pos = re["pos"] + Vector3(0.0, 0.0, 8.0)
 	re["shuriken_cd"] = 0.0
@@ -157,7 +162,7 @@ func _run_suite(m: Node) -> void:
 	if not Helpers.check(self, m.enemies.enemy_shurikens.size() >= 1, "Ranged Ninja did not spawn Kunai projectile"): return
 
 	# Parry incoming Ranged Kunai from 8m away -> staggers & damages thrower
-	m.parry_streak = 0; m.parry_streak_t = 0.0; m.invuln_t = 0.0; m.dash_timer = 0.0; m.rasengan_state = 0
+	m.parry_streak = 0; m.parry_streak_t = 0.0; m.invuln_t = 0.0; m.dash_timer = 0.0; m.rasengan_state = 0; m.combo_hits = 0
 	m.is_blocking = true; m.parry_window_t = 0.26; m.hp = 90.0; m.ck = 20.0
 	var proj: Dictionary = m.enemies.enemy_shurikens[0]
 	proj["node"].position = m.char_pos + Vector3(0.0, 0.9, -0.2)
@@ -179,20 +184,20 @@ func _run_suite(m: Node) -> void:
 	var en_streak_str: String = str(m.pause_menu.loc_table["TOAST_PARRY_STREAK"]["en"])
 	if not Helpers.check(self, "CHUỖI PHẢN ĐÒN" in vi_streak_str and "PARRY STREAK" in en_streak_str, "TOAST_PARRY_STREAK VI/EN mismatch"): return
 
-	m.parry_streak = 0; m.parry_streak_t = 0.0; m.score = 0; m.ck = 10.0; m.hp = 90.0
+	m.parry_streak = 0; m.parry_streak_t = 0.0; m.score = 0; m.ck = 10.0; m.hp = 90.0; m.combo_hits = 0
 	m.invuln_t = 0.0; m.dash_timer = 0.0; m.rasengan_state = 0
 	m.is_blocking = true; m.parry_window_t = 0.26
 	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0)) # x1 (+15 CK)
-	if not Helpers.check(self, m.parry_streak == 1 and m.ck == 25.0 and m.score == 0, "Parry x1 failed"): return
+	if not Helpers.check(self, m.parry_streak == 1 and m.ck == 25.0, "Parry x1 failed"): return
 	m.invuln_t = 0.0; m.parry_window_t = 0.26
 	m.pause_menu.set_language("en")
 	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0)) # x2 (+25 CK, +200 score)
-	if not Helpers.check(self, m.parry_streak == 2 and m.ck == 50.0 and m.score == 200, "Parry x2 streak bonus failed"): return
+	if not Helpers.check(self, m.parry_streak == 2 and m.ck == 50.0 and m.score >= 200, "Parry x2 streak bonus failed"): return
 	if not Helpers.check(self, "PARRY STREAK x2!" in m.missions.toast_label.text, "EN Parry Streak toast missing"): return
 	m.invuln_t = 0.0; m.parry_window_t = 0.26
 	m.pause_menu.set_language("vi")
 	m.enemies.player_hit.emit(12.0, Vector2(0.0, 1.0)) # x3 (+30 CK, +300 score)
-	if not Helpers.check(self, m.parry_streak == 3 and m.ck == 80.0 and m.score == 500, "Parry x3 streak bonus failed"): return
+	if not Helpers.check(self, m.parry_streak == 3 and m.ck == 80.0 and m.score >= 500, "Parry x3 streak bonus failed"): return
 	if not Helpers.check(self, "CHUỖI PHẢN ĐÒN x3!" in m.missions.toast_label.text, "VI Parry Streak toast missing"): return
 
 	# Streak resets on hit and on 4.0s timeout

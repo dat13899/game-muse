@@ -3,6 +3,8 @@ extends Node
 
 const CityBuilder = preload("res://city_builder.gd")
 const HeroController = preload("res://hero_controller.gd")
+const SwarmEnemy = preload("res://swarm_enemy.gd")
+const SWARM_PER_ELITE := 9
 
 signal enemy_damaged(pos: Vector3, dmg: float, heavy: bool)
 signal enemy_defeated(done_count: int, total_count: int, pos: Vector3, is_boss: bool)
@@ -68,6 +70,7 @@ var enemies: Array = []
 var enemy_shurikens: Array = []
 var orbs: Array = []
 var last_hit_attacker: Dictionary = {}
+var last_defeated_kind := ""
 var _last_hit_parried := false
 var _in_shuriken_hit := false
 var total_enemies := 0
@@ -254,6 +257,12 @@ func _spawn_squads() -> void:
 			if i == 0: kind_ov = "brute"
 			elif i == 2: kind_ov = "assassin"
 		_spawn_enemy(spots[i], is_boss, i, is_ranged, kind_ov)
+	for i in spots.size():
+		for j in SWARM_PER_ELITE:
+			var ang := TAU * float(j) / float(SWARM_PER_ELITE) + float(i) * 0.7
+			var rad := 3.0 + float(j % 3) * 2.0
+			var sxz := city.find_clear_ground(spots[i] + Vector2(cos(ang), sin(ang)) * rad, 0.0, 8.0)
+			_spawn_swarm(sxz, i * SWARM_PER_ELITE + j)
 	total_enemies = enemies.size()
 
 func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false, kind_ov: String = "") -> void:
@@ -366,6 +375,40 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false,
 		"cue_played": false,
 	})
 
+func _spawn_swarm(xz: Vector2, idx: int) -> void:
+	var node := SwarmEnemy.new()
+	var fy := city.get_floor_height(xz.x, xz.y, 0.3)
+	node.position = Vector3(xz.x, fy, xz.y)
+	world_root.add_child(node)
+	var hp_root := Node3D.new()
+	hp_root.position = Vector3(0.0, 2.15, 0.0)
+	node.add_child(hp_root)
+	var fg := MeshInstance3D.new()
+	var qfg := QuadMesh.new(); qfg.size = Vector2(0.7, 0.06)
+	var mfg := StandardMaterial3D.new()
+	mfg.albedo_color = Color(0.96, 0.45, 0.30)
+	mfg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mfg.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	qfg.material = mfg; fg.mesh = qfg; fg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hp_root.add_child(fg)
+	var max_hp := 35.0 + float(wave_level - 1) * 6.0
+	enemies.append({
+		"node": node, "hp_bar": fg, "stance_bar": null, "stance_mat": null,
+		"hp_root": hp_root, "tag": null, "tag_col": Color.WHITE,
+		"landmark": "", "idx": idx, "kind": "swarm",
+		"boss_title": "Swarm Ninja" if lang_code == "en" else "Lính Ninja",
+		"pos": Vector3(xz.x, fy, xz.y), "home": xz,
+		"patrol_ang": float(idx) * 0.9, "facing": Vector2(0.0, 1.0),
+		"vel": Vector3.ZERO, "hp": max_hp, "max_hp": max_hp,
+		"stance": 0.0, "max_stance": 0.0, "broken_t": 0.0,
+		"finisher_ready": false, "deep_broken": false,
+		"stance_grace_t": 0.0, "stance_flash_t": 0.0, "stance_regen_delay": 0.0,
+		"is_boss": false, "phase2": false, "state": "idle", "state_t": 0.0,
+		"atk_cd": 0.8, "special_cd": 4.2, "shuriken_cd": 3.4,
+		"pattern_i": 0, "hit_pending": false, "dead": false,
+		"telegraph_idx": -1, "telegraph_slots": [], "cue_played": false,
+	})
+
 func _recolor_rogue(node: Node, is_boss: bool, is_ranged: bool = false, kind_ov: String = "") -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
@@ -475,7 +518,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 	var boss_p2_active := false
 	var boss_p2_pos := Vector3.ZERO
 	for e in enemies:
-		var hc: HeroController = e["node"]
+		var hc: Node3D = e["node"]
 		if e["dead"]:
 			e["state_t"] += dt
 			if e["state_t"] > 0.65:
@@ -616,7 +659,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 			if e["hit_pending"] and e["state_t"] <= 0.22:
 				e["hit_pending"] = false
 				if d_p < (2.5 if e["is_boss"] else (2.45 if e["kind"] == "brute" else 2.15)) and absf(pos.y - player_pos.y) < 2.2:
-					var dmg := 14.0 if e["is_boss"] else (18.0 if e["kind"] == "brute" else (11.0 if e["kind"] == "assassin" else 9.0))
+					var dmg := 14.0 if e["is_boss"] else (18.0 if e["kind"] == "brute" else (11.0 if e["kind"] == "assassin" else (5.0 if e["kind"] == "swarm" else 9.0)))
 					_emit_player_hit(dmg, to_p.normalized() if d_p > 0.01 else e["facing"], e)
 			if e["state_t"] <= 0.0:
 				e["state"] = "recover"
@@ -626,7 +669,7 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 			if e["state_t"] <= 0.0:
 				e["state"] = "chase"
 		else:
-			if d_p < 24.0:
+			if d_p < (16.0 if e["kind"] == "swarm" else 24.0):
 				e["state"] = "chase"
 				if e["is_boss"] and d_p <= 6.2 and e["special_cd"] <= 0.0 and absf(pos.y - player_pos.y) < 2.5:
 					e["facing"] = to_p.normalized() if d_p > 0.01 else e["facing"]
@@ -725,7 +768,11 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		pos.y = lerpf(pos.y, fy, 1.0 - exp(-12.0 * dt))
 		e["pos"] = pos
 		hc.position = pos
-		hc.update_hero(dt, e["facing"], spd_norm, true, 0.0, city.is_in_water(pos.x, pos.z), false, false)
+		if e["kind"] == "swarm":
+			hc.moving = spd_norm > 0.05
+			hc.rotation.y = atan2(-e["facing"].x, -e["facing"].y)
+		else:
+			hc.update_hero(dt, e["facing"], spd_norm, true, 0.0, city.is_in_water(pos.x, pos.z), false, false)
 		if e["is_boss"] and float(e.get("broken_t", 0.0)) <= 0.0 and float(e.get("stance_grace_t", 0.0)) <= 0.0 and float(e.get("stance_flash_t", 0.0)) > 0.0 and not (e["state"] in ["aoe_windup", "dash_charge"]):
 			boss_vuln_ring_active = true
 			boss_vuln_pos = pos
@@ -1202,7 +1249,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		e["stance_regen_delay"] = maxf(float(e.get("stance_regen_delay", 0.0)), BOSS_STANCE_REGEN_DELAY)
 	_hide_kunai_telegraph(e)
 
-	var hc: HeroController = e["node"]
+	var hc: Node3D = e["node"]
 	hc.trigger_smoke_burst()
 	if is_finisher:
 		e["finisher_ready"] = false
@@ -1231,6 +1278,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 		_refresh_boss_tag(e)
 		hc.trigger_action("Knockdown")
 		defeated_count += 1
+		last_defeated_kind = str(e.get("kind", ""))
 		spawn_orb(e["pos"])
 		enemy_defeated.emit(defeated_count, total_enemies, e["pos"], e["is_boss"])
 		return
