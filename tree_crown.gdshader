@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert_wrap, specular_disabled;
 
 // Fast natural forest-green 3D tree crown optimized for thousands of instances on iGPU
+uniform sampler2D leaf_tex : source_color, filter_linear_mipmap;
 varying vec3 loc_pos;
 varying vec4 inst_col;
 
@@ -38,7 +39,9 @@ void fragment() {
 	vec3 col = mix(deep_green, mid_green, t);
 	col = mix(col, sunlit_tip, up * t * 0.8);
 	float leaf = vnoise(loc_pos.xz * 22.0 + loc_pos.y * 18.0);
-	col *= 0.86 + leaf * 0.30;
+	vec3 leaf_col = texture(leaf_tex, loc_pos.xz * 0.55 + loc_pos.yy * 0.35 + vec2(0.5)).rgb;
+	col = mix(col, leaf_col * 1.15, 0.55);
+	col *= 0.82 + leaf * 0.38;
 	if (inst_col.r > 0.98 && inst_col.g < 0.7) {
 		col = mix(vec3(0.92, 0.52, 0.62), vec3(1.0, 0.78, 0.84), t * up + leaf * 0.25);
 	} else {

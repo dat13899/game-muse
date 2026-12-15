@@ -603,18 +603,16 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 
 	# Low-poly 3D multi-lobe volumetric crown (144 tris vs 480: 3.3x faster with smooth wrap shading)
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lobe_specs := [
-		[Vector3(0.0, 0.72, 0.0), Vector3(1.25, 1.0, 1.25)],
-		[Vector3(-0.62, 0.42, 0.30), Vector3(0.92, 0.78, 0.92)],
-		[Vector3(0.62, 0.45, 0.22), Vector3(0.90, 0.76, 0.90)],
-		[Vector3(0.05, 0.40, -0.60), Vector3(0.94, 0.78, 0.94)],
-		[Vector3(-0.35, 0.85, -0.35), Vector3(0.78, 0.66, 0.78)],
-		[Vector3(0.40, 0.88, 0.38), Vector3(0.74, 0.62, 0.74)],
-		[Vector3(0.0, 0.28, 0.55), Vector3(0.80, 0.64, 0.80)]
-	]
+	var lobe_specs: Array = []
+	var lrng := RandomNumberGenerator.new(); lrng.seed = 4242
+	lobe_specs.append([Vector3(0.0, 0.78, 0.0), Vector3(1.15, 0.95, 1.15)])
+	for li in 12:
+		var lang := TAU * float(li) / 12.0 + lrng.randf_range(-0.2, 0.2)
+		var lrad := lrng.randf_range(0.45, 0.78)
+		lobe_specs.append([Vector3(cos(lang) * lrad, lrng.randf_range(0.30, 0.85), sin(lang) * lrad), Vector3.ONE * lrng.randf_range(0.55, 0.85)])
 	for ls in lobe_specs:
 		var off: Vector3 = ls[0]; var sc: Vector3 = ls[1]
-		var rings := 4; var segs := 8
+		var rings := 3; var segs := 7
 		for r_i in rings:
 			var p0 := float(r_i) / rings * PI
 			var p1 := float(r_i + 1) / rings * PI
@@ -646,6 +644,7 @@ func _build_trees(parent: Node3D, trees: Array, roads: Array = []) -> void:
 		far_meshes.append(fm)
 	var mat_crown := ShaderMaterial.new()
 	mat_crown.shader = load("res://tree_crown.gdshader")
+	mat_crown.set_shader_parameter("leaf_tex", load("res://textures/tree_far_leaf.png"))
 	var crown_mesh := st.commit()
 	crown_mesh.surface_set_material(0, mat_crown)
 
