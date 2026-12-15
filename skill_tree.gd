@@ -238,42 +238,84 @@ func _build_3d() -> void:
 				tip.rotation_degrees = Vector3(180, 0, 0)
 			tip.material_override = red_mat
 			root3d.add_child(tip)
-	# OVER THE TOP: gold dragon spiral, gems, halos
-	var gem_cols := [Color(0.2, 0.9, 1.0), Color(1.0, 0.25, 0.45), Color(0.45, 1.0, 0.55), Color(0.75, 0.45, 1.0)]
+	# Golden dragons coiling the rollers: tube body, dorsal spikes, head with horns
+	var dragon_mat := StandardMaterial3D.new()
+	dragon_mat.albedo_color = Color(0.92, 0.62, 0.18); dragon_mat.metallic = 0.55; dragon_mat.roughness = 0.35
+	var belly_mat := StandardMaterial3D.new()
+	belly_mat.albedo_color = Color(0.98, 0.85, 0.55); belly_mat.roughness = 0.5
 	for sx in [-5.85, 5.85]:
-		for i in 90:
-			var t := float(i) / 89.0
-			var ang := t * TAU * 7.0
-			var seg := MeshInstance3D.new()
-			var sm2 := SphereMesh.new()
-			sm2.radius = 0.085; sm2.height = 0.17; sm2.radial_segments = 12; sm2.rings = 8
-			seg.mesh = sm2
-			seg.position = Vector3(sx + cos(ang) * 0.42, lerpf(-3.5, 3.5, t), -1.12 + sin(ang) * 0.42)
-			seg.material_override = gold_mat
-			root3d.add_child(seg)
-		for gi in 8:
-			var gem := MeshInstance3D.new()
-			var gm2 := SphereMesh.new()
-			gm2.radius = 0.16; gm2.height = 0.32; gm2.radial_segments = 16; gm2.rings = 12
-			gem.mesh = gm2
-			var gang := float(gi) * TAU / 8.0
-			gem.position = Vector3(sx + cos(gang) * 0.48, -3.15 + gi * 0.9, -1.12 + sin(gang) * 0.48)
-			var gmat := StandardMaterial3D.new()
-			gmat.albedo_color = gem_cols[gi % 4]
-			gmat.emission_enabled = true
-			gmat.emission = gem_cols[gi % 4]
-			gmat.emission_energy_multiplier = 1.6
-			gem.material_override = gmat
-			root3d.add_child(gem)
-		for sy in [-1.0, 1.0]:
-			var halo := MeshInstance3D.new()
-			var hm := TorusMesh.new()
-			hm.inner_radius = 0.62; hm.outer_radius = 0.72; hm.rings = 48; hm.ring_segments = 10
-			halo.mesh = hm
-			halo.position = Vector3(sx, sy * 4.28, -1.12)
-			halo.rotation_degrees = Vector3(90, 0, 0)
-			halo.material_override = gold_mat
-			root3d.add_child(halo)
+		var prev := Vector3.ZERO
+		for i in 110:
+			var t := float(i) / 109.0
+			var ang := t * TAU * 5.0
+			var pos := Vector3(sx + cos(ang) * 0.46, lerpf(-3.55, 3.55, t), -1.12 + sin(ang) * 0.46)
+			if i > 0:
+				var seg := MeshInstance3D.new()
+				var cm2 := CylinderMesh.new()
+				var rad := lerpf(0.05, 0.16, sin(t * PI))
+				cm2.top_radius = rad; cm2.bottom_radius = rad; cm2.height = prev.distance_to(pos) * 1.15; cm2.radial_segments = 14
+				seg.mesh = cm2
+				seg.position = (prev + pos) * 0.5
+				seg.look_at_from_position(seg.position, pos, Vector3.RIGHT)
+				seg.rotate_object_local(Vector3.RIGHT, PI / 2.0)
+				seg.material_override = dragon_mat
+				root3d.add_child(seg)
+				if i % 3 == 0:
+					var spike := MeshInstance3D.new()
+					var spm := CylinderMesh.new()
+					spm.top_radius = 0.01; spm.bottom_radius = 0.07; spm.height = 0.30; spm.radial_segments = 8
+					spike.mesh = spm
+					var out := Vector3(cos(ang), 0.35, sin(ang)).normalized()
+					spike.position = pos + out * 0.18
+					spike.look_at_from_position(spike.position, spike.position + out, Vector3.UP)
+					spike.rotate_object_local(Vector3.RIGHT, PI / 2.0)
+					spike.material_override = belly_mat
+					root3d.add_child(spike)
+			prev = pos
+		# dragon head at top of coil
+		var head := Node3D.new()
+		head.position = Vector3(sx + (0.55 if sx < 0 else -0.55), 3.85, -0.75)
+		head.scale = Vector3.ONE * 1.55
+		head.rotation_degrees = Vector3(0, 28 if sx < 0 else -28, 0)
+		root3d.add_child(head)
+		var skull := MeshInstance3D.new()
+		var skm := SphereMesh.new(); skm.radius = 0.30; skm.height = 0.60; skm.radial_segments = 24; skm.rings = 16
+		skull.mesh = skm; skull.scale = Vector3(1.0, 0.85, 1.25); skull.material_override = dragon_mat
+		head.add_child(skull)
+		var snout := MeshInstance3D.new()
+		var snm := BoxMesh.new(); snm.size = Vector3(0.34, 0.24, 0.55)
+		snout.mesh = snm; snout.position = Vector3(0, -0.06, 0.42); snout.material_override = dragon_mat
+		head.add_child(snout)
+		var jaw := MeshInstance3D.new()
+		var jm := BoxMesh.new(); jm.size = Vector3(0.28, 0.10, 0.48)
+		jaw.mesh = jm; jaw.position = Vector3(0, -0.24, 0.38); jaw.rotation_degrees = Vector3(14, 0, 0); jaw.material_override = belly_mat
+		head.add_child(jaw)
+		for ex in [-0.16, 0.16]:
+			var eye := MeshInstance3D.new()
+			var em := SphereMesh.new(); em.radius = 0.075; em.height = 0.15
+			eye.mesh = em; eye.position = Vector3(ex, 0.12, 0.24)
+			var emat := StandardMaterial3D.new()
+			emat.albedo_color = Color(1.0, 0.2, 0.1); emat.emission_enabled = true; emat.emission = Color(1.0, 0.15, 0.05); emat.emission_energy_multiplier = 2.2
+			eye.material_override = emat
+			head.add_child(eye)
+			var horn := MeshInstance3D.new()
+			var hm2 := CylinderMesh.new(); hm2.top_radius = 0.01; hm2.bottom_radius = 0.07; hm2.height = 0.62; hm2.radial_segments = 10
+			horn.mesh = hm2; horn.position = Vector3(ex * 1.3, 0.42, -0.18); horn.rotation_degrees = Vector3(-38, 0, -ex * 60.0)
+			horn.material_override = belly_mat
+			head.add_child(horn)
+			var whisker := MeshInstance3D.new()
+			var wm := CylinderMesh.new(); wm.top_radius = 0.008; wm.bottom_radius = 0.03; wm.height = 0.85; wm.radial_segments = 6
+			whisker.mesh = wm; whisker.position = Vector3(ex * 2.4, -0.10, 0.55); whisker.rotation_degrees = Vector3(72, 0, ex * 260.0)
+			whisker.material_override = belly_mat
+			head.add_child(whisker)
+		for ti in 6:
+			var tooth := MeshInstance3D.new()
+			var tm2 := CylinderMesh.new(); tm2.top_radius = 0.005; tm2.bottom_radius = 0.035; tm2.height = 0.16; tm2.radial_segments = 6
+			tooth.mesh = tm2
+			tooth.position = Vector3(-0.13 + ti * 0.052, -0.20, 0.62)
+			tooth.rotation_degrees = Vector3(180, 0, 0)
+			tooth.material_override = belly_mat
+			head.add_child(tooth)
 
 func toggle() -> void:
 	open = not open
