@@ -74,40 +74,42 @@ class CloakClothModifier extends SkeletonModifier3D:
 		var arm_r_fwd := maxf(0.0, arm_r_dir.z)
 		var arm_l_out := maxf(0.0, arm_l_dir.x)
 		var arm_r_out := maxf(0.0, -arm_r_dir.x)
+		var arm_l_up := maxf(0.0, arm_l_dir.y)
+		var arm_r_up := maxf(0.0, arm_r_dir.y)
 
 		# Back cape: lifts cleanly OVER swept-back arms + S-wave ripple + turn swing
 		if bone_ids.has("cloak_back"):
 			var bi: int = bone_ids["cloak_back"]
-			var rx := 0.05 * w + vert_lift * 0.32 + arms_back * 0.34 + sin(t * freq) * amp * 0.65
-			var rz := turn_swing * 0.45 + cos(t * freq * 0.7) * amp * 0.26
+			var rx := clampf(0.04 * w + vert_lift * 0.28 + arms_back * 0.16 + sin(t * freq) * amp * 0.55, -0.25, 0.45)
+			var rz := clampf(turn_swing * 0.42 + cos(t * freq * 0.7) * amp * 0.24, -0.45, 0.45)
 			skel.set_bone_pose_rotation(bi, skel.get_bone_pose_rotation(bi) * Quaternion.from_euler(Vector3(rx, 0.0, rz)))
 		if bone_ids.has("cloak_back_low"):
 			var bi: int = bone_ids["cloak_back_low"]
-			var rx := -0.04 * w + vert_lift * 0.22 + arms_back * 0.12 + sin(t * freq - 1.75) * amp * 1.15
-			var rz := turn_swing * 0.72 + cos(t * freq * 0.7 - 1.2) * amp * 0.40
+			var rx := clampf(-0.03 * w + vert_lift * 0.20 + arms_back * 0.08 + sin(t * freq - 1.75) * amp * 0.95, -0.35, 0.45)
+			var rz := clampf(turn_swing * 0.65 + cos(t * freq * 0.7 - 1.2) * amp * 0.36, -0.50, 0.50)
 			skel.set_bone_pose_rotation(bi, skel.get_bone_pose_rotation(bi) * Quaternion.from_euler(Vector3(rx, 0.0, rz)))
 
-		# Side/Front cloth flex: sweeps cleanly back & aside when arms reach forward or out!
+		# Side/Front cloth flex: sweeps cleanly back & aside when arms reach forward, out, or up!
 		if bone_ids.has("cloak_l"):
 			var bi: int = bone_ids["cloak_l"]
-			var rx := arms_back * 0.28 + arm_l_fwd * 0.36 + 0.04 * w + vert_lift * 0.18 + sin(t * freq + 0.5) * amp * 0.35
-			var rz := (arm_l_fwd * 0.34 + arm_l_out * 0.42 + 0.03 * w) + turn_swing * 0.25
+			var rx := clampf(arms_back * 0.14 + arm_l_fwd * 0.16 + arm_l_up * 0.24 + 0.03 * w + vert_lift * 0.15 + sin(t * freq + 0.5) * amp * 0.30, -0.18, 0.36)
+			var rz := clampf((arm_l_fwd * 0.16 + arm_l_out * 0.24 + arm_l_up * 0.26 + 0.03 * w) + turn_swing * 0.22, -0.20, 0.42)
 			skel.set_bone_pose_rotation(bi, skel.get_bone_pose_rotation(bi) * Quaternion.from_euler(Vector3(rx, 0.0, rz)))
 		if bone_ids.has("cloak_l_low"):
 			var bi: int = bone_ids["cloak_l_low"]
-			var rx := arms_back * 0.16 + arm_l_fwd * 0.16 + sin(t * freq - 1.4) * amp * 0.65 - 0.03 * w
-			var rz := arm_l_fwd * 0.18 + arm_l_out * 0.22 + turn_swing * 0.35
+			var rx := clampf(arms_back * 0.08 + arm_l_fwd * 0.10 + arm_l_up * 0.12 + sin(t * freq - 1.4) * amp * 0.55 - 0.02 * w, -0.25, 0.32)
+			var rz := clampf(arm_l_fwd * 0.10 + arm_l_out * 0.14 + arm_l_up * 0.14 + turn_swing * 0.30, -0.22, 0.36)
 			skel.set_bone_pose_rotation(bi, skel.get_bone_pose_rotation(bi) * Quaternion.from_euler(Vector3(rx, 0.0, rz)))
 
 		if bone_ids.has("cloak_r"):
 			var bi: int = bone_ids["cloak_r"]
-			var rx := arms_back * 0.28 + arm_r_fwd * 0.36 + 0.04 * w + vert_lift * 0.18 + sin(t * freq + 1.8) * amp * 0.35
-			var rz := -(arm_r_fwd * 0.34 + arm_r_out * 0.42 + 0.03 * w) + turn_swing * 0.25
+			var rx := clampf(arms_back * 0.14 + arm_r_fwd * 0.16 + arm_r_up * 0.24 + 0.03 * w + vert_lift * 0.15 + sin(t * freq + 1.8) * amp * 0.30, -0.18, 0.36)
+			var rz := clampf(-(arm_r_fwd * 0.16 + arm_r_out * 0.24 + arm_r_up * 0.26 + 0.03 * w) + turn_swing * 0.22, -0.42, 0.20)
 			skel.set_bone_pose_rotation(bi, skel.get_bone_pose_rotation(bi) * Quaternion.from_euler(Vector3(rx, 0.0, rz)))
 		if bone_ids.has("cloak_r_low"):
 			var bi: int = bone_ids["cloak_r_low"]
-			var rx := arms_back * 0.16 + arm_r_fwd * 0.16 + sin(t * freq - 1.4 + 1.1) * amp * 0.65 - 0.03 * w
-			var rz := -(arm_r_fwd * 0.18 + arm_r_out * 0.22) + turn_swing * 0.35
+			var rx := clampf(arms_back * 0.08 + arm_r_fwd * 0.10 + arm_r_up * 0.12 + sin(t * freq - 1.4 + 1.1) * amp * 0.55 - 0.02 * w, -0.25, 0.32)
+			var rz := clampf(-(arm_r_fwd * 0.10 + arm_r_out * 0.14 + arm_r_up * 0.14) + turn_swing * 0.30, -0.36, 0.22)
 			skel.set_bone_pose_rotation(bi, skel.get_bone_pose_rotation(bi) * Quaternion.from_euler(Vector3(rx, 0.0, rz)))
 
 		# Headband tails: whip rapidly in the wind
@@ -144,8 +146,8 @@ func _init() -> void:
 	toon_shader = load("res://toon_chibi.gdshader")
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = load("res://chibi_outline.gdshader")
-	outline_mat.set_shader_parameter("outline_width", 0.014)
-	outline_mat.set_shader_parameter("outline_color", Color(0.14, 0.11, 0.16))
+	outline_mat.set_shader_parameter("outline_width", 0.0105)
+	outline_mat.set_shader_parameter("outline_color", Color(0.11, 0.09, 0.13))
 
 func _ready() -> void:
 	model_pivot = Node3D.new()
@@ -229,18 +231,26 @@ func _upgrade_cel_materials(node: Node) -> void:
 
 				if "face" in mat_name or "eye" in mat_name or "skin" in mat_name:
 					smat.set_shader_parameter("is_unlit_face", true)
-					smat.set_shader_parameter("shadow_tint", Color(0.84, 0.66, 0.64))
-					smat.set_shader_parameter("rim_strength", 0.14)
+					smat.set_shader_parameter("shadow_tint", Color(0.82, 0.64, 0.60))
+					smat.set_shader_parameter("rim_strength", 0.12)
 				elif "hair" in mat_name:
-					smat.set_shader_parameter("hair_spec", 0.85)
-					smat.set_shader_parameter("shadow_tint", Color(0.68, 0.56, 0.42) if col.r > 0.7 and col.b < 0.5 else Color(0.58, 0.62, 0.78))
-					smat.set_shader_parameter("rim_strength", 0.30)
+					smat.set_shader_parameter("hair_spec", 0.90)
+					smat.set_shader_parameter("shadow_tint", Color(0.68, 0.54, 0.36))
+					smat.set_shader_parameter("rim_strength", 0.32)
+				elif "lining" in mat_name:
+					smat.set_shader_parameter("shadow_tint", Color(0.28, 0.30, 0.36))
+					smat.set_shader_parameter("rim_strength", 0.14)
+					smat.set_shader_parameter("cloth_wind", 0.18)
+					smat.set_shader_parameter("arm_push_r", 0.058)
+					cloak_mats.append(smat)
+					mi.set_surface_override_material(s, smat)
+					continue
 				elif "cloak" in mat_name or "cape" in mat_name or "scarf" in mat_name:
 					if col.r > 0.72 and col.g > 0.72:
-						smat.set_shader_parameter("shadow_tint", Color(0.68, 0.71, 0.77))
+						smat.set_shader_parameter("shadow_tint", Color(0.66, 0.70, 0.78))
 					else:
 						smat.set_shader_parameter("shadow_tint", Color(0.42, 0.14, 0.24))
-					smat.set_shader_parameter("rim_strength", 0.24)
+					smat.set_shader_parameter("rim_strength", 0.26)
 					smat.set_shader_parameter("cloth_wind", 0.18)
 					smat.set_shader_parameter("arm_push_r", 0.078)
 					cloak_mats.append(smat)
@@ -251,20 +261,13 @@ func _upgrade_cel_materials(node: Node) -> void:
 					smat.next_pass = cloak_out
 					mi.set_surface_override_material(s, smat)
 					continue
-				elif "lining" in mat_name:
-					smat.set_shader_parameter("shadow_tint", Color(0.32, 0.34, 0.38))
-					smat.set_shader_parameter("rim_strength", 0.18)
-					smat.set_shader_parameter("cloth_wind", 0.18)
-					smat.set_shader_parameter("arm_push_r", 0.058)
-					cloak_mats.append(smat)
-					mi.set_surface_override_material(s, smat)
-					continue
 				elif "gold" in mat_name or "sword" in mat_name or "metal" in mat_name or "plate" in mat_name:
-					smat.set_shader_parameter("shadow_tint", Color(0.52, 0.56, 0.68))
-					smat.set_shader_parameter("rim_strength", 0.50)
+					smat.set_shader_parameter("shadow_tint", Color(0.48, 0.54, 0.66))
+					smat.set_shader_parameter("rim_strength", 0.55)
+					smat.set_shader_parameter("metal_spec", 0.85)
 				else:
-					smat.set_shader_parameter("shadow_tint", Color(0.52, 0.54, 0.62))
-					smat.set_shader_parameter("rim_strength", 0.22)
+					smat.set_shader_parameter("shadow_tint", Color(0.48, 0.51, 0.60))
+					smat.set_shader_parameter("rim_strength", 0.24)
 
 				smat.next_pass = outline_mat
 				mi.set_surface_override_material(s, smat)
@@ -418,7 +421,7 @@ func _build_rasengan_attach(skel: Skeleton3D) -> void:
 	skel.add_child(att)
 
 	rasengan_root = Node3D.new()
-	rasengan_root.position = Vector3(0.0, -0.02, 0.08)
+	rasengan_root.position = Vector3(0.0, -0.055, 0.075)
 	rasengan_root.visible = false
 	att.add_child(rasengan_root)
 
@@ -539,7 +542,14 @@ func set_photo_pose(pose_id: String) -> void:
 		rasengan_root.visible = is_ras
 		rasengan_root.scale = Vector3.ONE if is_ras else Vector3.ZERO
 	trigger_action(anim_map[pose_id])
-	anim_tree.advance(0.15)
+	var prev_pm := anim_tree.process_mode
+	anim_tree.process_mode = Node.PROCESS_MODE_INHERIT
+	var adv_t := 0.42 if pose_id == "wave" else 0.16
+	anim_tree.advance(0.02)
+	anim_tree.advance(adv_t)
+	anim_tree.process_mode = prev_pm
+	if cloth_mod:
+		cloth_mod._process_modification()
 
 func trigger_smoke_burst() -> void:
 	if smoke_fx:

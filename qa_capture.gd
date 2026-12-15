@@ -2129,6 +2129,64 @@ func capture() -> void:
 		m.set_photo_grid(true)
 		for _w2 in 4:
 			await get_tree().process_frame
+	elif pose_env == "hero_detail_front" or pose_env == "hero_detail_back" or pose_env == "anim_check":
+		m.set_hud_visible(false)
+		m.cam_mode = 0
+		m.cam_fov_deg = 32.0
+		m.cam.fov = 32.0
+		m.cam.near = 0.2
+		var dist_hd := 3.65 if pose_env != "anim_check" else 3.95
+		m.cam_yaw = 0.28
+		m.cam_pitch = 0.08
+		var hyaw := wrapf(m.cam_yaw + PI - 0.18, -PI, PI) if pose_env == "hero_detail_front" else (wrapf(m.cam_yaw - 0.22, -PI, PI) if pose_env == "hero_detail_back" else wrapf(m.cam_yaw + PI - 0.62, -PI, PI))
+		if m.hero:
+			var an := OS.get_environment("HERO_ANIM")
+			var is_ras := an in ["Rasengan_Charge", "Rasengan_Dash"]
+			m.hero.set_rasengan_visible(is_ras)
+			if m.hero.rasengan_root:
+				m.hero.rasengan_scale = 1.0 if is_ras else 0.0
+				m.hero.rasengan_root.visible = is_ras
+				m.hero.rasengan_root.scale = Vector3.ONE if is_ras else Vector3.ZERO
+			m.hero.rotation.y = hyaw
+			m.hero.current_yaw = hyaw
+			m.hero.prev_yaw = hyaw
+			m.facing_dir = Vector2(-sin(hyaw), -cos(hyaw))
+			if pose_env == "anim_check" and an != "":
+				for _w_init in 3:
+					await get_tree().process_frame
+				if an == "Run":
+					m.hero.update_hero(0.016, m.facing_dir, 1.0, true)
+					if m.hero.anim_tree:
+						m.hero.anim_tree.set("parameters/locomotion/blend_position", 1.0)
+						m.hero.anim_tree.advance(0.18)
+				elif an == "Block":
+					m.hero.update_hero(0.016, m.facing_dir, 0.0, true, 0.0, false, false, true)
+					if m.hero.anim_tree:
+						m.hero.anim_tree.advance(0.25)
+				else:
+					m.hero.update_hero(0.016, m.facing_dir, 0.0, true)
+					var adv := float(OS.get_environment("HERO_ADV")) if OS.get_environment("HERO_ADV") != "" else 0.22
+					if m.hero.anim_tree and m.hero.anim_player and m.hero.avail_anims.has(an):
+						m.hero.anim_tree.active = false
+						m.hero.anim_player.play(m.hero.avail_anims[an])
+						m.hero.anim_player.seek(adv, true)
+						m.hero.anim_player.pause()
+				m.set_photo_frozen(true, false)
+				if m.hero.cloth_mod:
+					m.hero.cloth_mod._process_modification()
+			else:
+				m.hero.update_hero(0.016, m.facing_dir, 0.0, true)
+		var h_hd := cos(m.cam_pitch) * dist_hd
+		var v_hd := sin(m.cam_pitch) * dist_hd
+		m.cam.position = m.char_pos + Vector3(sin(m.cam_yaw) * h_hd, 0.86 + v_hd, cos(m.cam_yaw) * h_hd)
+		m.cam_look_pos = m.char_pos + Vector3(0.0, 0.86, 0.0)
+		m.cam.look_at(m.cam_look_pos, Vector3.UP)
+		if pose_env != "anim_check":
+			for _w2 in 6:
+				await get_tree().process_frame
+			m.set_photo_frozen(true, false)
+		for _w3 in 3:
+			await get_tree().process_frame
 	else:
 		for i in 25:
 			await get_tree().process_frame
