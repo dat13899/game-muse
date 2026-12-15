@@ -165,7 +165,10 @@ func _draw_tree() -> void:
 			var seal := r.position + Vector2(24, 26)
 			canvas.draw_circle(seal, 17, Color(0.75, 0.18, 0.14) if owned else (Color(0.25, 0.20, 0.16) if avail else Color(0.62, 0.55, 0.42)))
 			canvas.draw_string(ThemeDB.fallback_font, seal + Vector2(-7, 7), "忍", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.97, 0.92, 0.80))
-			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(48, 32), node["name"], HORIZONTAL_ALIGNMENT_LEFT, 118, 14, Color(0.18, 0.10, 0.04))
+			var nfs := 15
+			while nfs > 10 and ThemeDB.fallback_font.get_string_size(node["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > 116:
+				nfs -= 1
+			canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(48, 32), node["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, Color(0.18, 0.10, 0.04))
 			var parts: PackedStringArray = node["desc"].split(", ")
 			for pi in parts.size():
 				canvas.draw_string(ThemeDB.fallback_font, r.position + Vector2(10, 58 + pi * 17), parts[pi], HORIZONTAL_ALIGNMENT_LEFT, 152, 13, Color(0.32, 0.20, 0.08))
