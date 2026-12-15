@@ -21,11 +21,11 @@ void fragment() {
 		// Clean F4Map medium-light cool grey road (linear ~0.27 -> sRGB ~0.55)
 		col = vec3(0.16, 0.17, 0.20);
 		float edge_white = 1.0 - smoothstep(0.02, 0.08, min(UV.x, 1.0 - UV.x));
-		col = mix(col, vec3(0.76, 0.76, 0.74), edge_white * 0.72);
+		col = mix(col, vec3(0.62, 0.62, 0.60), edge_white * 0.45);
 		if (v_col.r > 0.30) {
-			float center_line = 1.0 - smoothstep(0.015, 0.032, abs(UV.x - 0.5));
+			float center_line = 1.0 - smoothstep(0.010, 0.022, abs(UV.x - 0.5));
 			float dash = step(0.45, fract(UV.y * 0.12));
-			col = mix(col, vec3(0.84, 0.84, 0.82), center_line * dash * 0.90);
+			col = mix(col, vec3(0.78, 0.78, 0.76), center_line * dash * 0.75);
 		}
 	}
 	ALBEDO = col;

@@ -364,18 +364,18 @@ func _build_roads(parent: Node3D, roads: Array) -> void:
 			landmarks.append({"name": r["name"], "pos": Vector2(mp[0], mp[1])})
 
 		if is_foot == 1:
-			var fy := 0.145 + float(foot_i) * 0.00004
+			var fy := 0.100 + float(foot_i) * 0.00002
 			foot_i += 1
 			_add_ribbon_strip(st_foot, pts, w * 0.5, fy, Color(0.84, 0.81, 0.75, 0.2))
 		elif is_major == 1:
-			var cy := 0.120 + float(major_i) * 0.00004
-			var ry := 0.215 + float(major_i) * 0.00004
+			var cy := 0.060 + float(major_i) * 0.00002
+			var ry := 0.220 + float(major_i) * 0.00002
 			major_i += 1
 			_add_ribbon_strip(st_curb, pts, w * 0.5 + 0.9, cy, Color(0.76, 0.75, 0.72, 1.0))
 			_add_ribbon_strip(st_road, pts, w * 0.5, ry, Color(0.55, 0.57, 0.60, 1.0))
 		else:
-			var cy := 0.118 + float(minor_i) * 0.00003
-			var ry := 0.180 + float(minor_i) * 0.00003
+			var cy := 0.058 + float(minor_i) * 0.00002
+			var ry := 0.160 + float(minor_i) * 0.00002
 			minor_i += 1
 			_add_ribbon_strip(st_curb, pts, w * 0.5 + 0.7, cy, Color(0.76, 0.75, 0.72, 1.0))
 			_add_ribbon_strip(st_road, pts, w * 0.5, ry, Color(0.15, 0.57, 0.60, 1.0))
