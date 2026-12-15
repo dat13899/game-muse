@@ -47,6 +47,7 @@ var _glide_fx_t := 0.0
 var bijuu_gauge := 0.0
 var bijuu_t := 0.0
 var _bijuu_fx_t := 0.0
+var _hud_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2(0.0, -1.0)
 var updraft_glide_t := 0.0
@@ -1035,7 +1036,7 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.88
 	sun.shadow_blur = 0.35
-	sun.directional_shadow_max_distance = 200.0
+	sun.directional_shadow_max_distance = 160.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
@@ -1570,7 +1571,7 @@ func _process(delta: float) -> void:
 		missions.update_missions(dt, char_pos, facing_dir, enemies.get_minimap_markers() if enemies else [])
 	_update_photo_camera_adjust(dt)
 	_update_camera(dt)
-	_update_hud()
+_update_hud()
 	if photo_grid:
 		_sync_photo_lens()
 

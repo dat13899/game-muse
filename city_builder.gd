@@ -551,6 +551,7 @@ func _build_buildings(parent: Node3D, buildings: Array) -> void:
 	var mat := ShaderMaterial.new(); mat.shader = load("res://city_building.gdshader")
 	for ck in st_chunks:
 		var mi := MeshInstance3D.new(); mi.mesh = st_chunks[ck].commit(); mi.material_override = mat
+		mi.visibility_range_end = 650.0
 		parent.add_child(mi)
 
 	var mat_tank := StandardMaterial3D.new()
@@ -641,7 +642,7 @@ func _build_trees(parent: Node3D, trees: Array) -> void:
 		mmi_t.visibility_range_end = 260.0
 		parent.add_child(mmi_t)
 		var mmi_c := MultiMeshInstance3D.new(); mmi_c.multimesh = mm_c
-		mmi_c.visibility_range_end = 620.0
+		mmi_c.visibility_range_end = 400.0
 		parent.add_child(mmi_c)
 
 func _build_street_props(parent: Node3D, roads: Array) -> void:
