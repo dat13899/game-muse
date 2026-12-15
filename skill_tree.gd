@@ -179,29 +179,65 @@ func _build_3d() -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = mat
 	root3d.add_child(mi)
-	# rollers + gold caps
+	# ornate rollers: lacquer body, gold bands, spiral rings, layered caps, tassels
+	var red_mat := StandardMaterial3D.new()
+	red_mat.albedo_color = Color(0.52, 0.10, 0.09); red_mat.roughness = 0.32; red_mat.metallic = 0.15
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.albedo_color = Color(0.30, 0.05, 0.05); dark_mat.roughness = 0.4
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(0.95, 0.70, 0.26); gold_mat.metallic = 0.85; gold_mat.roughness = 0.22
 	for sx in [-5.85, 5.85]:
 		var cyl := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
-		cm.top_radius = 0.30; cm.bottom_radius = 0.30; cm.height = 7.3
+		cm.top_radius = 0.32; cm.bottom_radius = 0.32; cm.height = 7.3; cm.radial_segments = 48
 		cyl.mesh = cm
 		cyl.position = Vector3(sx, 0, -1.12)
-		var rm := StandardMaterial3D.new()
-		rm.albedo_color = Color(0.55, 0.12, 0.10)
-		rm.roughness = 0.45
-		cyl.material_override = rm
+		cyl.material_override = red_mat
 		root3d.add_child(cyl)
-		for sy in [-3.85, 3.85]:
-			var cap := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.42; sm.height = 0.84
-			cap.mesh = sm
-			cap.position = Vector3(sx, sy, -1.12)
-			var gm := StandardMaterial3D.new()
-			gm.albedo_color = Color(0.92, 0.68, 0.25)
-			gm.metallic = 0.6; gm.roughness = 0.3
-			cap.material_override = gm
-			root3d.add_child(cap)
+		# spiral groove rings
+		for i in 28:
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.315; tm.outer_radius = 0.345; tm.rings = 32; tm.ring_segments = 8
+			ring.mesh = tm
+			ring.position = Vector3(sx, -3.45 + i * 0.255, -1.12)
+			ring.rotation_degrees = Vector3(90, 0, 0)
+			ring.material_override = dark_mat
+			root3d.add_child(ring)
+		# gold bands
+		for by in [-3.55, -1.8, 0.0, 1.8, 3.55]:
+			var band := MeshInstance3D.new()
+			var bm := CylinderMesh.new()
+			bm.top_radius = 0.37; bm.bottom_radius = 0.37; bm.height = 0.16; bm.radial_segments = 48
+			band.mesh = bm
+			band.position = Vector3(sx, by, -1.12)
+			band.material_override = gold_mat
+			root3d.add_child(band)
+		# layered caps + finial + tassel
+		for sy in [-1.0, 1.0]:
+			var collar := MeshInstance3D.new()
+			var com := CylinderMesh.new()
+			com.top_radius = 0.46; com.bottom_radius = 0.38; com.height = 0.34; com.radial_segments = 48
+			collar.mesh = com
+			collar.position = Vector3(sx, sy * 3.82, -1.12)
+			collar.material_override = gold_mat
+			root3d.add_child(collar)
+			var orb := MeshInstance3D.new()
+			var om := SphereMesh.new()
+			om.radius = 0.44; om.height = 0.88; om.radial_segments = 40; om.rings = 24
+			orb.mesh = om
+			orb.position = Vector3(sx, sy * 4.28, -1.12)
+			orb.material_override = gold_mat
+			root3d.add_child(orb)
+			var tip := MeshInstance3D.new()
+			var tim := CylinderMesh.new()
+			tim.top_radius = 0.02; tim.bottom_radius = 0.20; tim.height = 0.55; tim.radial_segments = 32
+			tip.mesh = tim
+			tip.position = Vector3(sx, sy * 4.92, -1.12)
+			if sy < 0.0:
+				tip.rotation_degrees = Vector3(180, 0, 0)
+			tip.material_override = red_mat
+			root3d.add_child(tip)
 
 func toggle() -> void:
 	open = not open
