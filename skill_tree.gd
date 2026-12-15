@@ -6,8 +6,8 @@ var points := 3
 var spent: Dictionary = {}
 var nodes: Array = []
 var open := false
-var pan := Vector2.ZERO
-var zoom := 0.55
+var pan := Vector2(0, 34)
+var zoom := 0.58
 var dragging := false
 var drag_last := Vector2.ZERO
 var canvas: Control
@@ -31,14 +31,14 @@ func _init(main_ref: Node) -> void:
 	for b in 12:
 		for i in 30:
 			var tier := i / 6
-			var ang := TAU * float(b) / 12.0
-			var rad := 150.0 + float(tier) * 165.0
-			var spread := (float(i % 6) - 2.5) * 0.045
+			var ang := 0.0
+			var rad := 0.0
+			var spread := 0.0
 			nodes.append({
 				"id": b * 30 + i, "branch": b, "tier": tier,
 				"name": Data.NODES[b * 30 + i]["name"],
 				"desc": Data.NODES[b * 30 + i]["desc"],
-				"pos": Vector2(cos(ang + spread), sin(ang + spread)) * rad,
+				"pos": Vector2((float(b) - 5.5) * 150.0, (float(i) - 14.5) * 34.0),
 			})
 	_load()
 
@@ -52,8 +52,8 @@ func _ready() -> void:
 	canvas.draw.connect(_draw_tree)
 	canvas.gui_input.connect(_on_input)
 	info = Label.new()
-	info.position = Vector2(24, 18)
-	info.add_theme_font_size_override("font_size", 22)
+	info.position = Vector2(24, 6)
+	info.add_theme_font_size_override("font_size", 19)
 	canvas.add_child(info)
 	tip = Label.new()
 	tip.add_theme_font_size_override("font_size", 20)
@@ -134,6 +134,10 @@ func _screen(p: Vector2) -> Vector2:
 func _draw_tree() -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.05, 0.06, 0.12, 0.96))
 	info.text = "CÂY KỸ NĂNG VŨ TRỤ — Điểm: %d | Đã mở: %d/360 | Kéo chuột di chuyển, lăn chuột phóng, K đóng" % [points, spent.size()]
+	for tier in 5:
+		var y := _screen(Vector2(0, (float(tier * 6) - 15.0) * 34.0)).y
+		canvas.draw_line(Vector2(60, y), Vector2(canvas.size.x - 60, y), Color(1, 1, 1, 0.14), 1.5)
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(66, y + 20), "Tầng %d" % (tier + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.75, 0.8, 0.9))
 	for b in 12:
 		for i in 29:
 			canvas.draw_line(_screen(nodes[b * 30 + i]["pos"]), _screen(nodes[b * 30 + i + 1]["pos"]), Color(BRANCHES[b][1], 0.35), 2.0)
@@ -147,9 +151,9 @@ func _draw_tree() -> void:
 		canvas.draw_circle(p, r + 2.5, Color(1, 1, 1, 0.9) if owned else Color(0.35, 0.38, 0.48))
 		canvas.draw_circle(p, r, col if owned or can_buy(node) else col.darkened(0.65))
 	for b in 12:
-		var ang := TAU * float(b) / 12.0
-		var p := _screen(Vector2(cos(ang), sin(ang)) * 1020.0)
-		canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-42, 0), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, BRANCHES[b][1])
+		var p := _screen(Vector2((float(b) - 5.5) * 150.0, -545.0))
+		canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-44, 0), BRANCHES[b][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, BRANCHES[b][1])
+		canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-44, 22), "%d/30" % branch_spent(b), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.85, 0.95))
 
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
