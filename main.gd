@@ -20,6 +20,9 @@ const PhotoMode = preload("res://photo_mode.gd")
 
 var city: CityBuilder
 var hero: HeroController
+var hero_trail: Node3D
+var hero_body: CharacterBody3D
+var cam_arm: SpringArm3D
 var missions: MissionSystem
 var rpg_hud: RpgHud
 var sfx: SfxManager
@@ -248,11 +251,40 @@ var photo_sun_pitch_deg: float = -45.0
 var photo_mood_idx: int = 0
 var is_capture_mode := false
 
+func _build_navmesh() -> void:
+	# NavigationRegion3D navmesh from walkable grid near center (Godot 4.8)
+	var region := NavigationRegion3D.new()
+	var mesh := NavigationMesh.new()
+	var verts := PackedVector3Array()
+	var polys: Array[PackedInt32Array] = []
+	var cell := 4.0
+	var radius := 120.0
+	var idx := {}
+	var n := int(radius * 2.0 / cell)
+	for i in n:
+		for j in n:
+			var x := -radius + i * cell
+			var z := -radius + j * cell
+			if city.is_blocked(x + cell * 0.5, z + cell * 0.5, 0.6, 0.25):
+				continue
+			var base := verts.size()
+			verts.append(Vector3(x, 0.3, z))
+			verts.append(Vector3(x + cell, 0.3, z))
+			verts.append(Vector3(x + cell, 0.3, z + cell))
+			verts.append(Vector3(x, 0.3, z + cell))
+			polys.append(PackedInt32Array([base, base + 1, base + 2, base + 3]))
+	mesh.vertices = verts
+	for p in polys:
+		mesh.add_polygon(p)
+	region.navigation_mesh = mesh
+	add_child(region)
+
 func _ready() -> void:
 	is_capture_mode = OS.get_environment("HERO_OUT") != ""
 	_build_environment()
 	city = CityBuilder.new()
 	city.build_all(self)
+	_build_navmesh()
 	_ensure_clear_spawn()
 	_build_character()
 	if is_capture_mode and OS.get_environment("HERO_CLOSEUP") == "":
@@ -1170,6 +1202,10 @@ func _build_environment() -> void:
 	fill.light_energy = 0.18
 	add_child(fill)
 
+	cam_arm = SpringArm3D.new()
+	cam_arm.spring_length = 24.0
+	cam_arm.margin = 0.45
+	add_child(cam_arm)
 	cam = Camera3D.new()
 	cam.fov = CAM_DEFAULT_FOV
 	cam.near = 1.8
@@ -1247,6 +1283,9 @@ func _do_dash() -> void:
 	else:
 		updraft_wind_dash_active = false
 	if vfx: vfx.spawn_burst(char_pos + Vector3(0.0, 0.55, 0.0), Color(0.35, 0.95, 1.0, 0.85) if updraft_wind_dash_active else Color(0.92, 0.97, 1.0, 0.8), 20, 3.2, 0.38, 0.07, 0.5, Vector3(-dash_dir.x, 0.25, -dash_dir.y), 42.0)
+	if hero_trail:
+		hero_trail.emitting = false
+		hero_trail.emitting = true
 	if hero: hero.trigger_dash()
 	if sfx: sfx.play("dash", 0.06, -7.0)
 	for cl in clones: cl["node"].trigger_dash()
@@ -1302,6 +1341,7 @@ func _do_rasengan() -> void:
 	if rasengan_state != 0: return
 	if skill_cds["rasengan"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
 	if ck < 30.0: _skill_fail("Thiếu CK (30)", "Need 30 CK"); return
+	if hero: hero.squash_y = 0.80
 	_soft_lock(12.0)
 	ck -= 30.0
 	skill_cds["rasengan"] = maxf(1.2, 3.5 - float(lv - 1) * 0.25) * cd_mult()
@@ -1355,6 +1395,7 @@ func _do_chidori() -> void:
 	if rasengan_state != 0: return
 	if skill_cds["chidori"] > 0.0: _skill_fail("Đang hồi chiêu", "On cooldown"); return
 	if ck < 45.0: _skill_fail("Thiếu CK (45)", "Need 45 CK"); return
+	if hero: hero.squash_y = 0.80
 	_soft_lock(14.0)
 	ck -= 45.0
 	skill_cds["chidori"] = 4.5 * cd_mult()
@@ -1465,7 +1506,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					pause_menu.show_screen("pause", format_records_summary("pause"))
 					if save_tamper_detected:
 						_show_tamper_notice()
-		elif event.keycode == KEY_K and cam_mode == 0:
+		elif event.keycode == KEY_K and cam_mode == 0 and hud_visible:
 			skill_tree.toggle()
 		elif event.keycode == KEY_V and not get_tree().paused:
 			if not hud_visible:
@@ -1780,10 +1821,14 @@ func _is_key_held(kc: Key) -> bool:
 
 func _read_move_input(dt: float) -> Vector2:
 	var ix := 0.0; var iz := 0.0
+	if InputMap.has_action("move_left"):
+		var av := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		ix += av.x; iz += av.y
 	if _is_key_held(KEY_A) or (hud_visible and _is_key_held(KEY_LEFT)): ix -= 1.0
 	if _is_key_held(KEY_D) or (hud_visible and _is_key_held(KEY_RIGHT)): ix += 1.0
 	if _is_key_held(KEY_W) or (hud_visible and _is_key_held(KEY_UP)): iz -= 1.0
 	if _is_key_held(KEY_S) or (hud_visible and _is_key_held(KEY_DOWN)): iz += 1.0
+	ix = clampf(ix, -1.0, 1.0); iz = clampf(iz, -1.0, 1.0)
 	# Gentle auto-follow camera when turning laterally without dragging mouse
 	if cam_mode == 0 and not rmb_held and not mouse_look and absf(ix) > 0.1:
 		cam_yaw = wrapf(cam_yaw - ix * 0.72 * dt, -PI, PI)
@@ -1922,6 +1967,8 @@ func _update_player(dt: float) -> void:
 		dash_cd = maxf(0.0, dash_cd - dt)
 	if dash_timer > 0.0:
 		dash_timer = maxf(0.0, dash_timer - dt)
+		if hero_trail and dash_timer <= 0.0 and hero_trail.emitting:
+			hero_trail.emitting = false
 		world_dir = dash_dir
 		speed = 19.5 * (1.25 if updraft_wind_dash_active else 1.0)
 		if dash_timer <= 0.0:
@@ -2054,6 +2101,9 @@ func _update_player(dt: float) -> void:
 
 	if hero:
 		hero.position = char_pos
+		if hero_body:
+			hero_body.velocity = Vector3.ZERO
+			hero_body.position = char_pos
 		hero.update_hero(dt, world_dir, speed_norm, is_grounded, char_vy, on_water, is_climbing, is_blocking)
 	var sh_scale := clampf(1.0 - maxf(0.0, char_pos.y - floor_y) * 0.20, 0.45, 1.0)
 	char_shadow.position = Vector3(char_pos.x + 0.12, floor_y + 0.02, char_pos.z + 0.10)
@@ -2095,15 +2145,26 @@ func _update_companion(dt: float) -> void:
 func compute_safe_camera_dist(look_pt: Vector3, desired_pos: Vector3, target_dist: float) -> float:
 	if not city:
 		return target_dist
+	var safe := target_dist
 	var steps := 8
 	var prev_t := 0.22
 	for i in range(1, steps + 1):
 		var t := lerpf(0.22, 1.0, float(i) / float(steps))
 		var p := look_pt.lerp(desired_pos, t)
 		if city.is_blocked(p.x, p.z, 0.45, p.y):
-			return maxf(3.2, target_dist * maxf(0.22, prev_t - 0.04))
+			safe = maxf(3.2, target_dist * maxf(0.22, prev_t - 0.04))
+			break
 		prev_t = t
-	return target_dist
+	# Godot physics ray against building StaticBody3D (near center); manual
+	# polygon sampling above stays as fallback where no bodies exist.
+	if is_inside_tree():
+		var from := look_pt.lerp(desired_pos, 0.22)
+		var query := PhysicsRayQueryParameters3D.create(from, desired_pos)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var hit_dist: float = look_pt.distance_to(hit["position"])
+			safe = minf(safe, maxf(3.2, hit_dist - 0.45))
+	return safe
 
 func _update_camera(dt: float) -> void:
 	var target: Vector3 = char_pos if cam_mode == 0 else drone_target
@@ -2179,6 +2240,29 @@ func _build_character() -> void:
 	hero.position = char_pos
 	hero.scale = Vector3(1.18, 1.18, 1.18)
 	add_child(hero)
+	# Godot CharacterBody3D physics proxy synced to char_pos each frame;
+	# manual parkour movement stays authoritative for rooftop climbing.
+	hero_body = CharacterBody3D.new()
+	var hcol := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.38
+	cap.height = 1.7
+	hcol.shape = cap
+	hcol.position = Vector3(0, 0.85, 0)
+	hero_body.add_child(hcol)
+	hero_body.position = char_pos
+	add_child(hero_body)
+	# Godot 4.8 Trail3D: dash / chidori ribbon behind hero
+	if ClassDB.class_exists("Trail3D"):
+		hero_trail = ClassDB.instantiate("Trail3D")
+		hero_trail.limit_mode = 0
+		hero_trail.lifetime = 0.28
+		hero_trail.width = 0.42
+		hero_trail.color = Color(0.45, 0.90, 1.0, 0.75)
+		hero_trail.material_mode = 1
+		hero_trail.emitting = false
+		hero_trail.position = Vector3(0, 0.75, 0)
+		hero.add_child(hero_trail)
 
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.08, 0.12, 0.18, 0.50))
@@ -2273,8 +2357,25 @@ func _spawn_kunai(aim_dir3: Vector3 = Vector3.ZERO) -> void:
 	var yaw := atan2(-facing_dir.x, -facing_dir.y)
 	k.rotation = Vector3(-PI * 0.5, yaw, 0.0)
 	add_child(k)
+	var area := Area3D.new()
+	var acol := CollisionShape3D.new()
+	var asph := SphereShape3D.new()
+	asph.radius = 0.18
+	acol.shape = asph
+	area.add_child(acol)
+	k.add_child(area)
+	if ClassDB.class_exists("Trail3D"):
+		var tr: Node3D = ClassDB.instantiate("Trail3D")
+		tr.limit_mode = 0
+		tr.lifetime = 0.16
+		tr.width = 0.14
+		tr.color = Color(0.75, 0.92, 1.0, 0.85)
+		tr.material_mode = 1
+		k.add_child(tr)
 	var d3 := aim_dir3 if aim_dir3.length_squared() > 0.01 else Vector3(facing_dir.x, -0.02, facing_dir.y).normalized()
-	kunais.append({"node": k, "dir": d3, "life": 1.6})
+	var entry := {"node": k, "dir": d3, "life": 1.6}
+	area.body_entered.connect(func(_body: Node3D) -> void: entry["life"] = 0.0)
+	kunais.append(entry)
 
 func _update_kunais(dt: float) -> void:
 	for i in range(kunais.size() - 1, -1, -1):
@@ -2283,6 +2384,7 @@ func _update_kunais(dt: float) -> void:
 		var d: Vector3 = item["dir"]
 		item["life"] -= dt
 		kn.position += d * 28.0 * dt
+		kn.scale = Vector3(0.7, 1.9, 0.7)
 		kn.rotate_object_local(Vector3.UP, dt * 24.0)
 		if item["life"] <= 0.0 or city.is_blocked(kn.position.x, kn.position.z, 0.15, kn.position.y) or (enemies and enemies.check_projectile_hit(kn.position, 0.95, 24.0, 8.0)):
 			kn.queue_free()

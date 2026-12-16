@@ -547,6 +547,16 @@ func _build_buildings(parent: Node3D, buildings: Array) -> void:
 		_add_to_grid(grid_buildings, min_x, max_x, min_z, max_z, {
 			"ring": ring, "min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z, "min_h": min_h, "h": h
 		})
+		# Godot physics collision (StaticBody3D) for buildings near center
+		if absf(center[0]) < 260.0 and absf(center[1]) < 260.0 and h > 1.0:
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(maxf(0.5, max_x - min_x), h, maxf(0.5, max_z - min_z))
+			shape.shape = box
+			shape.position = Vector3((min_x + max_x) * 0.5, h * 0.5, (min_z + max_z) * 0.5)
+			body.add_child(shape)
+			parent.add_child(body)
 
 		# Vertical walls
 		var rn := ring.size()

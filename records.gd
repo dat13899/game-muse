@@ -277,9 +277,12 @@ func _save_records() -> void:
 		"top_runs": m.top_runs,
 	}
 	rec["sig"] = _compute_record_sig(rec, true, true, true, true)
-	var f = FileAccess.open(m.SAVE_PATH, FileAccess.WRITE)
+	var tmp_path: String = m.SAVE_PATH + ".tmp"
+	var f = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(rec))
+		f.close()
+		DirAccess.rename_absolute(tmp_path, m.SAVE_PATH)
 func _record_run(r_score: int = -1, r_wave: int = -1, r_streak: int = -1, r_rank: String = "") -> void:
 	var s_val = clampi(m.score if r_score < 0 else r_score, 0, MAX_BEST_SCORE)
 	var w_val = clampi((m.enemies.wave_level if m.enemies else 1) if r_wave < 0 else r_wave, 0, MAX_BEST_WAVE)

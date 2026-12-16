@@ -2469,6 +2469,8 @@ func _run_suite(m: Node) -> void:
 	send_key_state.call(KEY_K, true)
 	await process_frame
 	if not Helpers.check(self, m.photo_filter_idx == 0 and env51.adjustment_enabled, "E2E Sprint 51 KEY_K while HUD visible must keep photo_filter_idx 0"): return
+	send_key_state.call(KEY_K, true) # close skill tree opened by K
+	await process_frame
 	send_key_state.call(KEY_H, true)
 	await process_frame
 	send_key_state.call(KEY_T, true)
@@ -3838,6 +3840,7 @@ func _run_suite(m: Node) -> void:
 	var has_92_en: bool = m.vfx.fx_items.any(func(fx): return fx.get("type", "") == "text" and is_instance_valid(fx.get("node")) and (fx["node"] as Label3D).text == "WIND GLIDE!")
 	if not Helpers.check(self, m.updraft_wind_dash_active and m.updraft_wind_dash_used and has_92_en, "E2E Sprint 92 Shift air-dash must trigger 1.25x boost + WIND GLIDE!"): return
 	var p92_before := Vector2(m.char_pos.x, m.char_pos.z)
+	m.dash_timer = 0.24
 	m._process(0.05)
 	if not Helpers.check_near(self, Vector2(m.char_pos.x, m.char_pos.z).distance_to(p92_before), 19.5 * 1.25 * 0.05, 0.06, "E2E Sprint 92 air-dash must move at 1.25x speed"): return
 	if not Helpers.check(self, dash_sb93.bg_color.is_equal_approx(m.rpg_hud.SLOT_BASE_BG), "E2E Sprint 93 dash slot cyan tint must clear after air-dash used"): return

@@ -24,6 +24,7 @@ var photo_pose_id: String = "live"
 var idle_timer := 0.0
 var cur_mode := "loco"
 var avail_anims: Dictionary = {}
+var loco_names: Dictionary = {}
 
 var blend_speed := 0.0
 var squash_y := 1.0
@@ -32,6 +33,13 @@ var was_grounded := true
 var current_yaw := PI - 0.35
 var prev_yaw := PI - 0.35
 var bank_z := 0.0
+
+var load_path := "none"
+var diag_label: Label
+var diag_prev_arm := Vector3.INF
+var diag_arm_delta := 0.0
+var diag_timer := 0.0
+var diag_f9_was := false
 
 var toon_shader: Shader
 var outline_mat: ShaderMaterial
@@ -153,6 +161,7 @@ func _ready() -> void:
 	model_pivot = Node3D.new()
 	add_child(model_pivot)
 	_load_glb_character()
+	_build_diag_overlay()
 	_build_dust_particles()
 	rotation.y = current_yaw
 
@@ -160,16 +169,31 @@ func _load_glb_character() -> void:
 	var path := "res://models/hero.glb"
 
 	var scene_root: Node = null
-	var gpath := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(gpath):
+	# Load the raw GLB from res:// first: in an exported build res:// lives
+	# inside the PCK, so globalize_path() points at a loose file that does not
+	# exist and the game silently fell back to the imported PackedScene --
+	# a different scene than the one tested from source. Reading the bytes
+	# through res:// makes source and export take the exact same path.
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if not bytes.is_empty():
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
-		if doc.append_from_file(gpath, state) == OK:
+		if doc.append_from_buffer(bytes, "res://models/", state) == OK:
 			scene_root = doc.generate_scene(state)
+			load_path = "raw_res"
+	if scene_root == null:
+		var gpath := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(gpath):
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			if doc.append_from_file(gpath, state) == OK:
+				scene_root = doc.generate_scene(state)
+				load_path = "raw_file"
 	if scene_root == null and ResourceLoader.exists(path):
 		var packed := load(path) as PackedScene
 		if packed:
 			scene_root = packed.instantiate()
+			load_path = "imported"
 
 	if scene_root == null:
 		push_error("HeroController failed to load GLB: " + path)
@@ -191,6 +215,48 @@ func _load_glb_character() -> void:
 		cloth_mod.bind_bones(skeleton)
 		cloth_mod.cloak_mats = cloak_mats
 		_build_rasengan_attach(skeleton)
+
+# F9: animation diagnostic overlay. One screenshot on the player's machine
+# shows which stage broke: load path, tree state, or bone pose itself.
+func _build_diag_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	add_child(layer)
+	diag_label = Label.new()
+	diag_label.position = Vector2(16, 16)
+	diag_label.add_theme_font_size_override("font_size", 20)
+	diag_label.add_theme_color_override("font_color", Color(1, 1, 0.4))
+	diag_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0))
+	diag_label.add_theme_constant_override("shadow_offset_x", 2)
+	diag_label.add_theme_constant_override("shadow_offset_y", 2)
+	diag_label.visible = false
+	layer.add_child(diag_label)
+
+func _update_diag(dt: float) -> void:
+	var f9 := Input.is_key_pressed(KEY_F9)
+	if f9 and not diag_f9_was and diag_label:
+		diag_label.visible = not diag_label.visible
+	diag_f9_was = f9
+	if not diag_label or not diag_label.visible:
+		return
+	diag_timer += dt
+	if diag_timer < 0.25:
+		return
+	diag_timer = 0.0
+	var arm := Vector3.INF
+	if skeleton:
+		var bi := skeleton.find_bone("arm_l")
+		if bi >= 0:
+			arm = skeleton.get_bone_pose_rotation(bi).get_euler()
+	if arm != Vector3.INF and diag_prev_arm != Vector3.INF:
+		diag_arm_delta = arm.distance_to(diag_prev_arm)
+	diag_prev_arm = arm
+	var anim_count := anim_player.get_animation_list().size() if anim_player else -1
+	diag_label.text = "ANIM DIAG (F9 tat)\n" \
+		+ "load_path: %s | OS: %s | renderer: %s | FPS: %d\n" % [load_path, OS.get_name(), ProjectSettings.get_setting("rendering/renderer/rendering_method", "?"), Engine.get_frames_per_second()] \
+		+ "anims: %d | tree_active: %s | tree_mode: %d | player_playing: %s | cur: %s\n" % [anim_count, str(anim_tree.active) if anim_tree else "null", anim_tree.process_mode if anim_tree else -1, str(anim_player.is_playing()) if anim_player else "null", anim_player.current_animation if anim_player else "?"] \
+		+ "mode: %s | blend: %.2f | bones: %d | cloth: %s\n" % [cur_mode, blend_speed, skeleton.get_bone_count() if skeleton else -1, str(cloth_mod.active) if cloth_mod else "null"] \
+		+ "arm_l euler: %s | delta/0.25s: %.4f -> %s" % [str(arm), diag_arm_delta, "MOVING" if diag_arm_delta > 0.001 else "STATIC"]
 
 func _find_node_type(root: Node, type_name: String) -> Node:
 	if root.get_class() == type_name:
@@ -305,6 +371,7 @@ func _setup_animation_tree(scene_root: Node) -> void:
 	var a_walk := _match_anim(names, ["walk"], a_idle)
 	var a_run  := _match_anim(names, ["run", "sprint", "jog"], a_walk)
 
+	loco_names = {"idle": a_idle, "walk": a_walk, "run": a_run}
 	var loop_specs := {
 		"loco_idle": a_idle,
 		"loco_walk": a_walk,
@@ -353,7 +420,7 @@ func _setup_animation_tree(scene_root: Node) -> void:
 	for pair in [[0.0, a_idle], [0.52, a_walk], [1.0, a_run]]:
 		var na := AnimationNodeAnimation.new()
 		na.animation = pair[1]
-		bs.add_blend_point(na, float(pair[0]))
+		bs.add_blend_point(na, float(pair[0]), -1, str(pair[1]))
 	tree_root.add_node("locomotion", bs, Vector2(-320, 0))
 
 	# 2. Continuous / Looping Modes Transition
@@ -407,6 +474,9 @@ func _setup_animation_tree(scene_root: Node) -> void:
 	anim_tree.tree_root = tree_root
 	scene_root.add_child(anim_tree)
 	anim_tree.anim_player = anim_tree.get_path_to(anim_player)
+	anim_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	if anim_player:
+		anim_player.callback_mode_process = AnimationPlayer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	anim_tree.active = true
 	anim_tree.set("parameters/mode_pick/transition_request", "loco")
 
@@ -645,6 +715,7 @@ func update_hero(dt: float, facing: Vector2, speed_norm: float, is_grounded: boo
 		var target_lift := clampf(-vert_vel * 0.065, -0.35, 0.48) if not is_grounded else 0.0
 		cloth_mod.vert_lift = lerpf(cloth_mod.vert_lift, target_lift, 1.0 - exp(-10.0 * dt))
 
+	_update_diag(dt)
 	if dust_fx:
 		dust_fx.emitting = is_grounded and (not on_water) and blend_speed > 0.65
 	if water_fx:

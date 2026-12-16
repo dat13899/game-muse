@@ -195,7 +195,7 @@ func spawn_damage_num(pos: Vector3, text_str: String, col: Color, scale_mult: fl
 	lbl.position = pos + Vector3(randf_range(-0.35, 0.35), 1.65, randf_range(-0.25, 0.25))
 	fx_items.append({
 		"node": lbl, "mat": null, "life": 0.72, "max_life": 0.72,
-		"type": "text", "vel": Vector3(0.0, 1.85, 0.0), "end_scale": 1.0, "spin": 0.0
+		"type": "text", "vel": Vector3(randf_range(-1.1, 1.1), 3.1, randf_range(-0.7, 0.7)), "end_scale": 1.0, "spin": 0.0
 	})
 
 func _process(delta: float) -> void:
@@ -211,6 +211,8 @@ func _process(delta: float) -> void:
 			fx_items.remove_at(i)
 			continue
 		var u: float = 1.0 - (float(it["life"]) / float(it["max_life"]))
+		if it["type"] == "text":
+			it["vel"] = (it["vel"] as Vector3) + Vector3(0.0, -6.5, 0.0) * delta
 		n.position += (it["vel"] as Vector3) * delta
 		if it["type"] == "ring":
 			var sc: float = lerpf(0.35, float(it["end_scale"]), u)

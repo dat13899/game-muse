@@ -20,13 +20,19 @@ var bgm_duck_db := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for bus_name in ["SFX", "BGM"]:
+		if AudioServer.get_bus_index(bus_name) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.get_bus_count() - 1, bus_name)
 	for _i in 8:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -7.0
+		p.bus = "SFX"
 		add_child(p)
 		players.append(p)
 	bgm_player = AudioStreamPlayer.new()
 	bgm_player.volume_db = BGM_BASE_DB
+	bgm_player.bus = "BGM"
 	add_child(bgm_player)
 	_build_all_sounds()
 	_build_bgm_loop()

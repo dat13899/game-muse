@@ -1,4 +1,6 @@
 .godot/
 *.blend1
 __pycache__/
-build/*.exe
+build/
+production/qa/evidence/
+*.pck

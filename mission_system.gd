@@ -421,6 +421,9 @@ func show_toast(msg: String, col: Color = Color(1.0, 0.90, 0.38)) -> void:
 		toast_label.add_theme_color_override("font_color", col)
 		toast_label.visible = true
 		toast_timer = 2.8
+		toast_label.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(toast_label, "modulate:a", 1.0, 0.18)
 
 func tick_toast(dt: float) -> void:
 	if toast_timer > 0.0:

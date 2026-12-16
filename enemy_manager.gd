@@ -333,8 +333,13 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false,
 	hp_root.add_child(tag)
 
 	var max_hp := (170.0 + float(wave_level - 1) * 45.0) if is_boss else (90.0 + float(wave_level - 1) * 20.0) * (2.2 if kind == "brute" else (0.7 if kind == "assassin" else 1.0))
+	var nav_agent := NavigationAgent3D.new()
+	nav_agent.path_desired_distance = 1.2
+	nav_agent.target_desired_distance = 1.8
+	hc.add_child(nav_agent)
+	hc.add_to_group("enemies")
 	enemies.append({
-		"node": hc,
+		"node": hc, "nav": nav_agent,
 		"hp_bar": fg,
 		"stance_bar": stance_fg,
 		"stance_mat": stance_mat,
@@ -343,7 +348,7 @@ func _spawn_enemy(xz: Vector2, is_boss: bool, idx: int, is_ranged: bool = false,
 		"tag_col": base_tag_col,
 		"landmark": landmark,
 		"idx": idx,
-		"kind": kind,
+		"kind": kind, "base_scale": sc,
 		"boss_title": boss_title,
 		"pos": Vector3(xz.x, fy, xz.y),
 		"home": xz,
@@ -734,6 +739,20 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 					hc.trigger_action("Attack_1")
 				elif d_p > 1.75:
 					move_dir = to_p.normalized()
+					var nav: NavigationAgent3D = e.get("nav")
+					if nav and is_instance_valid(nav):
+						nav.target_position = player_pos
+						var nxt := nav.get_next_path_position()
+						var nd := Vector2(nxt.x - pos.x, nxt.z - pos.z)
+						if nd.length() > 0.5:
+							move_dir = nd.normalized()
+					# Navigation steering: probe ahead, veer around buildings
+					if city.is_blocked(pos.x + move_dir.x * 2.2, pos.z + move_dir.y * 2.2, 0.42, pos.y):
+						for ang in [0.9, -0.9, 1.7, -1.7]:
+							var cand := move_dir.rotated(ang)
+							if not city.is_blocked(pos.x + cand.x * 2.2, pos.z + cand.y * 2.2, 0.42, pos.y):
+								move_dir = cand
+								break
 					var chase_spd := ((6.6 if p2 else 5.8) if e["is_boss"] else (3.6 if e["kind"] == "brute" else (6.2 if e["kind"] == "assassin" else 4.9))) * spd_mult
 					var step := move_dir * chase_spd * dt
 					if not city.is_blocked(pos.x + step.x, pos.z, 0.42, pos.y):
@@ -768,6 +787,16 @@ func update_enemies(dt: float, player_pos: Vector3) -> void:
 		pos.y = lerpf(pos.y, fy, 1.0 - exp(-12.0 * dt))
 		e["pos"] = pos
 		hc.position = pos
+		var sq_t: float = float(e.get("squash_t", 0.0))
+		if sq_t > 0.0:
+			e["squash_t"] = sq_t - dt
+			var base_sc: float = float(e.get("base_scale", 1.0))
+			if float(e["squash_t"]) <= 0.0:
+				hc.scale = Vector3(base_sc, base_sc, base_sc)
+			else:
+				var sq_u: float = clampf(sq_t / 0.16, 0.0, 1.0)
+				var sq_y: float = 1.0 - 0.30 * sin(sq_u * PI)
+				hc.scale = Vector3(base_sc / sqrt(sq_y), base_sc * sq_y, base_sc / sqrt(sq_y))
 		if e["kind"] == "swarm":
 			hc.moving = spd_norm > 0.05
 			hc.rotation.y = atan2(-e["facing"].x, -e["facing"].y)
@@ -1250,6 +1279,7 @@ func _damage_enemy(e: Dictionary, dmg: float, dir2: Vector2, knock: float, heavy
 	_hide_kunai_telegraph(e)
 
 	var hc: Node3D = e["node"]
+	e["squash_t"] = 0.16 if heavy else 0.11
 	hc.trigger_smoke_burst()
 	if is_finisher:
 		e["finisher_ready"] = false
